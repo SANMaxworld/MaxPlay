@@ -25,6 +25,44 @@ export const USERS_COLLECTION = 'users';
 // Fallback sample items
 export const SAMPLE_CONTENT_ITEMS: ContentItem[] = [
         {
+          id: 'fffffff',
+          title: 'fffffff',
+          type: 'movie',
+          description: 'RedFlix High Definition Stream Card with 16 Audio Tracks (Hindi, English, Tamil, Telugu, etc.)',
+          posterUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800',
+          backdropUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=1200',
+          rating: 9.8,
+          year: 2025,
+          country: 'USA',
+          genres: ['Action', 'Sci-Fi', 'RedFlix Engine'],
+          mature: false,
+          duration: 3161,
+          seasons: 0,
+          episodes: 0,
+          uploader: { name: 'RedFlix Engine', verified: true },
+          trending: true,
+          featured: true,
+          views: 125000,
+          languages: ['Hindi', 'English', 'Tamil', 'Telugu'],
+          isRedFlix: true,
+          redflixUrl: 'https://redflix.st/play?id=65942&type=tv',
+          redflixBaseDomain: 'https://redflix.st',
+          tertiaryVideoUrl: 'https://redflix.st/play?id=65942&type=tv',
+          tertiaryServerUrl: 'https://redflix.st/play?id=65942&type=tv',
+          qualityLinks: {
+            '1080p': 'https://redflix.st/play?id=65942&type=tv',
+            '720p': 'https://redflix.st/play?id=65942&type=tv',
+            '480p': 'https://redflix.st/play?id=65942&type=tv'
+          },
+          tertiaryQualityLinks: {
+            '1080p': 'https://redflix.st/play?id=65942&type=tv',
+            '720p': 'https://redflix.st/play?id=65942&type=tv',
+            '480p': 'https://redflix.st/play?id=65942&type=tv'
+          },
+          homeRows: ['row-trending', 'row-cinema'],
+          createdAt: '2026-11-29T13:40:00.000Z'
+        },
+        {
           id: 'one-piece-egghead',
           title: 'One Piece: Egghead Arc',
           type: 'anime',
@@ -303,12 +341,84 @@ export const isContentUnlisted = (item: any): boolean => {
   return vis === 'unlisted';
 };
 
+// Fast Cache-First & Offline Engine Helpers
+let memoryContentCache: ContentItem[] | null = null;
+
+export const getCachedContentFast = (): ContentItem[] => {
+  if (memoryContentCache && memoryContentCache.length > 0) {
+    return memoryContentCache;
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem('maxplay_content_cache');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          memoryContentCache = parsed;
+          return parsed;
+        }
+      }
+    } catch (_) {}
+  }
+  return SAMPLE_CONTENT_ITEMS;
+};
+
+export const syncContentToServerCache = async (items: ContentItem[]) => {
+  if (typeof window === 'undefined' || !items || items.length === 0) return;
+  try {
+    fetch('/api/db-cache/content', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: items.slice(0, 50) })
+    }).catch(() => {});
+  } catch (_) {}
+};
+
 // Listen to all content in real-time
 export const subscribeToContent = (callback: (items: ContentItem[]) => void) => {
+  let hasEmitted = false;
+
+  // 1. Immediately supply cached items synchronously so UI renders in <5ms without blank delay or quota wait
+  const localItems = getCachedContentFast();
+  if (localItems && localItems.length > 0) {
+    const publicLocal = localItems.filter(
+      (c) => !isContentUnlisted(c) && c.id !== 'animesalt-demon-slayer-infinity-castle' && !c.title?.includes('Infinity Castle (AnimeSalt Engine)')
+    );
+    if (publicLocal.length > 0) {
+      callback(publicLocal);
+      hasEmitted = true;
+    }
+  }
+
+  // 2. Fetch server cache in background if memory was empty or only default sample
+  if (typeof window !== 'undefined' && (!localItems || localItems === SAMPLE_CONTENT_ITEMS)) {
+    fetch('/server_db_cache.json')
+      .then((res) => res.json())
+      .then((dbData) => {
+        if (dbData && Array.isArray(dbData.content) && dbData.content.length > 0) {
+          memoryContentCache = dbData.content;
+          try {
+            localStorage.setItem('maxplay_content_cache', JSON.stringify(dbData.content));
+          } catch (_) {}
+          const publicServer = dbData.content.filter(
+            (c: any) => !isContentUnlisted(c) && c.id !== 'animesalt-demon-slayer-infinity-castle' && !c.title?.includes('Infinity Castle (AnimeSalt Engine)')
+          );
+          if (publicServer.length > 0 && !hasEmitted) {
+            callback(publicServer);
+            hasEmitted = true;
+          }
+        }
+      })
+      .catch(() => {});
+  }
+
   const q = query(collection(db, CONTENT_COLLECTION));
   return onSnapshot(q, (snapshot) => {
     if (snapshot.empty) {
-      callback(SAMPLE_CONTENT_ITEMS);
+      const fallbackList = getCachedContentFast().filter(
+        (c) => !isContentUnlisted(c) && c.id !== 'animesalt-demon-slayer-infinity-castle' && !c.title?.includes('Infinity Castle (AnimeSalt Engine)')
+      );
+      callback(fallbackList);
       return;
     }
     const list: ContentItem[] = snapshot.docs.map(docSnap => {
@@ -390,14 +500,25 @@ export const subscribeToContent = (callback: (items: ContentItem[]) => void) => 
         searchHotSection: data.searchHotSection || null,
         searchHotPosition: data.searchHotPosition || 0
       } as ContentItem;
-
     });
+
     const publicList = list.filter(
       (c) => !isContentUnlisted(c) && c.id !== 'animesalt-demon-slayer-infinity-castle' && !c.title?.includes('Infinity Castle (AnimeSalt Engine)')
     );
+
+    memoryContentCache = publicList;
+    try {
+      localStorage.setItem('maxplay_content_cache', JSON.stringify(publicList));
+    } catch (_) {}
+    syncContentToServerCache(publicList);
+
     callback(publicList);
   }, (err) => {
-    console.warn('Firestore subscription warning:', err);
+    console.warn('[ContentService] Firestore subscription warning (quota or offline), serving cached items:', err?.message || err);
+    const fallbackList = getCachedContentFast().filter(
+      (c) => !isContentUnlisted(c) && c.id !== 'animesalt-demon-slayer-infinity-castle' && !c.title?.includes('Infinity Castle (AnimeSalt Engine)')
+    );
+    callback(fallbackList);
   });
 };
 
@@ -408,11 +529,18 @@ export const fetchExternalSeasons = async (contentId: string): Promise<SeasonDat
     if (snap.exists() && snap.data()?.seasonsData) {
       return snap.data().seasonsData as SeasonData[];
     }
-    return null;
   } catch (err) {
-    console.warn('Error fetching external seasons:', err);
-    return null;
+    console.warn('[ContentService] Error fetching external seasons:', err);
   }
+  if (contentId === 'one-piece-egghead') {
+    try {
+      const res = await fetch('/one_piece_seasons.json');
+      if (res.ok) {
+        return (await res.json()) as SeasonData[];
+      }
+    } catch (_) {}
+  }
+  return null;
 };
 
 // Fetch Content Detail by ID
@@ -420,6 +548,16 @@ export const fetchContentById = async (id: string): Promise<ContentItem | null> 
   if (id === 'animesalt-demon-slayer-infinity-castle') {
     return null;
   }
+
+  // 1. Check local cache first (saves 100% of Firestore reads!)
+  const localList = getCachedContentFast();
+  const cachedMatch = localList.find((c) => c.id === id);
+  if (cachedMatch) {
+    if (isContentUnlisted(cachedMatch)) return null;
+    return cachedMatch;
+  }
+
+  // 2. Try Firestore getDoc
   try {
     const docSnap = await getDoc(doc(db, CONTENT_COLLECTION, id));
     if (docSnap.exists()) {
@@ -445,11 +583,23 @@ export const fetchContentById = async (id: string): Promise<ContentItem | null> 
         episodesList
       } as ContentItem;
     }
-    return null;
   } catch (err) {
-    console.error('Fetch content by ID error:', err);
-    return null;
+    console.warn('[ContentService] Fetch content by ID warning (quota or offline):', err);
   }
+
+  // 3. Fallback to server cache
+  try {
+    const res = await fetch('/server_db_cache.json');
+    if (res.ok) {
+      const dbData = await res.json();
+      const serverMatch = (dbData.content || []).find((c: any) => c.id === id);
+      if (serverMatch && !isContentUnlisted(serverMatch)) {
+        return serverMatch;
+      }
+    }
+  } catch (_) {}
+
+  return null;
 };
 
 // Subscribe to Episodes subcollection
@@ -875,11 +1025,83 @@ export const subscribeToAnnouncements = (userId: string | undefined, callback: (
 // HERO BANNERS (Realtime Firestore)
 export const HERO_BANNERS_COLLECTION = 'heroBanners';
 
+export const DEFAULT_HERO_BANNERS = [
+  {
+    id: 'banner-one-piece',
+    title: 'One Piece: Egghead Arc',
+    subtitle: 'The Straw Hats arrive at the Island of the Future!',
+    imageUrl: 'https://images.unsplash.com/photo-1541562232579-512a21360020?w=1200',
+    backdropUrl: 'https://images.unsplash.com/photo-1541562232579-512a21360020?w=1200',
+    contentId: 'one-piece-egghead',
+    order: 1,
+    category: 'Trending'
+  },
+  {
+    id: 'banner-redflix',
+    title: 'fffffff (RedFlix HD Engine)',
+    subtitle: '16 Discrete Audio Tracks • Dual Stream HLS',
+    imageUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=1200',
+    backdropUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=1200',
+    contentId: 'fffffff',
+    order: 2,
+    category: 'Trending'
+  },
+  {
+    id: 'banner-avatar',
+    title: 'Avatar: The Way of Water',
+    subtitle: 'Return to Pandora in breathtaking Ultra HD',
+    imageUrl: 'https://images.unsplash.com/photo-1618331835717-801e976710b2?w=1200',
+    backdropUrl: 'https://images.unsplash.com/photo-1618331835717-801e976710b2?w=1200',
+    contentId: 'avatar-way-of-water',
+    order: 3,
+    category: 'Trending'
+  },
+  {
+    id: 'banner-dune',
+    title: 'Dune: Part Two',
+    subtitle: 'Long live the fighters. The saga continues.',
+    imageUrl: 'https://images.unsplash.com/photo-1546143977-96a9ce8b4d8d?w=1200',
+    backdropUrl: 'https://images.unsplash.com/photo-1546143977-96a9ce8b4d8d?w=1200',
+    contentId: 'dune-part-two',
+    order: 4,
+    category: 'Trending'
+  },
+  {
+    id: 'banner-demon-slayer',
+    title: 'Demon Slayer: Hashira Training',
+    subtitle: 'To Defeat Muzan Kibutsuji • AnimeSalt Engine Live',
+    imageUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=1200',
+    backdropUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=1200',
+    contentId: 'demon-slayer-infinity-castle',
+    order: 5,
+    category: 'Anime'
+  }
+];
+
 export const subscribeToHeroBanners = (callback: (banners: any[]) => void) => {
+  // 1. Immediately provide cached or default banners
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem('maxplay_hero_banners_cache');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          callback(parsed);
+        } else {
+          callback(DEFAULT_HERO_BANNERS);
+        }
+      } else {
+        callback(DEFAULT_HERO_BANNERS);
+      }
+    } catch (_) {
+      callback(DEFAULT_HERO_BANNERS);
+    }
+  }
+
   const ref = collection(db, HERO_BANNERS_COLLECTION);
   return onSnapshot(ref, (snapshot) => {
     if (snapshot.empty) {
-      callback([]);
+      callback(DEFAULT_HERO_BANNERS);
       return;
     }
 
@@ -892,10 +1114,26 @@ export const subscribeToHeroBanners = (callback: (banners: any[]) => void) => {
         !b.title?.includes('Infinity Castle (AnimeSalt Engine)')
     );
     
-    callback(validBanners);
+    if (validBanners.length > 0) {
+      try {
+        localStorage.setItem('maxplay_hero_banners_cache', JSON.stringify(validBanners));
+      } catch (_) {}
+      callback(validBanners);
+    } else {
+      callback(DEFAULT_HERO_BANNERS);
+    }
   }, (err) => {
-    console.warn('Hero banners listener error:', err);
-    callback([]);
+    console.warn('[ContentService] Hero banners listener error (quota or network), serving defaults:', err?.message || err);
+    try {
+      const saved = localStorage.getItem('maxplay_hero_banners_cache');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return callback(parsed);
+        }
+      }
+    } catch (_) {}
+    callback(DEFAULT_HERO_BANNERS);
   });
 };
 
@@ -1256,50 +1494,162 @@ export const getUserComments = async (userId: string) => {
 };
 
 
+export const DEFAULT_CATEGORIES = [
+  { id: 'cat-all', name: 'All', image: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=300', order: 1 },
+  { id: 'cat-anime', name: 'Anime', image: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=300', order: 2 },
+  { id: 'cat-movies', name: 'Movies', image: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=300', order: 3 },
+  { id: 'cat-series', name: 'Web Series', image: 'https://images.unsplash.com/photo-1574375927938-d5a98e8ffe85?w=300', order: 4 },
+  { id: 'cat-action', name: 'Action', image: 'https://images.unsplash.com/photo-1546143977-96a9ce8b4d8d?w=300', order: 5 },
+  { id: 'cat-hindi', name: 'Hindi Dubbed', image: 'https://images.unsplash.com/photo-1580477651163-f222687c4767?w=300', order: 6 }
+];
+
 export const subscribeToCategories = (callback: (data: any[]) => void) => {
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem('maxplay_categories_cache');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) callback(parsed);
+        else callback(DEFAULT_CATEGORIES);
+      } else {
+        callback(DEFAULT_CATEGORIES);
+      }
+    } catch (_) {
+      callback(DEFAULT_CATEGORIES);
+    }
+  }
+
   const q = doc(db, 'settings', 'categories');
   return onSnapshot(q, (docSnap) => {
     if (docSnap.exists()) {
       const list = docSnap.data().list || [];
-      callback(list.sort((a: any, b: any) => (a.order || 0) - (b.order || 0)));
+      const sorted = list.sort((a: any, b: any) => (a.order || 0) - (b.order || 0));
+      try {
+        localStorage.setItem('maxplay_categories_cache', JSON.stringify(sorted));
+      } catch (_) {}
+      callback(sorted.length > 0 ? sorted : DEFAULT_CATEGORIES);
     } else {
-      callback([]);
+      callback(DEFAULT_CATEGORIES);
     }
   }, (err) => {
-    console.warn('Categories listener note:', err?.message || err);
-    callback([]);
+    console.warn('[ContentService] Categories listener fallback to defaults:', err?.message || err);
+    try {
+      const saved = localStorage.getItem('maxplay_categories_cache');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) return callback(parsed);
+      }
+    } catch (_) {}
+    callback(DEFAULT_CATEGORIES);
   });
 };
 
+export const DEFAULT_SCREENS_ROWS = {
+  __tabsList: ['Trending', 'Anime', 'TV', 'Cinema', 'Short TV'],
+  Trending: [
+    { id: 'trending-cw', title: 'Continue Watching', order: 1, style: 'continue_watching', icon: 'PlayCircle', mode: 'tag', tagFilter: 'Trending', contentIds: [] },
+    { id: 'row-trending', title: '🔥 Trending Now', order: 2, style: 'default', mode: 'manual', contentIds: ['one-piece-egghead', 'fffffff', 'avatar-way-of-water', 'dune-part-two', 'demon-slayer-infinity-castle'] },
+    { id: 'row-cinema', title: '🎬 MaxPlay Blockbusters', order: 3, style: 'default', mode: 'manual', contentIds: ['fffffff', 'avatar-way-of-water', 'dune-part-two', 'chainsaw-man-reze'] },
+    { id: 'row-foryou', title: '✨ Recommended For You', order: 4, style: 'default', mode: 'manual', contentIds: ['stranger-things-s5', 'breaking-bad-remastered', 'solo-leveling-arise'] }
+  ],
+  Anime: [
+    { id: 'anime-cw', title: 'Continue Watching', order: 1, style: 'continue_watching', icon: 'PlayCircle', mode: 'tag', tagFilter: 'Anime', contentIds: [] },
+    { id: 'row-anime', title: '⛩️ Anime Simulcasts & Hub', order: 2, style: 'default', mode: 'manual', contentIds: ['one-piece-egghead', 'demon-slayer-infinity-castle', 'solo-leveling-arise', 'naruto-shippuden-classic', 'jujutsu-kaisen-s3'] }
+  ],
+  TV: [
+    { id: 'tv-cw', title: 'Continue Watching', order: 1, style: 'continue_watching', icon: 'PlayCircle', mode: 'tag', tagFilter: 'TV', contentIds: [] },
+    { id: 'tv-popular', title: 'Popular Series', order: 2, style: 'default', mode: 'manual', contentIds: ['stranger-things-s5', 'breaking-bad-remastered'] }
+  ],
+  Cinema: [
+    { id: 'cinema-blockbusters', title: 'Hollywood & World Cinema', order: 1, style: 'default', mode: 'manual', contentIds: ['fffffff', 'avatar-way-of-water', 'dune-part-two', 'chainsaw-man-reze'] }
+  ]
+};
 
 export const subscribeToHomeRows = (callback: (data: any) => void) => {
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem('maxplay_home_rows_cache');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') callback(parsed);
+        else callback(DEFAULT_SCREENS_ROWS);
+      } else {
+        callback(DEFAULT_SCREENS_ROWS);
+      }
+    } catch (_) {
+      callback(DEFAULT_SCREENS_ROWS);
+    }
+  }
+
   const q = doc(db, 'settings', 'screens_rows');
   return onSnapshot(q, (docSnap) => {
     if (docSnap.exists()) {
       const d = docSnap.data() || {};
       const rows = d.rows && typeof d.rows === 'object' ? d.rows : d;
+      try {
+        localStorage.setItem('maxplay_home_rows_cache', JSON.stringify(rows));
+      } catch (_) {}
       callback(rows);
     } else {
-      callback({});
+      callback(DEFAULT_SCREENS_ROWS);
     }
   }, (err) => {
-    console.warn('Homerows listener note:', err?.message || err);
-    callback({});
+    console.warn('[ContentService] Homerows listener fallback to defaults:', err?.message || err);
+    try {
+      const saved = localStorage.getItem('maxplay_home_rows_cache');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') return callback(parsed);
+      }
+    } catch (_) {}
+    callback(DEFAULT_SCREENS_ROWS);
   });
 };
 
+export const DEFAULT_SCREENS_CATEGORIES = {
+  Trending: ['All', 'Action', 'Sci-Fi', 'Anime', 'Hindi Dubbed'],
+  Anime: ['All', 'Action', 'Shounen', 'Demons', 'Ninja', 'Supernatural'],
+  TV: ['All', 'Drama', 'Sci-Fi', 'Crime', 'Thriller'],
+  Cinema: ['All', 'Action', 'Sci-Fi', 'Drama']
+};
+
 export const subscribeToScreensCategories = (callback: (data: any) => void) => {
+  if (typeof window !== 'undefined') {
+    try {
+      const saved = localStorage.getItem('maxplay_screens_categories_cache');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') callback(parsed);
+        else callback(DEFAULT_SCREENS_CATEGORIES);
+      } else {
+        callback(DEFAULT_SCREENS_CATEGORIES);
+      }
+    } catch (_) {
+      callback(DEFAULT_SCREENS_CATEGORIES);
+    }
+  }
+
   const q = doc(db, 'settings', 'screens_categories');
   return onSnapshot(q, (docSnap) => {
     if (docSnap.exists()) {
       const d = docSnap.data() || {};
       const cats = d.categories && typeof d.categories === 'object' ? d.categories : d;
+      try {
+        localStorage.setItem('maxplay_screens_categories_cache', JSON.stringify(cats));
+      } catch (_) {}
       callback(cats);
     } else {
-      callback({});
+      callback(DEFAULT_SCREENS_CATEGORIES);
     }
   }, (err) => {
-    console.warn('Screens categories listener note:', err?.message || err);
-    callback({});
+    console.warn('[ContentService] Screens categories listener fallback to defaults:', err?.message || err);
+    try {
+      const saved = localStorage.getItem('maxplay_screens_categories_cache');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') return callback(parsed);
+      }
+    } catch (_) {}
+    callback(DEFAULT_SCREENS_CATEGORIES);
   });
 };

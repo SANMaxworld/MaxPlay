@@ -4358,6 +4358,111 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     res.json({ ok: true, baseDomain: globalRedFlixBaseDomain });
   });
 
+  // ⚡ High-Performance Local Persistent Database Cache Endpoints (Zero Firebase Quota Burn)
+  const dbCacheFilePath = path.join(process.cwd(), "public", "server_db_cache.json");
+  let memoryDbCache: any = null;
+
+  function getLocalDbCache() {
+    if (!memoryDbCache) {
+      try {
+        if (fs.existsSync(dbCacheFilePath)) {
+          memoryDbCache = JSON.parse(fs.readFileSync(dbCacheFilePath, "utf8"));
+        } else {
+          memoryDbCache = { version: 2, content: [], heroBanners: [], categories: [], screens_rows: {}, screens_categories: {} };
+        }
+      } catch (e: any) {
+        console.warn("[DbCache] Error reading local cache file:", e.message);
+        memoryDbCache = { version: 2, content: [], heroBanners: [], categories: [], screens_rows: {}, screens_categories: {} };
+      }
+    }
+    return memoryDbCache;
+  }
+
+  function saveLocalDbCache(updatedCache: any) {
+    try {
+      memoryDbCache = updatedCache;
+      fs.writeFileSync(dbCacheFilePath, JSON.stringify(updatedCache, null, 2), "utf8");
+    } catch (e: any) {
+      console.warn("[DbCache] Error persisting local cache file:", e.message);
+    }
+  }
+
+  app.get(["/api/db-cache", "/db-cache"], (_req: any, res: any) => {
+    res.json({ ok: true, data: getLocalDbCache() });
+  });
+
+  app.get(["/api/db-cache/:collection", "/db-cache/:collection"], (req: any, res: any) => {
+    const col = req.params.collection;
+    const cache = getLocalDbCache();
+    if (col === "content") {
+      return res.json({ ok: true, data: cache.content || [] });
+    }
+    if (col === "heroBanners") {
+      return res.json({ ok: true, data: cache.heroBanners || [] });
+    }
+    if (col === "categories") {
+      return res.json({ ok: true, data: cache.categories || [] });
+    }
+    if (col === "screens_rows") {
+      return res.json({ ok: true, data: cache.screens_rows || {} });
+    }
+    if (col === "screens_categories") {
+      return res.json({ ok: true, data: cache.screens_categories || {} });
+    }
+    res.json({ ok: true, data: cache[col] || null });
+  });
+
+  app.post(["/api/db-cache/:collection", "/db-cache/:collection"], (req: any, res: any) => {
+    const col = req.params.collection;
+    const payload = req.body || {};
+    const cache = getLocalDbCache();
+
+    if (col === "content") {
+      const existing: any[] = Array.isArray(cache.content) ? cache.content : [];
+      if (Array.isArray(payload.items)) {
+        payload.items.forEach((newItem: any) => {
+          if (!newItem || !newItem.id) return;
+          const idx = existing.findIndex((x) => x.id === newItem.id);
+          if (idx >= 0) existing[idx] = { ...existing[idx], ...newItem };
+          else existing.unshift(newItem);
+        });
+      } else if (payload.item && payload.item.id) {
+        const newItem = payload.item;
+        const idx = existing.findIndex((x) => x.id === newItem.id);
+        if (idx >= 0) existing[idx] = { ...existing[idx], ...newItem };
+        else existing.unshift(newItem);
+      }
+      cache.content = existing;
+      cache.updatedAt = new Date().toISOString();
+      saveLocalDbCache(cache);
+      return res.json({ ok: true, count: existing.length });
+    }
+
+    if (col === "heroBanners") {
+      if (Array.isArray(payload.banners)) {
+        cache.heroBanners = payload.banners;
+      } else if (payload.banner && payload.banner.id) {
+        const existing = Array.isArray(cache.heroBanners) ? cache.heroBanners : [];
+        const idx = existing.findIndex((b) => b.id === payload.banner.id);
+        if (idx >= 0) existing[idx] = { ...existing[idx], ...payload.banner };
+        else existing.push(payload.banner);
+        cache.heroBanners = existing;
+      }
+      cache.updatedAt = new Date().toISOString();
+      saveLocalDbCache(cache);
+      return res.json({ ok: true });
+    }
+
+    if (payload.data !== undefined) {
+      cache[col] = payload.data;
+      cache.updatedAt = new Date().toISOString();
+      saveLocalDbCache(cache);
+      return res.json({ ok: true });
+    }
+
+    res.json({ ok: true, message: "No data payload matched" });
+  });
+
   // Real offline media download stream endpoint (converts HLS to MP4 stream on the fly via ffmpeg -c copy)
   const handleDownloadMedia = async (req: any, res: any) => {
     try {

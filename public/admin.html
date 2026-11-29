@@ -5279,7 +5279,41 @@
 
     // Global default sample content so admin portal is never empty
     const DEFAULT_SAMPLE_CONTENT = [
-
+      {
+        id: 'fffffff',
+        data: {
+          title: 'fffffff',
+          type: 'movie',
+          description: 'RedFlix High Definition Stream Card with 16 Audio Tracks (Hindi, English, Tamil, Telugu, etc.)',
+          posterUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800',
+          backdropUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=1200',
+          rating: 9.8,
+          year: 2025,
+          country: 'USA',
+          genres: ['Action', 'Sci-Fi', 'RedFlix Engine'],
+          mature: false,
+          duration: 3161,
+          seasons: 0,
+          episodes: 0,
+          uploader: { name: 'RedFlix Engine', verified: true },
+          trending: true,
+          featured: true,
+          views: 125000,
+          languages: ['Hindi', 'English', 'Tamil', 'Telugu'],
+          isRedFlix: true,
+          redflixUrl: 'https://redflix.st/play?id=65942&type=tv',
+          redflixBaseDomain: 'https://redflix.st',
+          tertiaryVideoUrl: 'https://redflix.st/play?id=65942&type=tv',
+          tertiaryServerUrl: 'https://redflix.st/play?id=65942&type=tv',
+          qualityLinks: {
+            '1080p': 'https://redflix.st/play?id=65942&type=tv',
+            '720p': 'https://redflix.st/play?id=65942&type=tv',
+            '480p': 'https://redflix.st/play?id=65942&type=tv'
+          },
+          homeRows: ['row-trending', 'row-cinema'],
+          createdAt: '2026-11-29T13:40:00.000Z'
+        }
+      },
       {
         id: 'one-piece-egghead',
         data: {
@@ -5831,7 +5865,7 @@
       if (sidebar) sidebar.classList.toggle('open');
     };
 
-    // CONTENT MANAGEMENT LOGIC WITH SAMPLE FALLBACK
+    // CONTENT MANAGEMENT LOGIC WITH SAMPLE FALLBACK & PERSISTENT SERVER CACHE
     window.loadContentList = function() {
       // 1. Immediately initialize with cached / local / default docs so UI renders immediately without delay!
       if (!window.cachedContentDocs || window.cachedContentDocs.length === 0) {
@@ -5851,27 +5885,50 @@
       renderContentTable();
       loadDashboardStats();
 
+      // 2. Fetch server persistent disk cache in background if cache only had basic defaults
+      fetch('/server_db_cache.json')
+        .then(function(res) { return res.json(); })
+        .then(function(dbData) {
+          if (dbData && Array.isArray(dbData.content) && dbData.content.length > 0) {
+            if (!window.cachedContentDocs || window.cachedContentDocs.length <= DEFAULT_SAMPLE_CONTENT.length) {
+              window.cachedContentDocs = dbData.content.map(function(item) {
+                return { id: item.id, data: item };
+              });
+              try {
+                localStorage.setItem('maxplay_admin_cached_content', JSON.stringify(window.cachedContentDocs));
+              } catch (_) {}
+              renderContentTable();
+              loadDashboardStats();
+            }
+          }
+        })
+        .catch(function() {});
+
       try {
         onSnapshot(collection(db, 'content'), (snap) => {
           if (snap.empty) {
             if (!window.cachedContentDocs || window.cachedContentDocs.length === 0) {
               window.cachedContentDocs = [...DEFAULT_SAMPLE_CONTENT];
             }
-            // Auto seed sample docs to Firestore so client app gets items too
-            DEFAULT_SAMPLE_CONTENT.forEach(item => {
-              setDoc(doc(db, 'content', item.id), item.data, { merge: true }).catch(err => {});
-            });
           } else {
             window.cachedContentDocs = [];
             snap.forEach(d => window.cachedContentDocs.push({ id: d.id, data: d.data() }));
             try {
               localStorage.setItem('maxplay_admin_cached_content', JSON.stringify(window.cachedContentDocs));
             } catch (_) {}
+            // Sync to server disk cache for persistent zero-quota safety
+            try {
+              fetch('/api/db-cache/content', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ items: window.cachedContentDocs.map(function(x) { return { id: x.id, ...x.data }; }) })
+              }).catch(function() {});
+            } catch (_) {}
           }
           renderContentTable();
           loadDashboardStats();
         }, (err) => {
-          console.warn('Firestore snapshot error, using cached defaults:', err);
+          console.warn('[Admin] Firestore snapshot state (quota limit or offline):', err?.message || err);
           if (!window.cachedContentDocs || window.cachedContentDocs.length === 0) {
             window.cachedContentDocs = [...DEFAULT_SAMPLE_CONTENT];
           }
@@ -13472,10 +13529,41 @@
           }
         }
 
-        await setDoc(doc(db, 'content', contentId), contentDoc, { merge: true });
+        // 1. Immediately cache locally in memory & localStorage
+        var localItemDoc = { id: contentId, data: contentDoc };
+        if (!window.cachedContentDocs) window.cachedContentDocs = [];
+        var existingIdx = window.cachedContentDocs.findIndex(x => x.id === contentId);
+        if (existingIdx >= 0) window.cachedContentDocs[existingIdx] = localItemDoc;
+        else window.cachedContentDocs.unshift(localItemDoc);
+        try {
+          localStorage.setItem('maxplay_admin_cached_content', JSON.stringify(window.cachedContentDocs));
+        } catch (_) {}
+
+        // 2. Persist to server disk cache endpoint (/api/db-cache/content)
+        try {
+          fetch('/api/db-cache/content', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ item: { id: contentId, ...contentDoc } })
+          }).catch(function() {});
+        } catch (_) {}
+
+        // 3. Attempt Firestore live sync
+        var firestoreSuccess = true;
+        try {
+          await setDoc(doc(db, 'content', contentId), contentDoc, { merge: true });
+        } catch (fsErr) {
+          console.warn('[Admin Publish] Firestore write error (quota limit or network):', fsErr?.message || fsErr);
+          firestoreSuccess = false;
+        }
+
         const existingPubErr = document.getElementById('publish-error-banner');
         if (existingPubErr) existingPubErr.remove();
-        showToast(isUnlistedPublish ? 'Published as UNLISTED (saved in Admin, hidden from Client APK)!' : 'Successfully published content live to Firestore!');
+        if (firestoreSuccess) {
+          showToast(isUnlistedPublish ? 'Published as UNLISTED (saved in Admin, hidden from Client APK)!' : 'Successfully published content live to Firestore!');
+        } else {
+          showToast('Saved to local persistent cache & server engine! (Firestore daily quota is currently full, will sync live when reset)');
+        }
         if (typeof window.resetUploadForm === 'function') {
           window.resetUploadForm();
         }
@@ -14482,11 +14570,28 @@
         snap.forEach(d => window.heroBannersData.push({ id: d.id, ...d.data() }));
         if (window.heroBannersData.length === 0) {
           window.heroBannersData = [
-            { id: 'b1', title: 'Solo Leveling', subtitle: 'Arise S2 Premiering', imageUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=1200', order: 1 }
+            { id: 'banner-one-piece', title: 'One Piece: Egghead Arc', subtitle: 'The Straw Hats arrive at the Island of the Future!', imageUrl: 'https://images.unsplash.com/photo-1541562232579-512a21360020?w=1200', contentId: 'one-piece-egghead', order: 1 }
           ];
         }
         renderHeroBanners();
-      } catch(e) { console.error('Hero banners err:', e); }
+      } catch(e) {
+        console.warn('Hero banners fallback to server cache:', e);
+        try {
+          const res = await fetch('/server_db_cache.json');
+          if (res.ok) {
+            const dbData = await res.json();
+            if (Array.isArray(dbData.heroBanners) && dbData.heroBanners.length > 0) {
+              window.heroBannersData = dbData.heroBanners;
+            }
+          }
+        } catch (_) {}
+        if (!window.heroBannersData || window.heroBannersData.length === 0) {
+          window.heroBannersData = [
+            { id: 'banner-one-piece', title: 'One Piece: Egghead Arc', subtitle: 'The Straw Hats arrive at the Island of the Future!', imageUrl: 'https://images.unsplash.com/photo-1541562232579-512a21360020?w=1200', contentId: 'one-piece-egghead', order: 1 }
+          ];
+        }
+        renderHeroBanners();
+      }
     };
 
     window.updateHeroBannerPreview = function(idx) {
@@ -18936,7 +19041,27 @@ docs.forEach(docItem => {
 
         renderHotScreensTabs();
         renderDetailedHotScreen();
-      } catch(e) { console.error('Hot screens load err:', e); }
+      } catch(e) {
+        console.warn('Hot screens load fallback to server cache / defaults:', e);
+        try {
+          const res = await fetch('/server_db_cache.json');
+          if (res.ok) {
+            const dbData = await res.json();
+            if (dbData.screens_rows) window.hotScreensData = dbData.screens_rows;
+            if (dbData.screens_categories) window.hotScreensCategories = dbData.screens_categories;
+            if (Array.isArray(dbData.heroBanners)) {
+              window.hotScreensBanners = {};
+              dbData.heroBanners.forEach(b => {
+                const screen = b.category || 'Trending';
+                if(!window.hotScreensBanners[screen]) window.hotScreensBanners[screen] = [];
+                window.hotScreensBanners[screen].push(b);
+              });
+            }
+          }
+        } catch (_) {}
+        renderHotScreensTabs();
+        renderDetailedHotScreen();
+      }
     };
 
     window.renderHotScreensTabs = function() {

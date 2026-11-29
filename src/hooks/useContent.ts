@@ -5,7 +5,12 @@ import {
   subscribeToCategories,
   subscribeToScreensCategories,
   subscribeToHomeRows,
-  isContentUnlisted
+  isContentUnlisted,
+  SAMPLE_CONTENT_ITEMS,
+  DEFAULT_HERO_BANNERS,
+  DEFAULT_CATEGORIES,
+  DEFAULT_SCREENS_ROWS,
+  DEFAULT_SCREENS_CATEGORIES
 } from '../services/contentService';
 import { ContentItem } from '../types';
 
@@ -48,13 +53,21 @@ const initialContentCacheRaw = loadFromCache<ContentItem[]>('maxplay_content_cac
     c.id !== 'animesalt-demon-slayer-infinity-castle' &&
     !c.title?.includes('Infinity Castle (AnimeSalt Engine)')
 );
-const initialContentCache = initialContentCacheRaw;
-const initialBannersCache = loadFromCache<any[]>('maxplay_hero_banners_cache', []);
-const initialRowsCache = loadFromCache<Record<string, any[]>>('maxplay_home_rows_cache', {});
-const initialScreensCatsCache = loadFromCache<Record<string, any[]>>('maxplay_screens_categories_cache', {});
-const initialCatsCache = loadFromCache<any[]>('maxplay_categories_cache', []);
+const initialContentCache = initialContentCacheRaw.length > 0
+  ? initialContentCacheRaw
+  : SAMPLE_CONTENT_ITEMS.filter((c) => !isContentUnlisted(c));
 
-const hasInitialCache = initialContentCache.length > 0 || initialBannersCache.length > 0;
+const initialBannersCacheRaw = loadFromCache<any[]>('maxplay_hero_banners_cache', []);
+const initialBannersCache = initialBannersCacheRaw.length > 0 ? initialBannersCacheRaw : DEFAULT_HERO_BANNERS;
+
+const initialRowsCacheRaw = loadFromCache<Record<string, any[]>>('maxplay_home_rows_cache', {});
+const initialRowsCache = Object.keys(initialRowsCacheRaw).length > 0 ? initialRowsCacheRaw : DEFAULT_SCREENS_ROWS;
+
+const initialScreensCatsCacheRaw = loadFromCache<Record<string, any[]>>('maxplay_screens_categories_cache', {});
+const initialScreensCatsCache = Object.keys(initialScreensCatsCacheRaw).length > 0 ? initialScreensCatsCacheRaw : DEFAULT_SCREENS_CATEGORIES;
+
+const initialCatsCacheRaw = loadFromCache<any[]>('maxplay_categories_cache', []);
+const initialCatsCache = initialCatsCacheRaw.length > 0 ? initialCatsCacheRaw : DEFAULT_CATEGORIES;
 
 const globalState: GlobalContentState = {
   contentList: initialContentCache,
@@ -62,7 +75,7 @@ const globalState: GlobalContentState = {
   categories: initialCatsCache,
   screensCategories: initialScreensCatsCache,
   homeRowsByScreen: initialRowsCache,
-  loading: !hasInitialCache,
+  loading: false,
   initialized: false,
 };
 
