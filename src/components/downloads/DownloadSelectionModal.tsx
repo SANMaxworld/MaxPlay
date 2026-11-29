@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   X,
   Download,
@@ -191,15 +191,37 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     initialSeasonIndex < seasonsData.length ? initialSeasonIndex : 0
   );
 
+  const cleanEpisodeTitle = useCallback(
+    (title: string | undefined, epNum: number, seriesTitle?: string): string => {
+      if (!title) return `Episode ${epNum}`;
+      let t = String(title).trim();
+      if (seriesTitle) {
+        const esc = seriesTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        t = t.replace(new RegExp(`^${esc}\\s*[-:]?\\s*`, 'i'), '').trim();
+      }
+      t = t.replace(/^(?:s\d+\s*e\d+|\d+x\d+)\s*[-:]?\s*/i, '').trim();
+      t = t.replace(/\s*[-:]?\s*(?:s\d+\s*e\d+|\d+x\d+)$/i, '').trim();
+      if (
+        !t ||
+        t.toLowerCase() === 'null' ||
+        t.toLowerCase() === 'undefined' ||
+        t.match(/^episode\s*\d+$/i)
+      ) {
+        return `Episode ${epNum}`;
+      }
+      return t;
+    },
+    []
+  );
+
   const currentEpisodes = useMemo(() => {
     if (!isSeries) return [];
+    let rawList: any[] = [];
     if (seasonsData.length > 0 && seasonsData[selectedSeasonIdx]?.episodes) {
-      return seasonsData[selectedSeasonIdx].episodes;
-    }
-    if (content.episodesList && content.episodesList.length > 0) {
-      return content.episodesList;
-    }
-    if (content.type === 'series' && content.episodes && content.episodes > 0) {
+      rawList = seasonsData[selectedSeasonIdx].episodes;
+    } else if (content.episodesList && content.episodesList.length > 0) {
+      rawList = content.episodesList;
+    } else if (content.type === 'series' && content.episodes && content.episodes > 0) {
       const count = content.episodes;
       return Array.from({ length: count }, (_, i) => ({
         id: `ep-${i + 1}`,
@@ -209,8 +231,40 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
         videoUrl: i === 0 ? content.videoUrl || '' : '',
       }));
     }
-    return [];
-  }, [isSeries, seasonsData, selectedSeasonIdx, content]);
+
+    // Auto-detect corrupt/duplicated episodeNumber (e.g. database has episodeNumber === 1 for all episodes)
+    const hasDuplicateOnes =
+      rawList.length > 1 && rawList.filter((e) => Number(e?.episodeNumber) === 1).length > 1;
+
+    return rawList.map((ep, idx) => {
+      let realNum = idx + 1;
+      if (!hasDuplicateOnes && ep?.episodeNumber && !isNaN(Number(ep.episodeNumber))) {
+        realNum = Number(ep.episodeNumber);
+      } else if (typeof ep?.title === 'string') {
+        const m = ep.title.match(/(?:episode|\bep|\be|x)\s*(\d+)/i);
+        if (m) realNum = parseInt(m[1], 10);
+      } else if (typeof ep?.id === 'string') {
+        const m = ep.id.match(/-e(\d+)$/i) || ep.id.match(/_(\d+)$/i);
+        if (m) realNum = parseInt(m[1], 10);
+      } else if (typeof ep?.videoUrl === 'string') {
+        const m = ep.videoUrl.match(/(?:-episode-|-(\d+)x)(\d+)/i) || ep.videoUrl.match(/-(\d+)\/?$/);
+        if (m) realNum = parseInt(m[2] || m[1], 10);
+      }
+
+      let epTitle = ep?.title ? String(ep.title).trim() : '';
+      if (!epTitle || epTitle.match(/^(?:season\s*\d+\s*)?episode\s*1$/i)) {
+        epTitle = `Episode ${realNum}`;
+      } else if (epTitle.match(/\b\d+x\d+\b/i)) {
+        epTitle = cleanEpisodeTitle(epTitle, realNum, content.title);
+      }
+
+      return {
+        ...ep,
+        episodeNumber: realNum,
+        title: epTitle,
+      };
+    });
+  }, [isSeries, seasonsData, selectedSeasonIdx, content, cleanEpisodeTitle]);
 
   // Active reference episode for initial probe only (does NOT change on every checkbox tap so UI stays 0ms instant)
   const [focusedEpisodeIdx] = useState<number>(() => {
@@ -1466,7 +1520,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
 
     return currentEpisodes.map((ep, idx) => {
       const epNum = ep?.episodeNumber || idx + 1;
-      const epTitle = ep?.title || `Episode ${epNum}`;
+      const epTitle = cleanEpisodeTitle(ep?.title, epNum, content.title);
       const epId = ep?.id || `ep-${epNum}`;
       const isFocused = idx === focusedEpisodeIdx;
 
@@ -1908,7 +1962,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           seasonIndex: selectedSeasonIdx,
           episodeIndex: plan.epIndex,
           title: content.title,
-          episodeTitle: plan.epTitle,
+          episodeTitle: cleanEpisodeTitle(plan.epTitle, plan.epNumber, content.title),
           posterUrl: content.posterUrl || content.backdropUrl || '',
           quality: plan.resolvedQuality,
           language: plan.language,
@@ -2123,7 +2177,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="text-sm font-bold text-white truncate">
-                        S{(selectedSeasonIdx + 1).toString().padStart(2, '0')} E{plan.epNumber.toString().padStart(2, '0')} • {plan.epTitle}
+                        S{(selectedSeasonIdx + 1).toString().padStart(2, '0')} E{plan.epNumber.toString().padStart(2, '0')} • {cleanEpisodeTitle(plan.epTitle, plan.epNumber, content.title)}
                       </div>
                       <div className="text-xs text-zinc-400 mt-0.5">
                         {plan.resolvedQuality.toUpperCase()} • {plan.language}
@@ -2398,15 +2452,20 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
                         {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
                       </div>
 
-                      {/* Episode Code + Size & Duration */}
+                      {/* Episode Code + Title + Size & Duration */}
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-[15px] font-medium text-white tracking-tight">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[15px] font-semibold text-white tracking-tight shrink-0">
                             S{(selectedSeasonIdx + 1).toString().padStart(2, '0')} E
                             {plan.epNumber.toString().padStart(2, '0')}
                           </span>
+                          {plan.epTitle && (
+                            <span className="text-sm font-normal text-zinc-300 truncate" title={plan.epTitle}>
+                              • {cleanEpisodeTitle(plan.epTitle, plan.epNumber, content.title)}
+                            </span>
+                          )}
                           {plan.isFallbackQuality && (
-                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
                               {plan.resolvedQuality.toUpperCase()}
                             </span>
                           )}

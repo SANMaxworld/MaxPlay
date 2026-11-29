@@ -1255,6 +1255,11 @@
           <span>User Feedback</span>
           <span id="feedback-nav-badge" style="margin-left:auto; font-size:10px; font-weight:800; padding:2px 7px; border-radius:10px; background:#06B6D4; color:#000; display:none;">0</span>
         </div>
+        <div class="nav-item" onclick="switchTab('website')">
+          <i class="fa-solid fa-globe" style="color:#EC4899;"></i>
+          <span>Website Hub</span>
+          <span id="website-nav-badge" style="margin-left:auto; font-size:10px; font-weight:800; padding:2px 7px; border-radius:10px; background:#EC4899; color:#FFF; display:none;">0</span>
+        </div>
         <div class="nav-item" onclick="switchTab('reports')">
           <i class="fa-solid fa-shield-halved" style="color:#EF4444;"></i>
           <span>Moderation & Reports</span>
@@ -2790,6 +2795,7 @@
                 <button type="button" id="feedback-filter-under_review" class="btn-secondary" style="height:34px; font-size:11px; padding:0 12px; font-weight:600;" onclick="setFeedbackStatusFilter('under_review')">🔵 In Review</button>
                 <button type="button" id="feedback-filter-resolved" class="btn-secondary" style="height:34px; font-size:11px; padding:0 12px; font-weight:600;" onclick="setFeedbackStatusFilter('resolved')">🟢 Resolved</button>
                 <button type="button" id="feedback-filter-dismissed" class="btn-secondary" style="height:34px; font-size:11px; padding:0 12px; font-weight:600;" onclick="setFeedbackStatusFilter('dismissed')">⚪ Dismissed</button>
+                <button type="button" id="feedback-filter-website" class="btn-secondary" style="height:34px; font-size:11px; padding:0 12px; font-weight:700; border:1px solid rgba(236,72,153,0.4);" onclick="setFeedbackStatusFilter('website')"><i class="fa-solid fa-globe" style="color:#EC4899; margin-right:4px;"></i> Website Complaints</button>
               </div>
             </div>
 
@@ -2816,6 +2822,100 @@
                   </tr>
                 </tbody>
               </table>
+            </div>
+
+          </div>
+        </section>
+
+        <!-- 8.5 OFFICIAL WEBSITE MANAGEMENT SCREEN -->
+        <section id="screen-website" class="screen-view">
+          <div class="upload-card" style="background:var(--bg-secondary); border:1px solid rgba(255,255,255,0.08);">
+            
+            <!-- Website Header -->
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:24px; border-bottom:1px solid rgba(255,255,255,0.08); padding-bottom:16px;">
+              <div>
+                <h2 style="font-size:20px; font-weight:800; color:#FFF; display:flex; align-items:center; gap:10px; margin:0;">
+                  <i class="fa-solid fa-globe" style="color:#EC4899;"></i> Official MaxPlay Download Website Hub
+                </h2>
+                <p style="font-size:12px; color:var(--text-tertiary); margin:4px 0 0 0;">Manage official APK distribution links, monitor live website status, and resolve user complaints</p>
+              </div>
+              <div style="display:flex; gap:8px;">
+                <a href="http://localhost:4000/" target="_blank" class="btn-primary" style="height:36px; font-size:12px; padding:0 14px; text-decoration:none; display:flex; align-items:center; gap:6px; background:linear-gradient(135deg, #EC4899, #8B5CF6); border:none;">
+                  <i class="fa-solid fa-arrow-up-right-from-square"></i> Open Website Preview
+                </a>
+                <button type="button" class="btn-secondary" style="height:36px; font-size:12px; padding:0 14px;" onclick="loadFeedbackTickets(); renderWebsiteHub();">
+                  <i class="fa-solid fa-rotate"></i> Refresh Hub
+                </button>
+              </div>
+            </div>
+
+            <!-- Website Metric Cards -->
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:16px; margin-bottom:24px;">
+              <div style="background:var(--bg-tertiary); border:1px solid rgba(255,255,255,0.06); border-radius:12px; padding:16px;">
+                <div style="font-size:11px; text-transform:uppercase; color:var(--text-tertiary); font-weight:700;">Platform Status</div>
+                <div style="font-size:20px; font-weight:800; color:#10B981; margin-top:6px; display:flex; align-items:center; gap:8px;">
+                  <span style="width:10px; height:10px; border-radius:50%; background:#10B981; display:inline-block; box-shadow:0 0 10px #10B981;"></span>
+                  Online (Active)
+                </div>
+                <div style="font-size:11px; color:gray; margin-top:4px;">GitHub Pages & Static Mirror</div>
+              </div>
+              <div style="background:var(--bg-tertiary); border:1px solid rgba(255,255,255,0.06); border-radius:12px; padding:16px;">
+                <div style="font-size:11px; text-transform:uppercase; color:var(--text-tertiary); font-weight:700;">Active Release</div>
+                <div style="font-size:20px; font-weight:800; color:#A78BFA; margin-top:6px;">Version 2.6.0</div>
+                <div style="font-size:11px; color:gray; margin-top:4px;">MediaFire Official APK Mirror</div>
+              </div>
+              <div style="background:var(--bg-tertiary); border:1px solid rgba(255,255,255,0.06); border-radius:12px; padding:16px;">
+                <div style="font-size:11px; text-transform:uppercase; color:var(--text-tertiary); font-weight:700;">Website Complaints</div>
+                <div id="website-complaints-count" style="font-size:20px; font-weight:800; color:#EC4899; margin-top:6px;">0</div>
+                <div style="font-size:11px; color:gray; margin-top:4px;">Tickets routed from Help Desk</div>
+              </div>
+            </div>
+
+            <!-- APK Link Configuration Box -->
+            <div style="background:rgba(236,72,153,0.05); border:1px solid rgba(236,72,153,0.25); border-radius:12px; padding:20px; margin-bottom:28px;">
+              <h3 style="font-size:15px; font-weight:800; color:#FFF; margin:0 0 8px 0; display:flex; align-items:center; gap:8px;">
+                <i class="fa-solid fa-link" style="color:#EC4899;"></i> Official APK Distribution URL
+              </h3>
+              <p style="font-size:12px; color:var(--text-tertiary); margin:0 0 14px 0;">This URL is triggered in the background whenever visitors tap "Download Official APK" on the website.</p>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <input type="text" id="admin-website-apk-url" class="input-control" style="flex:1; min-width:300px; font-family:monospace; font-size:12px;" value="https://www.mediafire.com/file/lcd98exxoirevkv/MaxPlay(v2.6.0).apk?dkey=t3gw034xfng&r=1314" readonly>
+                <a href="https://www.mediafire.com/file/lcd98exxoirevkv/MaxPlay(v2.6.0).apk?dkey=t3gw034xfng&r=1314" target="_blank" class="btn-secondary" style="height:40px; font-size:12px; padding:0 16px; text-decoration:none; display:flex; align-items:center; gap:6px;">
+                  <i class="fa-solid fa-download"></i> Test Link
+                </a>
+              </div>
+            </div>
+
+            <!-- Website Complaints Table -->
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                <h3 style="font-size:16px; font-weight:800; color:#FFF; margin:0; display:flex; align-items:center; gap:8px;">
+                  <i class="fa-solid fa-inbox" style="color:#EC4899;"></i> Complaints Received From Website
+                  <span style="background:rgba(236,72,153,0.15); color:#EC4899; font-size:11px; padding:2px 8px; border-radius:10px; border:1px solid rgba(236,72,153,0.3);">Website Badge Filter</span>
+                </h3>
+              </div>
+
+              <div style="overflow-x:auto; border-radius:12px; border:1px solid rgba(255,255,255,0.06); background:var(--bg-primary);">
+                <table style="width:100%; border-collapse:collapse; text-align:left; font-size:13px;">
+                  <thead>
+                    <tr style="background:var(--bg-tertiary); border-bottom:1px solid rgba(255,255,255,0.08); color:var(--text-tertiary); font-size:11px; text-transform:uppercase; letter-spacing:0.5px;">
+                      <th style="padding:14px 16px; width:22%;">Visitor / Date</th>
+                      <th style="padding:14px 16px; width:18%;">Email</th>
+                      <th style="padding:14px 16px; width:20%;">Category & Subject</th>
+                      <th style="padding:14px 16px; width:22%;">Complaint Details</th>
+                      <th style="padding:14px 16px; width:10%;">Status</th>
+                      <th style="padding:14px 16px; width:8%; text-align:right;">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="website-complaints-table-body">
+                    <tr>
+                      <td colspan="6" style="text-align:center; padding:35px; color:var(--text-tertiary);">
+                        <i class="fa-solid fa-spinner fa-spin" style="margin-right:8px; color:#EC4899;"></i>
+                        Loading Website Complaints from Firebase...
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
 
           </div>
@@ -20671,6 +20771,8 @@ docs.forEach(docItem => {
        } else if (tabId === 'messages') {
          if (window.loadMessagesHistory) window.loadMessagesHistory();
          if (window.updateAnnouncementLivePreview) window.updateAnnouncementLivePreview();
+       } else if (tabId === 'website') {
+         if (window.renderWebsiteHub) window.renderWebsiteHub();
        } else if (tabId === 'settings') {
          if (window.loadGeneralSettings) window.loadGeneralSettings();
        } else if (tabId === 'hotscreens') {
@@ -20715,6 +20817,7 @@ docs.forEach(docItem => {
       const pendingCount = data.filter(f => f.status === 'pending').length; 
       const reviewCount = data.filter(f => f.status === 'under_review').length; 
       const resolvedCount = data.filter(f => f.status === 'resolved').length; 
+      const websiteCount = data.filter(f => f.source === 'website' || f.isWebsiteComplaint || Boolean(f.badge && f.badge.includes('Website'))).length;
       
       const t1 = document.getElementById('fb-stat-total'); if(t1) t1.innerText = data.length; 
       const t2 = document.getElementById('fb-stat-pending'); if(t2) t2.innerText = pendingCount; 
@@ -20722,6 +20825,8 @@ docs.forEach(docItem => {
       const t4 = document.getElementById('fb-stat-resolved'); if(t4) t4.innerText = resolvedCount; 
       const b1 = document.getElementById('feedback-badge-count'); if(b1) b1.innerText = pendingCount + ' Pending'; 
       const b2 = document.getElementById('feedback-nav-badge'); if(b2) { b2.innerText = pendingCount; b2.style.display = pendingCount > 0 ? 'inline-block' : 'none'; } 
+      const bWeb = document.getElementById('website-nav-badge'); if(bWeb) { bWeb.innerText = websiteCount; bWeb.style.display = websiteCount > 0 ? 'inline-block' : 'none'; }
+      const elWebCount = document.getElementById('website-complaints-count'); if(elWebCount) elWebCount.innerText = websiteCount;
     }; 
 
     window.setFeedbackStatusFilter = function(status) { 
@@ -20735,7 +20840,7 @@ docs.forEach(docItem => {
       const activeBtn = document.getElementById('feedback-filter-' + status); 
       if(activeBtn) { 
         activeBtn.classList.add('active'); 
-        activeBtn.style.background = 'linear-gradient(135deg, #06B6D4, #8B5CF6)'; 
+        activeBtn.style.background = status === 'website' ? 'linear-gradient(135deg, #EC4899, #8B5CF6)' : 'linear-gradient(135deg, #06B6D4, #8B5CF6)'; 
         activeBtn.style.border = 'none'; 
       } 
       window.filterFeedbackTable(); 
@@ -20748,7 +20853,12 @@ docs.forEach(docItem => {
       const filtered = (window.feedbackData || []).filter(f => { 
         const mS = !term || (f.userName||'').toLowerCase().includes(term) || (f.userEmail||'').toLowerCase().includes(term) || (f.userId||'').toLowerCase().includes(term) || (f.customTopic||'').toLowerCase().includes(term) || (f.details||'').toLowerCase().includes(term); 
         const mC = cat === 'ALL' || f.category === cat; 
-        const mSt = window.currentFeedbackFilter === 'all' || f.status === window.currentFeedbackFilter; 
+        const isWeb = f.source === 'website' || f.isWebsiteComplaint || Boolean(f.badge && f.badge.includes('Website'));
+        const mSt = window.currentFeedbackFilter === 'all' 
+          ? true 
+          : window.currentFeedbackFilter === 'website'
+          ? isWeb
+          : f.status === window.currentFeedbackFilter; 
         return mS && mC && mSt; 
       }); 
       if(filtered.length === 0) { 
@@ -20762,8 +20872,13 @@ docs.forEach(docItem => {
         if(f.status==='resolved'){sc='#34D399';sb='rgba(16,185,129,0.15)';sl='Resolved';} 
         if(f.status==='dismissed'){sc='#71717A';sb='rgba(255,255,255,0.05)';sl='Dismissed';} 
         const dateStr = f.createdAt ? new Date(f.createdAt).toLocaleString() : 'N/A';
+        const isWebsite = f.source === 'website' || f.isWebsiteComplaint || Boolean(f.badge && f.badge.includes('Website'));
+        const websiteBadge = isWebsite 
+          ? '<br><span style="background:linear-gradient(135deg, #EC4899, #8B5CF6); color:#FFF; font-size:10px; font-weight:800; padding:2px 8px; border-radius:12px; margin-top:4px; display:inline-flex; align-items:center; gap:4px; box-shadow:0 0 10px rgba(236,72,153,0.35);"><i class="fa-solid fa-globe"></i> Complaint from Website</span>' 
+          : '';
+
         return '<tr>' +
-          '<td style="padding:14px;"><b>' + (f.userName||'User') + '</b>' + (f.isVip ? ' <span style="font-size:10px; color:#FBBF24;">👑 VIP</span>' : '') + '<br><span style="font-size:10px;color:gray;">'+dateStr+'</span></td>' +
+          '<td style="padding:14px;"><b>' + (f.userName||'User') + '</b>' + (f.isVip ? ' <span style="font-size:10px; color:#FBBF24;">👑 VIP</span>' : '') + websiteBadge + '<br><span style="font-size:10px;color:gray;">'+dateStr+'</span></td>' +
           '<td style="padding:14px; font-family:monospace; font-size:11px;">' + (f.userId ? f.userId.substring(0,8) : 'N/A') + '</td>' +
           '<td style="padding:14px; font-size:12px;">' + (f.userEmail||'N/A') + '</td>' +
           '<td style="padding:14px;"><span style="font-weight:700;">' + (f.categoryLabel||f.category||'General') + '</span>' + (f.customTopic ? '<br><span style="font-size:10px;color:#FBBF24;">' + f.customTopic + '</span>' : '') + '</td>' +
@@ -20772,6 +20887,35 @@ docs.forEach(docItem => {
           '<td style="padding:14px;"><button type="button" class="btn-primary" style="height:30px; font-size:11px; padding:0 12px; cursor:pointer;" onclick="window.openFeedbackDetailModal(\'' + f.id + '\')"><i class="fa-solid fa-clipboard-check"></i> Review</button></td>' +
         '</tr>'; 
       }).join(''); 
+    }; 
+
+    window.renderWebsiteHub = function() {
+      const data = window.feedbackData || [];
+      const webTickets = data.filter(f => f.source === 'website' || f.isWebsiteComplaint || Boolean(f.badge && f.badge.includes('Website')));
+      const elWebCount = document.getElementById('website-complaints-count');
+      if (elWebCount) elWebCount.innerText = webTickets.length;
+      const tbody = document.getElementById('website-complaints-table-body');
+      if (!tbody) return;
+      if (webTickets.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:35px; color:var(--text-tertiary);"><i class="fa-solid fa-circle-check" style="color:#10B981; margin-right:6px;"></i> No website complaints received yet.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = webTickets.map(f => {
+        let sc='#A1A1AA', sb='rgba(255,255,255,0.1)', sl='Unknown'; 
+        if(f.status==='pending'){sc='#FBBF24';sb='rgba(245,158,11,0.15)';sl='Pending';} 
+        if(f.status==='under_review'){sc='#22D3EE';sb='rgba(6,182,212,0.15)';sl='In Review';} 
+        if(f.status==='resolved'){sc='#34D399';sb='rgba(16,185,129,0.15)';sl='Resolved';} 
+        if(f.status==='dismissed'){sc='#71717A';sb='rgba(255,255,255,0.05)';sl='Dismissed';} 
+        const dateStr = f.createdAt ? new Date(f.createdAt).toLocaleString() : 'N/A';
+        return '<tr>' +
+          '<td style="padding:14px;"><b>' + (f.userName||'Website Visitor') + '</b><br><span style="font-size:10px; color:gray;">' + dateStr + '</span></td>' +
+          '<td style="padding:14px; font-size:12px;">' + (f.userEmail||'N/A') + '</td>' +
+          '<td style="padding:14px;"><span style="font-weight:700;">' + (f.categoryLabel||f.category||'General') + '</span><br><span style="font-size:11px; color:#FBBF24;">' + (f.customTopic||'Ticket') + '</span></td>' +
+          '<td style="padding:14px; font-size:12px; max-width:240px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">' + (f.details||'') + '</td>' +
+          '<td style="padding:14px;"><span style="color:'+sc+';background:'+sb+';padding:4px 8px;border-radius:6px;font-size:11px;font-weight:700;">'+sl+'</span></td>' +
+          '<td style="padding:14px; text-align:right;"><button type="button" class="btn-primary" style="height:30px; font-size:11px; padding:0 12px; cursor:pointer;" onclick="window.openFeedbackDetailModal(\'' + f.id + '\')"><i class="fa-solid fa-clipboard-check"></i> Review & Reply</button></td>' +
+        '</tr>';
+      }).join('');
     }; 
 
     window.currentFeedbackTicket = null; 
