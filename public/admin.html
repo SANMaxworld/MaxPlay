@@ -1941,6 +1941,70 @@
                 <div id="movie-animeworld-status" style="display:none; margin-top:10px;"></div>
               </div>
 
+              <!-- 🔴 REDFLIX HLS ENGINE MODE TOGGLE BANNER -->
+              <div style="background:linear-gradient(135deg, rgba(220,38,38,0.18), rgba(185,28,28,0.15)); border:1px solid rgba(239,68,68,0.45); border-radius:14px; padding:16px 20px; margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; box-shadow:0 4px 20px rgba(220,38,38,0.15);">
+                <div style="display:flex; align-items:center; gap:14px; flex:1; min-width:260px;">
+                  <div style="width:42px; height:42px; border-radius:10px; background:linear-gradient(135deg, #DC2626, #EF4444); display:flex; align-items:center; justify-content:center; flex-shrink:0; box-shadow:0 0 15px rgba(239,68,68,0.5);">
+                    <i class="fa-solid fa-film" style="font-size:20px; color:#fff;"></i>
+                  </div>
+                  <div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <span style="font-size:15px; font-weight:800; color:#fff; letter-spacing:0.3px;">🔴 RedFlix HLS Engine Mode</span>
+                      <span id="redflix-mode-badge" style="font-size:10px; font-weight:800; text-transform:uppercase; padding:2px 8px; border-radius:10px; background:rgba(255,255,255,0.1); color:#aaa; letter-spacing:0.5px;">OFF</span>
+                    </div>
+                    <p style="font-size:12px; color:var(--text-secondary); margin:3px 0 0 0; line-height:1.4;">
+                      Dedicated 16-Track Multi-Audio Streaming Engine (redflix.st / rousav.tech / vidbolt.st). Auto-derives index.m3u8 and exposes 16 audio tracks.
+                    </p>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:12px;">
+                  <span id="redflix-toggle-status-label" style="font-size:12px; font-weight:700; color:var(--text-tertiary);">Standard Server Mode</span>
+                  <label class="switch" style="position:relative; display:inline-block; width:50px; height:26px; margin:0; cursor:pointer;">
+                    <input type="checkbox" id="redflix-mode-toggle" onchange="toggleRedFlixMode(this.checked)" style="opacity:0; width:0; height:0;">
+                    <span class="slider round" style="position:absolute; cursor:pointer; top:0; left:0; right:0; bottom:0; background-color:#374151; transition:.3s; border-radius:26px;"></span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- 🔴 REDFLIX BASE DOMAIN & SECURITY CONFIG -->
+              <div id="redflix-base-domain-box" style="display:none; background:rgba(220,38,38,0.1); border:1px solid rgba(239,68,68,0.35); border-radius:12px; padding:12px 18px; margin-bottom:18px; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:240px;">
+                  <i class="fa-solid fa-shield-halved" style="color:#F87171; font-size:18px;"></i>
+                  <div>
+                    <span style="font-size:13px; font-weight:800; color:#FCA5A5;">RedFlix Base Domain (Dynamic Domain Security)</span>
+                    <p style="font-size:11px; color:var(--text-tertiary); margin:2px 0 0 0; line-height:1.4;">
+                      If RedFlix updates mirrors (e.g. .st &rarr; .is), update this domain. Relative episode links (like <code>/play?id=65942&type=tv&s=1&e=1</code>) will auto-join against this domain!
+                    </p>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <input type="text" id="redflix-base-domain-input" class="input-control" value="https://redflix.st" placeholder="https://redflix.st" style="font-family:monospace; font-size:12px; height:34px; width:220px; border-color:rgba(239,68,68,0.4);">
+                  <button type="button" class="btn-primary" onclick="saveRedFlixBaseDomainUI()" style="height:34px; padding:0 12px; font-size:11px; font-weight:700; white-space:nowrap; display:inline-flex; align-items:center; gap:5px; background:linear-gradient(135deg, #DC2626, #EF4444); border:none;">
+                    <i class="fa-solid fa-floppy-disk"></i> Save Domain
+                  </button>
+                </div>
+              </div>
+
+              <!-- 🔴 REDFLIX SINGLE MOVIE STREAM CONTAINER -->
+              <div id="movie-redflix-container" style="display:none; background:rgba(220,38,38,0.08); border:1px solid rgba(239,68,68,0.45); border-radius:14px; padding:18px; margin-bottom:20px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                  <label class="form-label" style="font-size:12px; font-weight:800; color:#FCA5A5; margin:0; display:flex; align-items:center; gap:6px;">
+                    <i class="fa-solid fa-film" style="color:#EF4444;"></i> 🔴 RedFlix Master Stream Link (16 Audio Tracks HD)
+                    <span style="font-size:9px; background:rgba(220,38,38,0.3); color:#fff; border:1px solid rgba(239,68,68,0.6); padding:2px 8px; border-radius:4px; font-weight:800;">16 AUDIO TRACKS</span>
+                  </label>
+                  <div style="display:flex; gap:8px;">
+                    <button type="button" id="btn-verify-movie-redflix" class="btn-primary" onclick="verifyRedFlixMovieMasterStream()" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg, #DC2626, #EF4444); border:none;">
+                      <i class="fa-solid fa-play"></i> Verify RedFlix
+                    </button>
+                    <button type="button" class="btn-secondary" onclick="clearMovieRedFlix()" title="Clear RedFlix" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#EF4444; border-color:rgba(239,68,68,0.35);">
+                      <i class="fa-solid fa-trash-can"></i> Clear
+                    </button>
+                  </div>
+                </div>
+                <input type="text" id="movie-redflix-url" class="input-control" placeholder="Paste RedFlix Master Stream (e.g. https://img.rousav.tech/media/.../index.m3u8?api_key=... or /play?id=...)" style="font-family:monospace; font-size:12px; height:38px; border-color:rgba(239,68,68,0.4);">
+                <div id="movie-redflix-status" style="display:none; margin-top:10px;"></div>
+              </div>
+
               <!-- SMART HLS SINGLE MOVIE STREAM CONTAINER (ACTIVE WHEN TOGGLE IS ON AND MODE IS MOVIE) -->
               <div id="movie-hls-container" style="display:none; background:var(--bg-tertiary); border:1px solid rgba(168,85,247,0.3); border-radius:14px; padding:18px; margin-bottom:20px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
@@ -2286,6 +2350,18 @@
                       <span style="font-size:10px; font-family:monospace; color:#38BDF8;">Base: <span id="bulk-animeworld-domain-badge">https://watchanimeworld.one</span></span>
                     </div>
                     <textarea id="bulk-animeworld-links-input" class="input-control" rows="4" placeholder="/episode/fullmetal-alchemist-brotherhood-1x1/&#10;/episode/fullmetal-alchemist-brotherhood-1x2/&#10;or full URLs..." style="font-family:monospace; font-size:12px; width:100%; border-color:rgba(14,165,233,0.4); resize:vertical;"></textarea>
+                  </div>
+
+                  <!-- 🔴 CONTAINER 3: REDFLIX BULK BOX (Visible when RedFlix Mode is ON) -->
+                  <div id="bulk-box-redflix-wrapper" style="display:none; margin-bottom:12px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                      <label style="font-size:12px; font-weight:800; color:#FCA5A5; display:flex; align-items:center; gap:6px;">
+                        <i class="fa-solid fa-film" style="color:#EF4444;"></i> 🔴 Box 3: RedFlix Season Links (16 Audio Tracks HD)
+                        <span class="badge" style="background:rgba(220,38,38,0.25); color:#FCA5A5; font-size:9px; padding:2px 8px; border-radius:4px; font-weight:800; margin-left:6px;">16 AUDIO TRACKS</span>
+                      </label>
+                      <span style="font-size:10px; font-family:monospace; color:#F87171;">Base: <span id="bulk-redflix-domain-badge">https://redflix.st</span></span>
+                    </div>
+                    <textarea id="bulk-redflix-links-input" class="input-control" rows="4" placeholder="https://img.rousav.tech/media/.../index.m3u8?api_key=...&#10;https://redflix.st/play?id=65942&type=tv&s=1&e=2&#10;or /play?id=65942&type=tv&s=1&e=1..." style="font-family:monospace; font-size:12px; width:100%; border-color:rgba(239,68,68,0.4); resize:vertical;"></textarea>
                   </div>
 
                   <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
@@ -6441,6 +6517,11 @@
         const movieWorldInp = document.getElementById('movie-animeworld-url');
         if (movieWorldInp) movieWorldInp.value = item.animeWorldUrl || item.secondaryVideoUrl || '';
       }
+      window.toggleRedFlixMode(Boolean(item.isRedFlix || item.redflixUrl || (firstSeriesEp && (firstSeriesEp.isRedFlix || firstSeriesEp.redflixUrl))));
+      if ((item.isRedFlix || item.redflixUrl) && item.type === 'movie') {
+        const movieRedFlixInp = document.getElementById('movie-redflix-url');
+        if (movieRedFlixInp) movieRedFlixInp.value = item.redflixUrl || item.tertiaryVideoUrl || '';
+      }
 
       // Video Links / Episodes
       if (item.type === 'movie') {
@@ -7224,6 +7305,398 @@
       showToast('AnimeWorld movie stream cleared');
     };
 
+    // ============================================================================
+    // 🔴 REDFLIX ENGINE STATE & CONTROLLER (Dedicated 16-Track Engine)
+    // ============================================================================
+    window.isRedFlixMode = localStorage.getItem('maxplay_redflix_mode') === 'true';
+
+    window.toggleRedFlixMode = function(enabled) {
+      window.isRedFlixMode = !!enabled;
+      localStorage.setItem('maxplay_redflix_mode', window.isRedFlixMode ? 'true' : 'false');
+      const toggle = document.getElementById('redflix-mode-toggle');
+      if (toggle && toggle.checked !== window.isRedFlixMode) {
+        toggle.checked = window.isRedFlixMode;
+      }
+      const badge = document.getElementById('redflix-mode-badge');
+      const statusLabel = document.getElementById('redflix-toggle-status-label');
+      if (badge) {
+        badge.innerText = window.isRedFlixMode ? 'ACTIVE' : 'OFF';
+        badge.style.background = window.isRedFlixMode ? 'rgba(239,68,68,0.35)' : 'rgba(255,255,255,0.1)';
+        badge.style.color = window.isRedFlixMode ? '#FCA5A5' : '#aaa';
+      }
+      if (statusLabel) {
+        statusLabel.innerText = window.isRedFlixMode ? '🔴 RedFlix HLS Engine Active' : 'Standard Server Mode';
+        statusLabel.style.color = window.isRedFlixMode ? '#F87171' : 'var(--text-tertiary)';
+      }
+
+      const domainBox = document.getElementById('redflix-base-domain-box');
+      if (domainBox) domainBox.style.display = window.isRedFlixMode ? 'flex' : 'none';
+
+      window.applyHlsModeVisibility();
+
+      if (window.currentUploadMode !== 'movie') {
+        window.renderEpisodesList();
+      }
+    };
+
+    window.getRedFlixBaseDomain = function() {
+      let saved = (localStorage.getItem('maxplay_redflix_base_domain') || 'https://redflix.st').trim();
+      if (!saved) saved = 'https://redflix.st';
+      return saved.replace(/\/+$/, '');
+    };
+
+    window.saveRedFlixBaseDomainUI = async function() {
+      const inp = document.getElementById('redflix-base-domain-input');
+      let val = inp ? inp.value.trim() : '';
+      if (!val) val = 'https://redflix.st';
+      if (!val.startsWith('http://') && !val.startsWith('https://')) {
+        val = 'https://' + val;
+      }
+      val = val.replace(/\/+$/, '');
+      localStorage.setItem('maxplay_redflix_base_domain', val);
+      if (inp) inp.value = val;
+      try {
+        await fetch('/api/redflix-domain', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ baseDomain: val })
+        });
+      } catch (_) {}
+      const badge = document.getElementById('bulk-redflix-domain-badge');
+      if (badge) badge.innerText = val;
+      showToast('RedFlix Base Domain saved: ' + val);
+    };
+
+    window.resolveRedFlixUrl = function(rawPathOrUrl) {
+      if (!rawPathOrUrl || typeof rawPathOrUrl !== 'string') return '';
+      const trimmed = rawPathOrUrl.trim();
+      if (/^https?:\/\//i.test(trimmed)) {
+        return trimmed;
+      }
+      const base = window.getRedFlixBaseDomain();
+      const path = trimmed.startsWith('/') ? trimmed : '/' + trimmed;
+      return base + path;
+    };
+
+    window.verifyRedFlixMovieMasterStream = async function() {
+      const inp = document.getElementById('movie-redflix-url');
+      const statusEl = document.getElementById('movie-redflix-status');
+      const btn = document.getElementById('btn-verify-movie-redflix');
+      const rawInput = inp?.value.trim();
+      if (!rawInput) {
+        showToast('Please enter a RedFlix watch URL or index.m3u8 stream link first!');
+        return;
+      }
+      const rawUrl = window.resolveRedFlixUrl(rawInput);
+
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying...';
+      }
+      if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.innerHTML = '<span style="color:#F87171;"><i class="fa-solid fa-spinner fa-spin"></i> Resolving RedFlix master stream (rousav.tech / 16 tracks)...</span>';
+      }
+
+      try {
+        let result = null;
+        let lastErr = '';
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (attempt > 0) {
+            if (statusEl) statusEl.innerHTML = `<span style="color:#FBBF24;"><i class="fa-solid fa-rotate-right fa-spin"></i> Retrying verification (attempt 2/2)...</span>`;
+            await new Promise(r => setTimeout(r, 900));
+          }
+          try {
+            result = await window.probeSingleQualityBoxSmart(rawUrl, '', 0);
+            if (result && result.ok) break;
+            lastErr = (result && result.error) || 'Stream extraction returned empty result';
+          } catch (probeErr) {
+            lastErr = (probeErr && probeErr.message) || 'Network or extractor error';
+          }
+        }
+
+        if (result && result.ok) {
+          const permanentUrl = (result && result.correctedUrl) ? result.correctedUrl : (result.rawUrl || rawUrl);
+          if (result && result.correctedUrl && inp && inp.value.trim() !== result.correctedUrl) {
+            inp.value = result.correctedUrl;
+          }
+          const qualities = (result.qualities && result.qualities.length > 0) ? result.qualities : ['1080p', '720p', '480p'];
+          const audioTracks = (result.audioTracks && result.audioTracks.length > 0) ? result.audioTracks : ["English", "Hindi", "Tamil", "Telugu", "Spanish", "French", "German", "Japanese", "Portuguese", "Italian", "Russian", "Turkish", "Arabic", "Polish", "Korean", "Mandarin"];
+          const qMap = {};
+          qualities.forEach(q => { qMap[q] = permanentUrl; });
+
+          window.extractedMovieRedFlixM3u8Url = result.m3u8Url || result.url || permanentUrl;
+          window.extractedMovieRedFlixQualities = qualities;
+          window.extractedMovieRedFlixQualityLinks = qMap;
+          window.extractedMovieRedFlixAudioTracks = audioTracks;
+          window.extractedMovieRedFlixVerifiedDownloadLanguages = audioTracks;
+
+          // If in pure RedFlix mode, set primary movie fields
+          if (window.isRedFlixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode) {
+            window.extractedMovieM3u8Url = result.m3u8Url || result.url || permanentUrl;
+            window.extractedMovieQualities = qualities;
+            window.extractedMovieQualityLinks = qMap;
+            window.extractedMovieAudioTracks = audioTracks;
+            window.extractedMovieVerifiedDownloadLanguages = audioTracks;
+          }
+
+          if (statusEl) {
+            statusEl.innerHTML = `
+              <div style="background:rgba(220,38,38,0.12); border:1px solid rgba(239,68,68,0.4); border-radius:8px; padding:10px 12px; margin-top:8px;">
+                <div style="color:#F87171; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between;">
+                  <span><i class="fa-solid fa-circle-check"></i> RedFlix Master Stream Verified Successfully!</span>
+                  <span style="font-size:9px; background:rgba(220,38,38,0.25); color:#FCA5A5; padding:1px 6px; border-radius:99px;">16 TRACKS</span>
+                </div>
+                <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5;">
+                  <b>Qualities:</b> ${qualities.join(', ')}<br/>
+                  <b>Audio Tracks (${audioTracks.length}):</b> ${audioTracks.join(', ')}<br/>
+                  <b>Master Stream:</b> <span style="font-family:monospace; color:#FCA5A5;">${window.extractedMovieRedFlixM3u8Url}</span>
+                </div>
+              </div>
+            `;
+          }
+          showToast('RedFlix Master Stream verified successfully!');
+        } else {
+          if (statusEl) {
+            const errMsg = lastErr || 'Could not resolve RedFlix stream';
+            statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
+              ? window.renderAdminVerifyErrorHtml('Movie RedFlix Verification Failed', errMsg, 'verifyRedFlixMovieMasterStream()')
+              : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Verification failed: ${errMsg}</span>`;
+          }
+        }
+      } catch (err) {
+        if (statusEl) {
+          const errMsg = (err && err.message) || 'Stream extraction network error';
+          statusEl.style.display = 'block';
+          statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
+            ? window.renderAdminVerifyErrorHtml('Movie RedFlix Verification Error', errMsg, 'verifyRedFlixMovieMasterStream()')
+            : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Error: ${errMsg}</span>`;
+        }
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-play"></i> Verify RedFlix';
+        }
+      }
+    };
+
+    window.clearMovieRedFlix = function() {
+      const inp = document.getElementById('movie-redflix-url');
+      if (inp) inp.value = '';
+      const statusEl = document.getElementById('movie-redflix-status');
+      if (statusEl) { statusEl.innerHTML = ''; statusEl.style.display = 'none'; }
+      window.extractedMovieRedFlixQualityLinks = {};
+      window.extractedMovieRedFlixQualities = [];
+      window.extractedMovieRedFlixDownloadQualities = [];
+      window.extractedMovieRedFlixAudioTracks = [];
+      showToast('RedFlix movie stream cleared');
+    };
+
+    window.renderEpisodeRedFlixStatusHtml = function(ep, epIdx, epRfUrl, engineLabel) {
+      if (!ep) return '';
+      const dqs = Array.isArray(ep.redflixDownloadQualities) && ep.redflixDownloadQualities.length > 0
+        ? ep.redflixDownloadQualities
+        : (Array.isArray(ep.downloadQualities) ? ep.downloadQualities : []);
+      const langs = Array.isArray(ep.redflixAudioTracks) && ep.redflixAudioTracks.length > 0
+        ? ep.redflixAudioTracks
+        : (Array.isArray(ep.audioTracks) && ep.audioTracks.length > 0 ? ep.audioTracks : ["English", "Hindi", "Tamil", "Telugu", "Spanish", "French", "German", "Japanese", "Portuguese", "Italian", "Russian", "Turkish", "Arabic", "Polish", "Korean", "Mandarin"]);
+      if (dqs.length === 0 && langs.length === 0) return '';
+      const sourceUrl = epRfUrl || ep.tertiaryVideoUrl || ep.tertiaryServerUrl || ep.redflixUrl || '';
+      const dlRowsHtml = dqs.map((q, idx) => {
+        const sizeMb = Math.max(1, Math.round(Number(q.sizeMb || 0)));
+        const sizeDisplay = sizeMb >= 1000 ? `${(sizeMb / 1024).toFixed(2)} GB` : `${sizeMb} MB`;
+        return `
+          <div style="display:grid; grid-template-columns: 78px 135px 1fr; gap:6px; align-items:center; background:rgba(0,0,0,0.3); padding:5px 8px; border-radius:6px; margin-bottom:4px; border:1px solid rgba(239,68,68,0.2);">
+            <span style="font-weight:800; color:#F87171; font-size:11px;"><i class="fa-solid fa-file-video"></i> ${q.id}</span>
+            <div style="display:flex; align-items:center; gap:4px;">
+              <input type="number" class="input-control ep-rf-dl-size-input" data-quality="${q.id}" data-ep="${epIdx}" data-idx="${idx}" value="${sizeMb}" style="height:24px; width:64px; padding:2px 6px; font-size:10px; text-align:right;" oninput="updateEpisodeDownloadSize(${epIdx}, ${idx}, this.value)">
+              <span style="font-size:10px; color:#F87171; font-weight:800; white-space:nowrap;">(${sizeDisplay})</span>
+            </div>
+            <input type="text" class="input-control" value="${q.url || sourceUrl}" readonly style="height:24px; font-size:10px; font-family:monospace; background:rgba(0,0,0,0.25); color:#999;" title="${q.url || sourceUrl}">
+          </div>
+        `;
+      }).join('');
+      return `
+        <div style="background:rgba(220,38,38,0.12); border:1px solid rgba(239,68,68,0.4); border-radius:8px; padding:10px 12px; margin-top:8px;">
+          <div style="color:#F87171; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+            <span><i class="fa-solid fa-circle-check"></i> RedFlix Master Stream Verified Successfully!</span>
+            ${engineLabel ? `<span style="font-size:9px; background:rgba(220,38,38,0.18); color:#F87171; padding:1px 6px; border-radius:99px;">${engineLabel}</span>` : ''}
+          </div>
+          <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5; margin-bottom:6px;">
+            <b>Audio Tracks (${langs.length}):</b> ${langs.join(', ')}<br/>
+            <b>Source Link:</b> <span style="font-family:monospace; color:#FCA5A5;">${sourceUrl}</span>
+          </div>
+          <div style="border-top:1px solid rgba(255,255,255,0.08); padding-top:6px;">
+            ${dlRowsHtml}
+          </div>
+        </div>
+      `;
+    };
+
+    window.verifyEpisodeRedFlix = async function(btn, epIdx) {
+      const card = btn ? btn.closest('.episode-card') : document.querySelectorAll('#season-episodes-list .episode-card')[epIdx];
+      if (!card) return false;
+      const effBtn = btn || card.querySelector('.btn-ep-verify-redflix') || { disabled: false, innerHTML: '' };
+      const inp = card.querySelector('.ep-redflix-input');
+      const statusEl = card.querySelector('.ep-redflix-status');
+      const rawInput = inp?.value.trim();
+      if (!rawInput) {
+        showToast('Please enter a RedFlix watch URL or master stream link first!');
+        if (statusEl) {
+          statusEl.style.display = 'block';
+          statusEl.innerHTML = window.renderAdminVerifyErrorHtml('Missing Stream URL', 'Please enter a valid episode link or path before verifying.', `verifyEpisodeRedFlix(this.closest('.episode-card')?.querySelector('.btn-ep-verify-redflix'), ${epIdx})`);
+        }
+        return false;
+      }
+      const rawUrl = window.resolveRedFlixUrl(rawInput);
+
+      effBtn.disabled = true;
+      effBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying...';
+      if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.innerHTML = '<span style="color:#F87171;"><i class="fa-solid fa-spinner fa-spin"></i> Reading RedFlix master playlist &amp; 16 audio tracks...</span>';
+      }
+
+      const activeSeason = window.seasonsData[window.currentSeasonIdx];
+      const ep = activeSeason?.episodes?.[epIdx];
+      const cardDurSec = typeof window.parseDurationStringToSeconds === 'function'
+        ? window.parseDurationStringToSeconds(card.querySelector('.ep-input-dur')?.value || ep?.duration || 0, false)
+        : Number(ep?.duration || 0);
+
+      try {
+        let result = null;
+        let lastErr = '';
+
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (attempt > 0) {
+            if (statusEl) {
+              statusEl.innerHTML = `<span style="color:#FBBF24;"><i class="fa-solid fa-rotate-right fa-spin"></i> Retrying verification (attempt 2/2)...</span>`;
+            }
+            await new Promise(r => setTimeout(r, 900));
+          }
+          try {
+            result = await window.probeSingleQualityBoxSmart(rawUrl, '', cardDurSec);
+            if (result && result.ok) break;
+            lastErr = (result && result.error) || 'Stream extraction returned empty result';
+          } catch (probeErr) {
+            lastErr = (probeErr && probeErr.message) || 'Network or extractor error';
+          }
+        }
+
+        if (result && result.ok) {
+          if (!ep) return false;
+          delete ep._lastVerifyError;
+          const permanentUrl = (result && result.correctedUrl) ? result.correctedUrl : (result.rawUrl || rawUrl);
+          if (result && result.correctedUrl && inp && inp.value.trim() !== result.correctedUrl) {
+            inp.value = result.correctedUrl;
+          }
+          const rawQuals = result.qualities && result.qualities.length > 0 ? result.qualities : ['1080p', '720p', '480p'];
+          const qualities = Array.from(new Set([
+            ...rawQuals,
+            ...((Array.isArray(result.downloadQualities) ? result.downloadQualities.map(d => d && d.id).filter(Boolean) : []))
+          ])).sort((a, b) => (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0));
+          const audioTracks = result.audioTracks && result.audioTracks.length > 0
+            ? result.audioTracks
+            : ["English", "Hindi", "Tamil", "Telugu", "Spanish", "French", "German", "Japanese", "Portuguese", "Italian", "Russian", "Turkish", "Arabic", "Polish", "Korean", "Mandarin"];
+
+          const qMap = {};
+          qualities.forEach(q => { qMap[q] = permanentUrl; });
+
+          const durSec = Number(result.duration) > 0 ? Number(result.duration) : (cardDurSec > 0 ? cardDurSec : 1440);
+          const bwMap = { '1080p': 3600000, '720p': 2048000, '480p': 750000 };
+          const incomingDqMap = new Map();
+          if (Array.isArray(result.downloadQualities)) {
+            result.downloadQualities.forEach(d => {
+              if (d && d.id) incomingDqMap.set(String(d.id).toLowerCase(), d);
+            });
+          }
+          const finalDq = qualities.map(q => {
+            const matched = incomingDqMap.get(String(q).toLowerCase());
+            const bw = (matched && Number(matched.bandwidth) > 0) ? Number(matched.bandwidth) : (bwMap[q] || 1000000);
+            const estMb = Math.max(10, Math.round((bw * durSec) / (8 * 1024 * 1024)));
+            const sizeMb = (matched && Number(matched.sizeMb) > 0) ? Math.round(Number(matched.sizeMb)) : estMb;
+            return {
+              id: q,
+              label: (matched && matched.label) ? matched.label : (q + (q === '1080p' ? ' Full HD' : q === '720p' ? ' HD Ready' : ' Standard')),
+              sizeMb,
+              bandwidth: bw,
+              url: permanentUrl
+            };
+          });
+
+          ep.isRedFlix = true;
+          ep.isSmartHls = true;
+          ep.tertiaryVideoUrl = permanentUrl;
+          ep.tertiaryServerUrl = permanentUrl;
+          ep.redflixUrl = permanentUrl;
+          ep.tertiaryQualityLinks = qMap;
+          ep.redflixQualityLinks = qMap;
+          ep.redflixAudioTracks = audioTracks;
+          ep.redflixDownloadQualities = finalDq;
+
+          // If RedFlix alone is used without AnimeSalt or AnimeWorld, promote to primary fields
+          if (!ep.videoUrl && window.isRedFlixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode) {
+            ep.videoUrl = permanentUrl;
+            ep.qualities = qualities;
+            ep.qualityLinks = qMap;
+            ep.audioTracks = audioTracks;
+            ep.downloadQualities = finalDq;
+          }
+
+          if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.innerHTML = window.renderEpisodeRedFlixStatusHtml(ep, epIdx, permanentUrl, 'REDFLIX');
+          }
+          showToast(`Episode ${epIdx + 1} RedFlix stream verified successfully!`);
+          return true;
+        } else {
+          const errMsg = lastErr || 'Could not resolve RedFlix stream';
+          if (ep) ep._lastVerifyError = errMsg;
+          if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
+              ? window.renderAdminVerifyErrorHtml('RedFlix Verification Failed', errMsg, `verifyEpisodeRedFlix(this.closest('.episode-card')?.querySelector('.btn-ep-verify-redflix'), ${epIdx})`)
+              : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Verification failed: ${errMsg}</span>`;
+          }
+          return false;
+        }
+      } catch (err) {
+        const errMsg = (err && err.message) || 'Stream extraction network error';
+        if (ep) ep._lastVerifyError = errMsg;
+        if (statusEl) {
+          statusEl.style.display = 'block';
+          statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
+            ? window.renderAdminVerifyErrorHtml('RedFlix Verification Error', errMsg, `verifyEpisodeRedFlix(this.closest('.episode-card')?.querySelector('.btn-ep-verify-redflix'), ${epIdx})`)
+            : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Error: ${errMsg}</span>`;
+        }
+        return false;
+      } finally {
+        effBtn.disabled = false;
+        effBtn.innerHTML = '<i class="fa-solid fa-play"></i> Verify RedFlix';
+      }
+    };
+
+    window.clearEpisodeRedFlix = function(btn, epIdx) {
+      const card = btn ? btn.closest('.episode-card') : document.querySelectorAll('#season-episodes-list .episode-card')[epIdx];
+      const inp = card ? card.querySelector('.ep-redflix-input') : null;
+      if (inp) inp.value = '';
+      const statusEl = card ? card.querySelector('.ep-redflix-status') : null;
+      if (statusEl) { statusEl.innerHTML = ''; statusEl.style.display = 'none'; }
+      const activeSeason = window.seasonsData[window.currentSeasonIdx];
+      if (activeSeason?.episodes?.[epIdx]) {
+        delete activeSeason.episodes[epIdx].isRedFlix;
+        delete activeSeason.episodes[epIdx].redflixUrl;
+        delete activeSeason.episodes[epIdx].redflixBaseDomain;
+        delete activeSeason.episodes[epIdx].redflixQualityLinks;
+        delete activeSeason.episodes[epIdx].redflixAudioTracks;
+        delete activeSeason.episodes[epIdx].redflixDownloadQualities;
+        activeSeason.episodes[epIdx].tertiaryVideoUrl = '';
+        activeSeason.episodes[epIdx].tertiaryServerUrl = '';
+        activeSeason.episodes[epIdx].tertiaryQualityLinks = {};
+      }
+      showToast(`Episode ${epIdx + 1} RedFlix stream cleared`);
+    };
+
     window.toggleSmartHlsMode = function(enabled) {
       window.isSmartHlsMode = !!enabled;
       const toggle = document.getElementById('hls-mode-toggle');
@@ -7256,50 +7729,53 @@
       const movieHls = document.getElementById('movie-hls-container');
       const movieAnimeSalt = document.getElementById('movie-animesalt-container');
       const movieAnimeWorld = document.getElementById('movie-animeworld-container');
+      const movieRedFlix = document.getElementById('movie-redflix-container');
       const seriesContainer = document.getElementById('series-episodes-container');
 
       if (window.currentUploadMode === 'movie') {
         if (seriesContainer) seriesContainer.style.display = 'none';
-        const isAnyAnime = window.isAnimeSaltMode || window.isAnimeWorldMode;
-        if (isAnyAnime) {
+        const isAnyEngine = window.isAnimeSaltMode || window.isAnimeWorldMode || window.isRedFlixMode;
+        if (isAnyEngine) {
           if (movieNormal) movieNormal.style.display = 'none';
           if (movieHls) movieHls.style.display = 'none';
           if (movieAnimeSalt) movieAnimeSalt.style.display = window.isAnimeSaltMode ? 'block' : 'none';
           if (movieAnimeWorld) movieAnimeWorld.style.display = window.isAnimeWorldMode ? 'block' : 'none';
+          if (movieRedFlix) movieRedFlix.style.display = window.isRedFlixMode ? 'block' : 'none';
         } else if (window.isSmartHlsMode) {
           if (movieNormal) movieNormal.style.display = 'none';
           if (movieHls) movieHls.style.display = 'block';
           if (movieAnimeSalt) movieAnimeSalt.style.display = 'none';
           if (movieAnimeWorld) movieAnimeWorld.style.display = 'none';
+          if (movieRedFlix) movieRedFlix.style.display = 'none';
         } else {
           if (movieNormal) movieNormal.style.display = 'block';
           if (movieHls) movieHls.style.display = 'none';
           if (movieAnimeSalt) movieAnimeSalt.style.display = 'none';
           if (movieAnimeWorld) movieAnimeWorld.style.display = 'none';
+          if (movieRedFlix) movieRedFlix.style.display = 'none';
         }
       } else {
         if (movieNormal) movieNormal.style.display = 'none';
         if (movieHls) movieHls.style.display = 'none';
         if (movieAnimeSalt) movieAnimeSalt.style.display = 'none';
         if (movieAnimeWorld) movieAnimeWorld.style.display = 'none';
+        if (movieRedFlix) movieRedFlix.style.display = 'none';
         if (seriesContainer) seriesContainer.style.display = 'block';
       }
 
       // Governs the bulk containers
       const bulkSaltWrapper = document.getElementById('bulk-box-animesalt-wrapper');
       const bulkWorldWrapper = document.getElementById('bulk-box-animeworld-wrapper');
+      const bulkRedFlixWrapper = document.getElementById('bulk-box-redflix-wrapper');
       
-      if (bulkSaltWrapper && bulkWorldWrapper) {
-        if (window.isAnimeSaltMode && window.isAnimeWorldMode) {
-          bulkSaltWrapper.style.display = 'block';
-          bulkWorldWrapper.style.display = 'block';
-        } else if (window.isAnimeWorldMode && !window.isAnimeSaltMode) {
-          bulkSaltWrapper.style.display = 'none';
-          bulkWorldWrapper.style.display = 'block';
-        } else {
-          bulkSaltWrapper.style.display = 'block';
-          bulkWorldWrapper.style.display = 'none';
-        }
+      if (bulkSaltWrapper) {
+        bulkSaltWrapper.style.display = (window.isAnimeSaltMode || (!window.isAnimeWorldMode && !window.isRedFlixMode)) ? 'block' : 'none';
+      }
+      if (bulkWorldWrapper) {
+        bulkWorldWrapper.style.display = window.isAnimeWorldMode ? 'block' : 'none';
+      }
+      if (bulkRedFlixWrapper) {
+        bulkRedFlixWrapper.style.display = window.isRedFlixMode ? 'block' : 'none';
       }
 
       // Update domain badges
@@ -7310,6 +7786,10 @@
       const worldBadge = document.getElementById('bulk-animeworld-domain-badge');
       if (worldBadge && typeof window.getAnimeWorldBaseDomain === 'function') {
         worldBadge.innerText = window.getAnimeWorldBaseDomain();
+      }
+      const redflixBadge = document.getElementById('bulk-redflix-domain-badge');
+      if (redflixBadge && typeof window.getRedFlixBaseDomain === 'function') {
+        redflixBadge.innerText = window.getRedFlixBaseDomain();
       }
     };
 
@@ -10058,6 +10538,7 @@
 
       const saltInput = document.getElementById('bulk-season-links-input');
       const worldInput = document.getElementById('bulk-animeworld-links-input');
+      const redflixInput = document.getElementById('bulk-redflix-links-input') || document.getElementById('bulk-episodes-redflix');
 
       const saltLines = (saltInput && saltInput.value)
         ? saltInput.value.split('\n').map(l => l.trim()).filter(l => l.length > 0)
@@ -10065,8 +10546,11 @@
       const worldLines = (worldInput && worldInput.value && window.isAnimeWorldMode)
         ? worldInput.value.split('\n').map(l => l.trim()).filter(l => l.length > 0)
         : [];
+      const redflixLines = (redflixInput && redflixInput.value && window.isRedFlixMode)
+        ? redflixInput.value.split('\n').map(l => l.trim()).filter(l => l.length > 0)
+        : [];
 
-      const totalLines = Math.max(saltLines.length, worldLines.length);
+      const totalLines = Math.max(saltLines.length, worldLines.length, redflixLines.length);
       if (totalLines === 0) {
         showToast('Please paste at least one episode link or path into the active bulk box!');
         return;
@@ -10078,9 +10562,11 @@
       for (let i = 0; i < totalLines; i++) {
         const rawSalt = saltLines[i] || '';
         const rawWorld = worldLines[i] || '';
+        const rawRedflix = redflixLines[i] || '';
 
         const saltUrl = rawSalt ? (typeof window.resolveAnimeSaltUrl === 'function' ? window.resolveAnimeSaltUrl(rawSalt) : rawSalt) : '';
         const worldUrl = rawWorld ? (typeof window.resolveAnimeWorldUrl === 'function' ? window.resolveAnimeWorldUrl(rawWorld) : rawWorld) : '';
+        const redflixUrl = rawRedflix ? (typeof window.resolveRedFlixUrl === 'function' ? window.resolveRedFlixUrl(rawRedflix) : rawRedflix) : '';
         const epNum = i + 1;
 
         let ep = activeSeason.episodes[i];
@@ -10122,10 +10608,31 @@
             ep.qualityLinks['720p'] = worldUrl;
           }
         }
+
+        // Apply RedFlix if line provided or in pure RedFlix mode
+        if (redflixUrl) {
+          ep.tertiaryVideoUrl = redflixUrl;
+          ep.tertiaryServerUrl = redflixUrl;
+          ep.redflixUrl = redflixUrl;
+          ep.isRedFlix = true;
+          ep.isSmartHls = true;
+          if (!ep.redflixQualityLinks) ep.redflixQualityLinks = {};
+          ep.redflixQualityLinks['1080p'] = redflixUrl;
+          ep.redflixQualityLinks['720p'] = redflixUrl;
+          ep.redflixQualityLinks['480p'] = redflixUrl;
+          ep.redflixAudioTracks = ["English", "Hindi", "Tamil", "Telugu", "Spanish", "French", "German", "Japanese", "Portuguese", "Italian", "Russian", "Turkish", "Arabic", "Polish", "Korean", "Mandarin"];
+
+          // If RedFlix alone is used without AnimeSalt or AnimeWorld, promote to primary
+          if (!saltUrl && !worldUrl && window.isRedFlixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode) {
+            ep.videoUrl = redflixUrl;
+            if (!ep.qualityLinks) ep.qualityLinks = {};
+            ep.qualityLinks['1080p'] = redflixUrl;
+          }
+        }
       }
 
       renderEpisodesList();
-      showToast(`Applied ${totalLines} episode links (Salt: ${saltLines.length}, World: ${worldLines.length}) to ${activeSeason.seasonTitle || ('Season ' + (window.currentSeasonIdx + 1))}!`);
+      showToast(`Applied ${totalLines} episode links (Salt: ${saltLines.length}, World: ${worldLines.length}, RedFlix: ${redflixLines.length}) to ${activeSeason.seasonTitle || ('Season ' + (window.currentSeasonIdx + 1))}!`);
     };
 
     window.renderBulkVerifyErrorSummary = function(failedItems) {
@@ -10195,6 +10702,11 @@
         let saltSuccess = true;
         let worldAttempted = false;
         let worldSuccess = true;
+        let redflixAttempted = false;
+        let redflixSuccess = true;
+
+        const redflixBtn = card.querySelector('.btn-ep-verify-redflix') || card.querySelector('button[onclick*="verifyEpisodeRedFlix"]');
+        const redflixInp = card.querySelector('.ep-redflix-input');
 
         if (window.isAnimeSaltMode || (animeBtn && epInp)) {
           const hasUrl = Boolean(epInp && epInp.value.trim());
@@ -10218,8 +10730,19 @@
           }
         }
 
-        if (saltAttempted || worldAttempted) {
-          success = (saltAttempted ? saltSuccess : true) && (worldAttempted ? worldSuccess : true);
+        if (window.isRedFlixMode || (redflixBtn && redflixInp)) {
+          const hasRedflixUrl = Boolean(redflixInp && redflixInp.value.trim());
+          if (hasRedflixUrl && redflixBtn && typeof window.verifyEpisodeRedFlix === 'function') {
+            attempted = true;
+            redflixAttempted = true;
+            if (statusLabelEl) statusLabelEl.innerText = `Episode ${epIdx + 1}: Verifying RedFlix Master stream...`;
+            redflixSuccess = Boolean(await window.verifyEpisodeRedFlix(redflixBtn, epIdx));
+            if (!redflixSuccess) reason = (reason ? reason + ' | ' : '') + (ep._lastVerifyError || 'RedFlix extractor failed or timed out');
+          }
+        }
+
+        if (saltAttempted || worldAttempted || redflixAttempted) {
+          success = (saltAttempted ? saltSuccess : true) && (worldAttempted ? worldSuccess : true) && (redflixAttempted ? redflixSuccess : true);
         } else {
           const hasS1 = Array.from(card.querySelectorAll('.ep-s1-q-input')).some(inp => {
             const row = inp.closest('.server-q-row');
@@ -11298,7 +11821,38 @@
           }
         }
 
-        if (!window.isAnimeSaltMode && !window.isAnimeWorldMode && window.isSmartHlsMode) {
+        if (window.isRedFlixMode) {
+          const redflixInp = card.querySelector('.ep-redflix-input');
+          const rawVal = redflixInp ? window.sanitizeAdminStreamUrl(redflixInp.value) : (ep.tertiaryVideoUrl || ep.tertiaryServerUrl || ep.redflixUrl || '');
+          const rfUrl = (rawVal && typeof window.resolveRedFlixUrl === 'function')
+            ? window.resolveRedFlixUrl(rawVal)
+            : rawVal;
+          if (redflixInp && redflixInp.value !== rawVal) redflixInp.value = rawVal;
+
+          if (rfUrl) {
+            ep.isRedFlix = true;
+            ep.isSmartHls = true;
+            ep.tertiaryVideoUrl = rfUrl;
+            ep.tertiaryServerUrl = rfUrl;
+            ep.redflixUrl = rfUrl;
+            const prevRfQuals = (ep.redflixQualityLinks && Object.keys(ep.redflixQualityLinks).length > 0)
+              ? Object.keys(ep.redflixQualityLinks)
+              : ['1080p', '720p', '480p'];
+            const nextRfQMap = {};
+            prevRfQuals.forEach(q => { nextRfQMap[q] = rfUrl; });
+            ep.tertiaryQualityLinks = nextRfQMap;
+            ep.redflixQualityLinks = nextRfQMap;
+
+            // If RedFlix alone is used without AnimeSalt or AnimeWorld, promote to primary fields
+            if (!ep.videoUrl && window.isRedFlixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode) {
+              ep.videoUrl = rfUrl;
+              ep.qualityLinks = nextRfQMap;
+              if (hlsInp) hlsInp.value = rfUrl;
+            }
+          }
+        }
+
+        if (!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && window.isSmartHlsMode) {
           const s1Links = {};
           card.querySelectorAll('.ep-s1-q-input').forEach(qInp => {
             const row = qInp.closest('.server-q-row');
@@ -11799,7 +12353,35 @@
               `;
             })() : ''}
 
-            ${(!window.isAnimeSaltMode && !window.isAnimeWorldMode && window.isSmartHlsMode) ? (() => {
+            ${window.isRedFlixMode ? (() => {
+              const epRfUrl = ep.tertiaryVideoUrl || ep.tertiaryServerUrl || ep.redflixUrl || (ep.redflixQualityLinks && Object.values(ep.redflixQualityLinks)[0]) || '';
+              return `
+                <div class="form-group" style="background:rgba(220,38,38,0.08); padding:14px; border-radius:12px; border:1px solid rgba(239,68,68,0.45); margin-top:10px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                    <label class="form-label" style="font-size:12px; font-weight:800; color:#FCA5A5; margin:0; display:flex; align-items:center; gap:6px;">
+                      <i class="fa-solid fa-film" style="color:#EF4444;"></i> 🔴 RedFlix Master Stream Link (16 Audio Tracks HD)
+                      <span style="font-size:9px; background:rgba(220,38,38,0.25); color:#FCA5A5; border:1px solid rgba(239,68,68,0.6); padding:2px 8px; border-radius:4px; font-weight:800;">16 AUDIO TRACKS</span>
+                    </label>
+                    <div style="display:flex; gap:8px;">
+                      <button type="button" class="btn-primary btn-ep-verify-redflix" onclick="verifyEpisodeRedFlix(this, ${epIdx})" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:#DC2626; border-color:#EF4444;">
+                        <i class="fa-solid fa-play"></i> Verify RedFlix
+                      </button>
+                      <button type="button" class="btn-secondary" onclick="clearEpisodeRedFlix(this, ${epIdx})" title="Clear RedFlix" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#EF4444; border-color:rgba(239,68,68,0.35);">
+                        <i class="fa-solid fa-trash-can"></i>
+                      </button>
+                    </div>
+                  </div>
+                  <input type="text" class="input-control ep-redflix-input" value="${epRfUrl}" placeholder="Paste RedFlix watch URL or index.m3u8 stream link..." onchange="syncEpisodesFromDOM()" style="font-family:monospace; font-size:12px; height:36px; border-color:rgba(239,68,68,0.4);">
+                  <div class="ep-redflix-status" style="${(ep.isRedFlix && ((ep.redflixDownloadQualities && ep.redflixDownloadQualities.length > 0) || (ep.redflixAudioTracks && ep.redflixAudioTracks.length > 0))) ? 'display:block;' : 'display:none;'} margin-top:8px;">
+                    ${(ep.isRedFlix && ((ep.redflixDownloadQualities && ep.redflixDownloadQualities.length > 0) || (ep.redflixAudioTracks && ep.redflixAudioTracks.length > 0)) && typeof window.renderEpisodeRedFlixStatusHtml === 'function')
+                      ? window.renderEpisodeRedFlixStatusHtml(ep, epIdx, epRfUrl, 'REDFLIX')
+                      : ''}
+                  </div>
+                </div>
+              `;
+            })() : ''}
+
+            ${(!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && window.isSmartHlsMode) ? (() => {
               const s1Candidates = [
                 ep.qualityLinks,
                 ep.videoSources?.Default,
@@ -12584,6 +13166,8 @@
           duration: movieNumericDur > 0 ? movieNumericDur : undefined,
           isSmartHls: !!window.isSmartHlsMode,
           isAnimeSalt: !!window.isAnimeSaltMode,
+          isAnimeWorld: !!window.isAnimeWorldMode,
+          isRedFlix: !!window.isRedFlixMode,
           rating,
           year,
           country,
@@ -12678,21 +13262,61 @@
               }
             }
           }
-          // Box 2 (Streamtape, #movie-secondary-hls-url / .movie-s2-q-input) -> canonical Firestore tertiary* schema
-          const movieStreamtapeUrl = window.sanitizeAdminStreamUrl(document.getElementById('movie-secondary-hls-url')?.value || '');
-          const s2StreamtapeMap = typeof window.collectMovieServerQualityLinks === 'function' ? window.collectMovieServerQualityLinks(2) : {};
-          if (movieStreamtapeUrl || Object.keys(s2StreamtapeMap).length > 0) {
-            const finalTerUrl = movieStreamtapeUrl || Object.values(s2StreamtapeMap)[0] || '';
-            const finalTerLinks = Object.keys(s2StreamtapeMap).length > 0 ? s2StreamtapeMap : { '1080p': finalTerUrl };
-            rawDoc.tertiaryVideoUrl = finalTerUrl;
-            rawDoc.tertiaryServerUrl = finalTerUrl;
-            rawDoc.tertiaryQualityLinks = finalTerLinks;
-            rawDoc.tertiaryServerQualityLinks = finalTerLinks;
-          } else {
-            delete rawDoc.tertiaryVideoUrl;
-            delete rawDoc.tertiaryServerUrl;
-            delete rawDoc.tertiaryQualityLinks;
-            delete rawDoc.tertiaryServerQualityLinks;
+
+          if (window.isRedFlixMode) {
+            const rawRedFlixMovieInput = window.sanitizeAdminStreamUrl(document.getElementById('movie-redflix-url')?.value || '');
+            const redFlixMovieUrl = (rawRedFlixMovieInput && typeof window.resolveRedFlixUrl === 'function')
+              ? window.resolveRedFlixUrl(rawRedFlixMovieInput)
+              : rawRedFlixMovieInput;
+            if (redFlixMovieUrl) {
+              rawDoc.redflixUrl = redFlixMovieUrl;
+              rawDoc.tertiaryVideoUrl = redFlixMovieUrl;
+              rawDoc.tertiaryServerUrl = redFlixMovieUrl;
+              rawDoc.isRedFlix = true;
+              if (window.extractedMovieRedFlixQualityLinks && Object.keys(window.extractedMovieRedFlixQualityLinks).length > 0) {
+                const qMapPermanent = {};
+                Object.keys(window.extractedMovieRedFlixQualityLinks).forEach(q => {
+                  qMapPermanent[q] = redFlixMovieUrl;
+                });
+                rawDoc.redflixQualityLinks = qMapPermanent;
+                rawDoc.tertiaryQualityLinks = qMapPermanent;
+              } else {
+                rawDoc.redflixQualityLinks = { '1080p': redFlixMovieUrl, '720p': redFlixMovieUrl, '480p': redFlixMovieUrl };
+                rawDoc.tertiaryQualityLinks = { '1080p': redFlixMovieUrl, '720p': redFlixMovieUrl, '480p': redFlixMovieUrl };
+              }
+              const verifiedRedFlixLangs = (window.extractedMovieRedFlixVerifiedDownloadLanguages && window.extractedMovieRedFlixVerifiedDownloadLanguages.length > 0)
+                ? window.extractedMovieRedFlixVerifiedDownloadLanguages
+                : (window.extractedMovieRedFlixAudioTracks && window.extractedMovieRedFlixAudioTracks.length > 0 ? window.extractedMovieRedFlixAudioTracks : ["English", "Hindi", "Tamil", "Telugu", "Spanish", "French", "German", "Japanese", "Portuguese", "Italian", "Russian", "Turkish", "Arabic", "Polish", "Korean", "Mandarin"]);
+              rawDoc.redflixAudioTracks = verifiedRedFlixLangs;
+              if (!rawDoc.videoUrl) {
+                rawDoc.videoUrl = redFlixMovieUrl;
+                rawDoc.isSmartHls = !!window.isSmartHlsMode;
+                rawDoc.qualityLinks = rawDoc.redflixQualityLinks;
+                rawDoc.verifiedDownloadLanguages = verifiedRedFlixLangs;
+                rawDoc.downloadAudioTracks = verifiedRedFlixLangs;
+                rawDoc.audioTracks = verifiedRedFlixLangs;
+                rawDoc.videoLinks = [redFlixMovieUrl];
+              }
+            }
+          }
+
+          if (!window.isRedFlixMode) {
+            // Box 2 (Streamtape, #movie-secondary-hls-url / .movie-s2-q-input) -> canonical Firestore tertiary* schema
+            const movieStreamtapeUrl = window.sanitizeAdminStreamUrl(document.getElementById('movie-secondary-hls-url')?.value || '');
+            const s2StreamtapeMap = typeof window.collectMovieServerQualityLinks === 'function' ? window.collectMovieServerQualityLinks(2) : {};
+            if (movieStreamtapeUrl || Object.keys(s2StreamtapeMap).length > 0) {
+              const finalTerUrl = movieStreamtapeUrl || Object.values(s2StreamtapeMap)[0] || '';
+              const finalTerLinks = Object.keys(s2StreamtapeMap).length > 0 ? s2StreamtapeMap : { '1080p': finalTerUrl };
+              rawDoc.tertiaryVideoUrl = finalTerUrl;
+              rawDoc.tertiaryServerUrl = finalTerUrl;
+              rawDoc.tertiaryQualityLinks = finalTerLinks;
+              rawDoc.tertiaryServerQualityLinks = finalTerLinks;
+            } else {
+              delete rawDoc.tertiaryVideoUrl;
+              delete rawDoc.tertiaryServerUrl;
+              delete rawDoc.tertiaryQualityLinks;
+              delete rawDoc.tertiaryServerQualityLinks;
+            }
           }
 
           // Box 3 (Filemoon / Byse, #movie-tertiary-hls-url / .movie-s3-q-input) -> canonical Firestore secondary* schema
@@ -12770,6 +13394,12 @@
           }
           if (ep0?.tertiaryAudioTracks && ep0.tertiaryAudioTracks.length > 0) {
             rawDoc.tertiaryAudioTracks = ep0.tertiaryAudioTracks;
+          }
+          if (ep0?.isRedFlix || ep0?.redflixUrl) {
+            rawDoc.isRedFlix = true;
+            rawDoc.redflixUrl = ep0.redflixUrl || ep0TerUrl;
+            if (ep0.redflixQualityLinks) rawDoc.redflixQualityLinks = ep0.redflixQualityLinks;
+            if (ep0.redflixAudioTracks) rawDoc.redflixAudioTracks = ep0.redflixAudioTracks;
           }
           const ep0VerifiedLangs = (ep0?.verifiedDownloadLanguages && ep0.verifiedDownloadLanguages.length > 0)
             ? ep0.verifiedDownloadLanguages

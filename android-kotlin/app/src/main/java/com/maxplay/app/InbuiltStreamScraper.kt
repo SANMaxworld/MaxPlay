@@ -69,6 +69,7 @@ class InbuiltStreamScraper(
         STREAMTAPE,
         ANIMESALT,
         ANIMETWORLD,
+        REDFLIX,
         GENERIC
     }
 
@@ -543,6 +544,11 @@ class InbuiltStreamScraper(
                 return ProviderType.ANIMETWORLD
             }
 
+            // Layer 1A-3: Explicit RedFlix & Rousav / VidBolt domain match
+            if (host.contains("redflix") || host.contains("rousav.tech") || host.contains("vidbolt.st") || host.contains("vidbolt.xyz") || url.contains("/play?id=")) {
+                return ProviderType.REDFLIX
+            }
+
             // Layer 1B: Explicit Streamtape domain match (must run before generic extension checks)
             if (STREAMTAPE_DOMAIN_KEYWORDS.any { host.contains(it) }) {
                 return ProviderType.STREAMTAPE
@@ -623,6 +629,7 @@ class InbuiltStreamScraper(
             when (provider) {
                 ProviderType.ANIMESALT -> trimmed
                 ProviderType.ANIMETWORLD -> trimmed
+                ProviderType.REDFLIX -> trimmed
                 ProviderType.FILEMOON -> {
                     val newPath = path.replace(Regex("^/d/"), "/e/")
                     "${uri.scheme ?: "https"}://${uri.host}$newPath"
@@ -702,6 +709,7 @@ class InbuiltStreamScraper(
         return when (initialProvider) {
             ProviderType.ANIMESALT -> scrapeAnimeSaltPipeline(trimmed, customHeaders)
             ProviderType.ANIMETWORLD -> scrapeAnimeWorldPipeline(trimmed, customHeaders)
+            ProviderType.REDFLIX -> scrapeRedFlixPipeline(trimmed, customHeaders)
             ProviderType.STREAMTAPE -> StreamtapeExtractor(activity, mainWebView).extractStreamSync(trimmed)
             ProviderType.VOE -> scrapeVoePipeline(trimmed, customHeaders)
             ProviderType.FILEMOON -> scrapeFilemoonPipeline(trimmed, customHeaders)
@@ -1117,6 +1125,78 @@ class InbuiltStreamScraper(
             put("ok", false)
             put("provider", ProviderType.ANIMETWORLD.name)
             put("error", if (lastErrorDetail.isNotBlank()) lastErrorDetail else "Headless AnimeWorld stream extraction failed or timed out")
+        }
+    }
+
+    /**
+     * =========================================================================
+     * PIPELINE 0B: DEDICATED REDFLIX HLS ENGINE PIPELINE (16 Audio Tracks HD)
+     * =========================================================================
+     */
+    private fun scrapeRedFlixPipeline(sourceUrl: String, customHeaders: Map<String, String>): JSONObject {
+        val normalizedUrl = sourceUrl.trim()
+        val ref = "https://vidbolt.st/"
+
+        // Case 1: Already index.m3u8 master
+        if (normalizedUrl.contains("rousav.tech") && normalizedUrl.contains("index.m3u8")) {
+            return buildSuccessResponse(normalizedUrl, ref, "redflix_direct_master", ProviderType.REDFLIX)
+        }
+
+        // Case 2: Child rendition URL passed (derive index.m3u8)
+        val hashMatch = Regex("""media/([a-zA-Z0-9]+)""").find(normalizedUrl)
+        val keyMatch = Regex("""[?&]api_key=([^&]+)""").find(normalizedUrl)
+        if (hashMatch != null && keyMatch != null) {
+            val masterUrl = "https://img.rousav.tech/media/${hashMatch.groupValues[1]}/index.m3u8?api_key=${keyMatch.groupValues[1]}"
+            return buildSuccessResponse(masterUrl, ref, "redflix_derived_master", ProviderType.REDFLIX)
+        }
+
+        // Case 3: HTTP Watch Page Scrape
+        try {
+            var pageUrl = normalizedUrl
+            if (pageUrl.startsWith("/")) {
+                pageUrl = "https://redflix.st$pageUrl"
+            }
+            val req = okhttp3.Request.Builder()
+                .url(pageUrl)
+                .header("User-Agent", DEFAULT_USER_AGENT)
+                .header("Referer", "https://redflix.st/")
+                .build()
+            val resp = okHttpClient.newCall(req).execute()
+            val html = resp.body?.string() ?: ""
+
+            val directHash = Regex("""media/([a-zA-Z0-9]+)/index\.m3u8\?api_key=([a-zA-Z0-9]+)""").find(html)
+            if (directHash != null) {
+                val masterUrl = "https://img.rousav.tech/media/${directHash.groupValues[1]}/index.m3u8?api_key=${directHash.groupValues[2]}"
+                return buildSuccessResponse(masterUrl, ref, "redflix_watch_direct", ProviderType.REDFLIX)
+            }
+
+            val iframeMatch = Regex("""src=["'](https?://[^"']*vidbolt[^"']*)["']""", RegexOption.IGNORE_CASE).find(html)
+            if (iframeMatch != null) {
+                val embedUrl = iframeMatch.groupValues[1]
+                val embedReq = okhttp3.Request.Builder()
+                    .url(embedUrl)
+                    .header("User-Agent", DEFAULT_USER_AGENT)
+                    .header("Referer", "https://redflix.st/")
+                    .build()
+                val embedResp = okHttpClient.newCall(embedReq).execute()
+                val embedHtml = embedResp.body?.string() ?: ""
+                val m3u8Match = Regex("""(https?://[^"'\s]+\.m3u8[^"'\s]*)""", RegexOption.IGNORE_CASE).find(embedHtml)
+                if (m3u8Match != null) {
+                    var stream = m3u8Match.groupValues[1]
+                    val hMatch = Regex("""media/([a-zA-Z0-9]+)""").find(stream)
+                    val kMatch = Regex("""[?&]api_key=([^&]+)""").find(stream)
+                    if (hMatch != null && kMatch != null) {
+                        stream = "https://img.rousav.tech/media/${hMatch.groupValues[1]}/index.m3u8?api_key=${kMatch.groupValues[1]}"
+                    }
+                    return buildSuccessResponse(stream, ref, "redflix_embed_stream", ProviderType.REDFLIX)
+                }
+            }
+        } catch (_: Exception) {}
+
+        return JSONObject().apply {
+            put("ok", false)
+            put("provider", ProviderType.REDFLIX.name)
+            put("error", "Headless RedFlix stream extraction failed")
         }
     }
 

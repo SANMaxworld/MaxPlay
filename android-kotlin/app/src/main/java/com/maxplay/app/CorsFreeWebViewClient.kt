@@ -581,6 +581,12 @@ class CorsFreeWebViewClient(
                     if (root.isNotEmpty()) {
                         hostRefererMap[root] = "https://play.zephyrix.org/"
                     }
+                } else if (host.contains("rousav.tech") || host.contains("vidbolt.xyz") || host.contains("vidbolt.st") || host.contains("redflix")) {
+                    hostRefererMap[host] = "https://vidbolt.st/"
+                    hostRefererMap["vidbolt.st"] = "https://vidbolt.st/"
+                    if (root.isNotEmpty()) {
+                        hostRefererMap[root] = "https://vidbolt.st/"
+                    }
                 }
                 if (userAgent.isNotBlank()) {
                     hostUserAgentMap[host] = userAgent
@@ -610,6 +616,9 @@ class CorsFreeWebViewClient(
                 hostRefererMap[root]?.let { return it }
             }
             // ── AnimeSalt, Ravok & Megaplay CDN Mapping ──
+            if (cleanHost.contains("rousav.tech") || cleanHost.contains("vidbolt.xyz") || cleanHost.contains("vidbolt.st") || cleanHost.contains("redflix")) {
+                return "https://vidbolt.st/"
+            }
             if (cleanHost.contains("play.zephyrix.org") || cleanHost.contains("zephyrix.org") || cleanHost.contains("zn-grid") || cleanHost.contains("watchanimeworld")) {
                 return "https://play.zephyrix.org/"
             }
@@ -655,6 +664,10 @@ class CorsFreeWebViewClient(
                 cleanHost.contains("zephyrix.org") ||
                 cleanHost.contains("zn-grid") ||
                 cleanHost.contains("watchanimeworld") ||
+                cleanHost.contains("rousav.tech") ||
+                cleanHost.contains("vidbolt.xyz") ||
+                cleanHost.contains("vidbolt.st") ||
+                cleanHost.contains("redflix") ||
                 cleanHost.contains("animesalt.cx") ||
                 cleanHost.contains("sprintcdn") ||
                 cleanHost.contains("owphbf") ||
@@ -1260,19 +1273,35 @@ class CorsFreeWebViewClient(
                 }
                 ByteArrayInputStream(sanitizedBytes)
             } else {
-                response.header("Content-Length")?.let { responseHeaders["Content-Length"] = it }
-                response.header("Content-Range")?.let { responseHeaders["Content-Range"] = it }
-                val rawStream = response.body?.byteStream()
-                if (rawStream != null) {
-                    object : java.io.BufferedInputStream(rawStream, 64 * 1024) {
-                        override fun close() {
-                            try { super.close() } catch (_: Exception) {}
-                            try { response.close() } catch (_: Exception) {}
-                        }
+                val isRedFlixSegment = host.contains("vidbolt.xyz") || host.contains("rousav.tech") || reqUrl.contains("/s/")
+                if (isRedFlixSegment && statusCode == 200) {
+                    var bodyBytes = try { response.body?.bytes() ?: ByteArray(0) } finally { try { response.close() } catch (_: Exception) {} }
+                    // Strip 64-byte fake PNG header on VidBolt / Rousav MPEG-TS chunks
+                    if (bodyBytes.size > 64 &&
+                        bodyBytes[0] == 0x89.toByte() &&
+                        bodyBytes[1] == 0x50.toByte() &&
+                        bodyBytes[64] == 0x47.toByte()) {
+                        bodyBytes = bodyBytes.copyOfRange(64, bodyBytes.size) // Expose 0x47 sync byte
                     }
+                    responseHeaders["Content-Length"] = bodyBytes.size.toString()
+                    mimeType = "video/mp2t"
+                    responseHeaders["Content-Type"] = "video/mp2t"
+                    ByteArrayInputStream(bodyBytes)
                 } else {
-                    try { response.close() } catch (_: Exception) {}
-                    ByteArrayInputStream(ByteArray(0))
+                    response.header("Content-Length")?.let { responseHeaders["Content-Length"] = it }
+                    response.header("Content-Range")?.let { responseHeaders["Content-Range"] = it }
+                    val rawStream = response.body?.byteStream()
+                    if (rawStream != null) {
+                        object : java.io.BufferedInputStream(rawStream, 64 * 1024) {
+                            override fun close() {
+                                try { super.close() } catch (_: Exception) {}
+                                try { response.close() } catch (_: Exception) {}
+                            }
+                        }
+                    } else {
+                        try { response.close() } catch (_: Exception) {}
+                        ByteArrayInputStream(ByteArray(0))
+                    }
                 }
             }
             val encoding = if (isLikelyPlaylist) "UTF-8" else null

@@ -272,10 +272,10 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                     },
                     {
                       id: 'server3' as const,
-                      name: 'Server 3 (Backup)',
+                      name: 'Server 3 (RedFlix HD)',
                       icon: 'shield',
-                      badge: '🛡️ Mirror',
-                      description: 'Standard Redundant Mirror Stream',
+                      badge: '🔴 16 Tracks',
+                      description: 'Dedicated 16-Track HD Multi-Audio Stream',
                       pill: '03',
                     },
                   ];

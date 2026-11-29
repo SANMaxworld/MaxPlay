@@ -76,6 +76,13 @@ export interface ContentItem {
   animeWorldQualityLinks?: Record<string, string>;
   animeWorldDownloadQualities?: any[];
   animeWorldAudioTracks?: string[];
+  // 🔴 NEW: RedFlix Production Properties (Additive)
+  isRedFlix?: boolean;
+  redflixUrl?: string;
+  redflixBaseDomain?: string;
+  redflixQualityLinks?: Record<string, string>;
+  redflixAudioTracks?: string[];
+  redflixDownloadQualities?: any[];
   tertiaryVideoUrl?: string;
   tertiaryServerUrl?: string;
   isSmartHls?: boolean;
@@ -125,6 +132,13 @@ export interface Episode {
   animeWorldQualityLinks?: Record<string, string>;
   animeWorldDownloadQualities?: any[];
   animeWorldAudioTracks?: string[];
+  // 🔴 NEW: RedFlix Production Properties (Additive)
+  isRedFlix?: boolean;
+  redflixUrl?: string;
+  redflixBaseDomain?: string;
+  redflixQualityLinks?: Record<string, string>;
+  redflixAudioTracks?: string[];
+  redflixDownloadQualities?: any[];
   tertiaryVideoUrl?: string;
   tertiaryServerUrl?: string;
   isSmartHls?: boolean;
@@ -327,5 +341,7 @@ export interface UserFeedback {
   createdAt: string;
   updatedAt?: string;
 }
+
+export type Content = ContentItem;
 
 

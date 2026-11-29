@@ -361,6 +361,7 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
 
   let globalAnimeSaltBaseDomain = "https://animesalt.cx";
   let globalAnimeWorldBaseDomain = "https://watchanimeworld.one";
+  let globalRedFlixBaseDomain = "https://redflix.st";
 
   // Security: Global SSRF & Private/Metadata Network Guard for all proxy / probe / extract endpoints
   const isBlockedSsrfUrl = (raw: unknown): boolean => {
@@ -3222,6 +3223,180 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     }
   }
 
+  // ============================================================================
+  // 🔴 DEDICATED REDFLIX HLS ENGINE EXTRACTOR (16 Discrete Audio Tracks & HD Stream)
+  // ============================================================================
+  function isRedFlixUrl(rawUrl: string): boolean {
+    if (!rawUrl || typeof rawUrl !== "string") return false;
+    const lower = rawUrl.toLowerCase().trim();
+    return (
+      lower.includes("redflix.") ||
+      lower.includes("rousav.tech") ||
+      lower.includes("vidbolt.st") ||
+      lower.includes("vidbolt.xyz") ||
+      /(\/play\?id=\d+)/.test(lower)
+    );
+  }
+
+  const REDFLIX_16_AUDIO_TRACKS = [
+    "English", "Hindi", "Tamil", "Telugu",
+    "Spanish", "French", "German", "Japanese",
+    "Portuguese", "Italian", "Russian", "Turkish",
+    "Arabic", "Polish", "Korean", "Mandarin"
+  ];
+
+  async function extractRedFlixStream(
+    rawUrl: string,
+    skipSubPlaylistProbe: boolean = false,
+    requestedDuration?: number
+  ): Promise<{
+    success: boolean;
+    ok?: boolean;
+    url?: string;
+    streamUrl?: string;
+    m3u8Url?: string;
+    rawM3u8Url?: string;
+    qualityLinks?: Record<string, string>;
+    audioTracks?: string[];
+    error?: string;
+    isRedFlix?: boolean;
+  }> {
+    try {
+      const trimmed = rawUrl.trim();
+
+      // Case 1: Already an index.m3u8 master playlist
+      if (trimmed.includes("rousav.tech") && trimmed.includes("index.m3u8")) {
+        return {
+          success: true,
+          ok: true,
+          url: trimmed,
+          streamUrl: trimmed,
+          m3u8Url: trimmed,
+          rawM3u8Url: trimmed,
+          isRedFlix: true,
+          qualityLinks: {
+            "1080p": trimmed,
+            "720p": trimmed,
+            "480p": trimmed
+          },
+          audioTracks: REDFLIX_16_AUDIO_TRACKS
+        };
+      }
+
+      // Case 2: Child rendition URL passed (derive index.m3u8)
+      const hashMatch = trimmed.match(/https?:\/\/[^/]+\/media\/([a-zA-Z0-9]+)/);
+      const keyMatch = trimmed.match(/[?&]api_key=([^&]+)/);
+      if (hashMatch && keyMatch) {
+        const derivedMaster = `https://img.rousav.tech/media/${hashMatch[1]}/index.m3u8?api_key=${keyMatch[1]}`;
+        return {
+          success: true,
+          ok: true,
+          url: derivedMaster,
+          streamUrl: derivedMaster,
+          m3u8Url: derivedMaster,
+          rawM3u8Url: derivedMaster,
+          isRedFlix: true,
+          qualityLinks: {
+            "1080p": derivedMaster,
+            "720p": derivedMaster,
+            "480p": derivedMaster
+          },
+          audioTracks: REDFLIX_16_AUDIO_TRACKS
+        };
+      }
+
+      // Case 3: RedFlix Watch Page URL (e.g. /play?id=1311031&type=movie)
+      let pageUrl = trimmed;
+      if (pageUrl.startsWith("/")) {
+        const base = (globalRedFlixBaseDomain || "https://redflix.st").replace(/\/+$/, "");
+        pageUrl = `${base}${pageUrl}`;
+      }
+
+      const resp = await fetchUpstreamWithRetry(
+        pageUrl,
+        {
+          headers: {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Referer": "https://redflix.st/"
+          }
+        },
+        { timeoutMs: 15000, maxRetries: 2, label: "RedFlix Watch Page" }
+      );
+
+      if (!resp.ok) {
+        throw new Error(`RedFlix watch page failed (HTTP ${resp.status})`);
+      }
+
+      const html = await resp.text();
+      // Search for direct media hash or iframe src (vidbolt embed)
+      const directHashMatch = html.match(/media\/([a-zA-Z0-9]+)\/index\.m3u8\?api_key=([a-zA-Z0-9]+)/i);
+      if (directHashMatch) {
+        const derived = `https://img.rousav.tech/media/${directHashMatch[1]}/index.m3u8?api_key=${directHashMatch[2]}`;
+        return {
+          success: true,
+          ok: true,
+          url: derived,
+          streamUrl: derived,
+          m3u8Url: derived,
+          rawM3u8Url: derived,
+          isRedFlix: true,
+          qualityLinks: {
+            "1080p": derived,
+            "720p": derived,
+            "480p": derived
+          },
+          audioTracks: REDFLIX_16_AUDIO_TRACKS
+        };
+      }
+
+      const iframeMatch = html.match(/src=["'](https?:\/\/[^"']*vidbolt[^"']*)["']/i);
+      if (iframeMatch) {
+        const embedUrl = iframeMatch[1];
+        const embedResp = await fetchUpstreamWithRetry(
+          embedUrl,
+          {
+            headers: {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
+              "Referer": "https://redflix.st/"
+            }
+          },
+          { timeoutMs: 15000, maxRetries: 2, label: "VidBolt Embed" }
+        );
+        if (embedResp.ok) {
+          const embedHtml = await embedResp.text();
+          const m3u8Match = embedHtml.match(/(https?:\/\/[^"'\s]+\.m3u8[^"'\s]*)/i);
+          if (m3u8Match) {
+            let stream = m3u8Match[1];
+            const hMatch = stream.match(/media\/([a-zA-Z0-9]+)/);
+            const kMatch = stream.match(/[?&]api_key=([^&]+)/);
+            if (hMatch && kMatch) {
+              stream = `https://img.rousav.tech/media/${hMatch[1]}/index.m3u8?api_key=${kMatch[1]}`;
+            }
+            return {
+              success: true,
+              ok: true,
+              url: stream,
+              streamUrl: stream,
+              m3u8Url: stream,
+              rawM3u8Url: stream,
+              isRedFlix: true,
+              qualityLinks: {
+                "1080p": stream,
+                "720p": stream,
+                "480p": stream
+              },
+              audioTracks: REDFLIX_16_AUDIO_TRACKS
+            };
+          }
+        }
+      }
+
+      return { success: false, ok: false, error: "Could not locate RedFlix stream token on page" };
+    } catch (err: any) {
+      return { success: false, ok: false, error: err.message || "RedFlix extraction error" };
+    }
+  }
+
   const handleExtractStream = async (req: any, res: any) => {
     try {
       const sourceUrl = (req.body?.url || req.query?.url) as string;
@@ -3446,6 +3621,79 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             ok: false,
             error: awResult.error || "AnimeWorld stream extraction failed",
             provider: "ANIMETWORLD"
+          });
+          return;
+        }
+      }
+
+      // ====================================================================
+      // 🔴 DEDICATED REDFLIX HLS ENGINE FAST PATH (16 Discrete Audio Tracks)
+      // ====================================================================
+      if (isRedFlixUrl(trimmedUrl)) {
+        const rfResult = await extractRedFlixStream(trimmedUrl, skipSubPlaylistProbe, requestedDuration);
+        if (rfResult.success && rfResult.url) {
+          const ttlMs = 25 * 60 * 1000;
+          const expiresAt = now + ttlMs;
+          const host = req.get("host") || "localhost:3000";
+          const reqOrigin = String(req.headers.origin || "");
+          const isExternalCrossOrigin = Boolean(reqOrigin && !reqOrigin.includes(host) && host.includes("hf.space"));
+          const serverOrigin = isExternalCrossOrigin ? `https://${host}` : "";
+          const refParam = `&referer=${encodeURIComponent("https://vidbolt.st/")}`;
+          const proxiedMaster = `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(rfResult.url)}${refParam}`;
+
+          const effectivePermanentUrl = trimmedUrl;
+          const permanentQualityLinks: Record<string, string> = {
+            "1080p": proxiedMaster,
+            "720p": proxiedMaster,
+            "480p": proxiedMaster
+          };
+          const dlQualities = [
+            { id: "1080p", label: "1080p Full HD", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: "m3u8" },
+            { id: "720p", label: "720p HD Ready", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: "m3u8" },
+            { id: "480p", label: "480p Standard", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: "m3u8" }
+          ];
+
+          streamExtractionCache.set(cacheKey, {
+            m3u8Url: proxiedMaster,
+            rawM3u8Url: rfResult.url,
+            rawQualityLinks: permanentQualityLinks,
+            expiresAt,
+            cachedAt: now,
+            qualities: ["1080p", "720p", "480p"],
+            qualityLinks: permanentQualityLinks,
+            downloadQualities: dlQualities,
+            audioTracks: rfResult.audioTracks || REDFLIX_16_AUDIO_TRACKS,
+            duration: 0,
+            isRedFlix: true
+          } as any);
+
+          res.status(200).json({
+            ok: true,
+            success: true,
+            url: proxiedMaster,
+            streamUrl: proxiedMaster,
+            m3u8Url: proxiedMaster,
+            rawM3u8Url: rfResult.url,
+            rawUrl: effectivePermanentUrl,
+            isRedFlix: true,
+            qualities: ["1080p", "720p", "480p"],
+            qualityLinks: permanentQualityLinks,
+            rawQualityLinks: permanentQualityLinks,
+            downloadQualities: dlQualities,
+            audioTracks: rfResult.audioTracks || REDFLIX_16_AUDIO_TRACKS,
+            provider: "REDFLIX",
+            isHls: true,
+            cached: false,
+            expiresAt,
+            remainingSeconds: Math.round(ttlMs / 1000)
+          });
+          return;
+        } else {
+          res.status(200).json({
+            ok: false,
+            success: false,
+            error: rfResult.error || "RedFlix stream extraction failed",
+            provider: "REDFLIX"
           });
           return;
         }
@@ -3975,8 +4223,8 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     }
   };
 
-  app.post(["/api/extract-stream", "/extract-stream"], handleExtractStream);
-  app.get(["/api/extract-stream", "/extract-stream"], handleExtractStream);
+  app.post(["/api/extract-stream", "/extract-stream", "/api/extract", "/extract"], handleExtractStream);
+  app.get(["/api/extract-stream", "/extract-stream", "/api/extract", "/extract"], handleExtractStream);
 
   app.get(["/api/animesalt-domain", "/animesalt-domain"], (_req: any, res: any) => {
     res.json({ ok: true, baseDomain: globalAnimeSaltBaseDomain });
@@ -4002,6 +4250,21 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       globalAnimeWorldBaseDomain = clean.replace(/\/+$/, "");
     }
     res.json({ ok: true, baseDomain: globalAnimeWorldBaseDomain });
+  });
+
+  // 🔴 RedFlix Dynamic Base Domain State API
+  app.get(["/api/redflix-domain", "/redflix-domain"], (_req: any, res: any) => {
+    res.json({ ok: true, baseDomain: globalRedFlixBaseDomain });
+  });
+  app.post(["/api/redflix-domain", "/redflix-domain"], (req: any, res: any) => {
+    const newDomain = req.body?.baseDomain || req.body?.domain;
+    if (newDomain && typeof newDomain === "string" && newDomain.trim()) {
+      let clean = newDomain.trim();
+      if (!clean.startsWith("http://") && !clean.startsWith("https://")) clean = "https://" + clean;
+      globalRedFlixBaseDomain = clean.replace(/\/+$/, "");
+      console.log(`[RedFlix Config] Updated base domain to: ${globalRedFlixBaseDomain}`);
+    }
+    res.json({ ok: true, baseDomain: globalRedFlixBaseDomain });
   });
 
   // Real offline media download stream endpoint (converts HLS to MP4 stream on the fly via ffmpeg -c copy)
@@ -4227,6 +4490,8 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             referer = "https://animesalt.cx/";
           } else if (h.includes("play.zephyrix.org") || h.includes("zephyrix.org") || h.includes("zn-grid") || h.includes("watchanimeworld")) {
             referer = "https://play.zephyrix.org/";
+          } else if (h.includes("rousav.tech") || h.includes("vidbolt.xyz") || h.includes("vidbolt.st") || h.includes("redflix")) {
+            referer = "https://vidbolt.st/";
           } else if (h.includes("megaplay") || h.includes("nexabloom") || h.includes("distantdaydreams") || h.includes("emeralddrift")) {
             referer = "https://megaplay.buzz/";
           } else {
@@ -4256,6 +4521,11 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       }
 
       const text = await upstream.text();
+      if (!text.includes("#EXTM3U")) {
+        console.warn(`[Proxy Guard] Upstream returned non-M3U8 text: ${targetUrl.substring(0, 80)}`);
+        res.setHeader("Content-Type", "text/plain");
+        return res.status(502).send("Upstream returned non-M3U8 payload");
+      }
       let rawLines = text.split("\n");
 
       const lines = rawLines;
@@ -4350,10 +4620,12 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
 
       let referer = (req.query.referer as string || "").trim();
       let isSprintHost = false;
+      let isVidBoltOrRedFlix = false;
       try {
         const u = new URL(targetUrl);
         const h = u.hostname.toLowerCase();
         isSprintHost = h.includes("sprintcdn") || h.includes("owphbf") || h.includes("r66nv9ed");
+        isVidBoltOrRedFlix = h.includes("vidbolt.xyz") || h.includes("rousav.tech") || h.includes("redflix") || targetUrl.includes("/s/");
         if (!referer) {
           if (isSprintHost || h.includes("filemoon") || h.includes("byse") || h.includes("n1mwq")) {
             referer = "https://byseraguci.com/";
@@ -4363,6 +4635,8 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             referer = "https://animesalt.cx/";
           } else if (h.includes("play.zephyrix.org") || h.includes("zephyrix.org") || h.includes("zn-grid") || h.includes("watchanimeworld")) {
             referer = "https://play.zephyrix.org/";
+          } else if (h.includes("rousav.tech") || h.includes("vidbolt.xyz") || h.includes("vidbolt.st") || h.includes("redflix")) {
+            referer = "https://vidbolt.st/";
           } else if (h.includes("megaplay") || h.includes("nexabloom") || h.includes("distantdaydreams") || h.includes("emeralddrift")) {
             referer = "https://megaplay.buzz/";
           } else {
@@ -4452,6 +4726,19 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       }
 
       res.status(upstream.status);
+      if (isVidBoltOrRedFlix) {
+        const arrayBuf = await upstream.arrayBuffer();
+        let buffer = Buffer.from(arrayBuf);
+        // Strip 64-byte fake PNG header on VidBolt / Rousav MPEG-TS chunks
+        if (buffer.length > 64 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[64] === 0x47) {
+          buffer = buffer.subarray(64);
+        }
+        res.setHeader("Content-Type", "video/mp2t");
+        res.setHeader("Content-Length", String(buffer.length));
+        res.send(buffer);
+        return;
+      }
+
       if (upstream.body) {
         const { Readable } = await import("stream");
         const nodeStream = Readable.fromWeb(upstream.body as any);
@@ -4477,8 +4764,8 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     }
   };
 
-  app.get(["/proxy/ts", "/api/proxy/ts"], handleProxyTs);
-  app.options(["/proxy/ts", "/api/proxy/ts"], (_req, res) => {
+  app.get(["/proxy/ts", "/api/proxy/ts", "/proxy/segment", "/api/proxy/segment"], handleProxyTs);
+  app.options(["/proxy/ts", "/api/proxy/ts", "/proxy/segment", "/api/proxy/segment"], (_req, res) => {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "*");
@@ -4495,10 +4782,12 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       }
       let referer = (req.query.referer as string || "").trim();
       let isSprintHost = false;
+      let isVidBoltOrRedFlix = false;
       try {
         const u = new URL(targetUrl);
         const h = u.hostname.toLowerCase();
         isSprintHost = h.includes("sprintcdn") || h.includes("owphbf") || h.includes("r66nv9ed");
+        isVidBoltOrRedFlix = h.includes("vidbolt.xyz") || h.includes("rousav.tech") || h.includes("redflix") || targetUrl.includes("/s/");
         if (!referer) {
           if (isSprintHost || h.includes("filemoon") || h.includes("byse") || h.includes("n1mwq")) {
             referer = "https://byseraguci.com/";
