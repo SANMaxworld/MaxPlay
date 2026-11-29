@@ -68,7 +68,7 @@ export function getRedFlixBaseDomain(): string {
 export function isRedFlixStream(url?: string): boolean {
   if (!url) return false;
   const lower = url.toLowerCase();
-  return lower.includes("redflix.") || lower.includes("rousav.tech") || lower.includes("vidbolt.");
+  return lower.includes("redflix.") || lower.includes("rousav.tech") || lower.includes("vidbolt.") || /(\/play\?id=\d+)/.test(lower);
 }
 
 export class SmartStreamService {
@@ -105,10 +105,25 @@ export class SmartStreamService {
     if (
       lower.includes("/proxy/m3u8") ||
       lower.includes("/api/stream-proxy") ||
-      lower.includes(".m3u8") ||
       lower.includes(".mp4") ||
       lower.startsWith("blob:")
     ) {
+      return false;
+    }
+
+    // Direct m3u8 streams that do NOT need extraction (unless from Referer-protected engines like RedFlix / VidBolt / AnimeSalt / AnimeWorld)
+    if (lower.includes(".m3u8")) {
+      if (
+        lower.includes("rousav.tech") ||
+        lower.includes("vidbolt.") ||
+        lower.includes("redflix.") ||
+        lower.includes("zephyrix") ||
+        lower.includes("ravok") ||
+        lower.includes("as-cdn") ||
+        lower.includes("zn-grid")
+      ) {
+        return true;
+      }
       return false;
     }
 
@@ -414,6 +429,18 @@ export class SmartStreamService {
       if (!raw) return null;
 
       const data: ClientCachedStream = JSON.parse(raw);
+
+      // Invalidate stale or invalid stream cache (e.g. non-HLS MP4 routed through /proxy/m3u8 or stale hakunaymatata)
+      if (
+        data?.m3u8Url &&
+        (
+          (data.m3u8Url.includes("/proxy/m3u8") && data.m3u8Url.includes(".mp4")) ||
+          data.m3u8Url.includes("macdn.hakunaymatata.com")
+        )
+      ) {
+        this.clearClientCache(cleanUrl);
+        return null;
+      }
 
       const isKotlinApp = NativeBridgeService.isRunningInKotlinApp();
 

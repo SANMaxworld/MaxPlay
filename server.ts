@@ -3264,8 +3264,11 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     try {
       const trimmed = rawUrl.trim();
 
-      // Case 1: Already an index.m3u8 master playlist
-      if (trimmed.includes("rousav.tech") && trimmed.includes("index.m3u8")) {
+      // Case 1: Already an index.m3u8 master playlist or direct proxy stream
+      if (
+        (trimmed.includes("rousav.tech") && trimmed.includes("index.m3u8")) ||
+        trimmed.includes("proxy.vidbolt.xyz/m/")
+      ) {
         return {
           success: true,
           ok: true,
@@ -3305,89 +3308,168 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
         };
       }
 
-      // Case 3: RedFlix Watch Page URL (e.g. /play?id=1311031&type=movie)
-      let pageUrl = trimmed;
-      if (pageUrl.startsWith("/")) {
-        const base = (globalRedFlixBaseDomain || "https://redflix.st").replace(/\/+$/, "");
-        pageUrl = `${base}${pageUrl}`;
+      // Case 3: URL containing TMDB ID or RedFlix / VidBolt watch page
+      let tmdbId = "";
+      let mediaType = "";
+      let season = "1";
+      let episode = "1";
+
+      const idParam = trimmed.match(/[?&]id=([0-9]+)/);
+      const typeParam = trimmed.match(/[?&]type=([a-zA-Z]+)/);
+      const sParam = trimmed.match(/[?&](?:s|season)=([0-9]+)/);
+      const eParam = trimmed.match(/[?&](?:e|episode)=([0-9]+)/);
+
+      if (idParam) tmdbId = idParam[1];
+      if (typeParam) mediaType = typeParam[1].toLowerCase();
+      if (sParam) season = sParam[1];
+      if (eParam) episode = eParam[1];
+
+      const pathTv = trimmed.match(/\/tv\/([0-9]+)(?:\/([0-9]+))?(?:\/([0-9]+))?/);
+      if (pathTv) {
+        tmdbId = pathTv[1];
+        mediaType = "tv";
+        if (pathTv[2]) season = pathTv[2];
+        if (pathTv[3]) episode = pathTv[3];
+      }
+      const pathMovie = trimmed.match(/\/movie\/([0-9]+)/);
+      if (pathMovie) {
+        tmdbId = pathMovie[1];
+        mediaType = "movie";
       }
 
-      const resp = await fetchUpstreamWithRetry(
-        pageUrl,
-        {
-          headers: {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-            "Referer": "https://redflix.st/"
-          }
-        },
-        { timeoutMs: 15000, maxRetries: 2, label: "RedFlix Watch Page" }
-      );
+      // If ID not directly parsed from URL, fetch page to inspect HTML state or embeds
+      if (!tmdbId) {
+        let pageUrl = trimmed;
+        if (pageUrl.startsWith("/")) {
+          const base = (globalRedFlixBaseDomain || "https://redflix.st").replace(/\/+$/, "");
+          pageUrl = `${base}${pageUrl}`;
+        }
 
-      if (!resp.ok) {
-        throw new Error(`RedFlix watch page failed (HTTP ${resp.status})`);
-      }
+        try {
+          const resp = await fetchUpstreamWithRetry(
+            pageUrl,
+            {
+              headers: {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Referer": "https://redflix.st/"
+              }
+            },
+            { timeoutMs: 15000, maxRetries: 2, label: "RedFlix Watch Page" }
+          );
 
-      const html = await resp.text();
-      // Search for direct media hash or iframe src (vidbolt embed)
-      const directHashMatch = html.match(/media\/([a-zA-Z0-9]+)\/index\.m3u8\?api_key=([a-zA-Z0-9]+)/i);
-      if (directHashMatch) {
-        const derived = `https://img.rousav.tech/media/${directHashMatch[1]}/index.m3u8?api_key=${directHashMatch[2]}`;
-        return {
-          success: true,
-          ok: true,
-          url: derived,
-          streamUrl: derived,
-          m3u8Url: derived,
-          rawM3u8Url: derived,
-          isRedFlix: true,
-          qualityLinks: {
-            "1080p": derived,
-            "720p": derived,
-            "480p": derived
-          },
-          audioTracks: REDFLIX_16_AUDIO_TRACKS
-        };
-      }
+          if (resp.ok) {
+            const html = await resp.text();
+            const segmentMatch = html.match(/"urlSegment"\s*:\s*"([0-9]+)"/i) || html.match(/"id"\s*:\s*"?([0-9]+)"?/i);
+            if (segmentMatch) tmdbId = segmentMatch[1];
+            const typeMatch = html.match(/"type"\s*:\s*"([a-zA-Z]+)"/i);
+            if (typeMatch && !mediaType) mediaType = typeMatch[1].toLowerCase();
+            const sMatch = html.match(/"initialSeason"\s*:\s*"([0-9]+)"/i);
+            if (sMatch && (!sParam || season === "1")) season = sMatch[1];
+            const eMatch = html.match(/"initialEpisode"\s*:\s*"([0-9]+)"/i);
+            if (eMatch && (!eParam || episode === "1")) episode = eMatch[1];
 
-      const iframeMatch = html.match(/src=["'](https?:\/\/[^"']*vidbolt[^"']*)["']/i);
-      if (iframeMatch) {
-        const embedUrl = iframeMatch[1];
-        const embedResp = await fetchUpstreamWithRetry(
-          embedUrl,
-          {
-            headers: {
-              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-              "Referer": "https://redflix.st/"
+            // Direct hash check in HTML
+            const directHashMatch = html.match(/media\/([a-zA-Z0-9]+)\/index\.m3u8\?api_key=([a-zA-Z0-9]+)/i);
+            if (directHashMatch) {
+              const derived = `https://img.rousav.tech/media/${directHashMatch[1]}/index.m3u8?api_key=${directHashMatch[2]}`;
+              return {
+                success: true,
+                ok: true,
+                url: derived,
+                streamUrl: derived,
+                m3u8Url: derived,
+                rawM3u8Url: derived,
+                isRedFlix: true,
+                qualityLinks: {
+                  "1080p": derived,
+                  "720p": derived,
+                  "480p": derived
+                },
+                audioTracks: REDFLIX_16_AUDIO_TRACKS
+              };
             }
-          },
-          { timeoutMs: 15000, maxRetries: 2, label: "VidBolt Embed" }
-        );
-        if (embedResp.ok) {
-          const embedHtml = await embedResp.text();
-          const m3u8Match = embedHtml.match(/(https?:\/\/[^"'\s]+\.m3u8[^"'\s]*)/i);
-          if (m3u8Match) {
-            let stream = m3u8Match[1];
-            const hMatch = stream.match(/media\/([a-zA-Z0-9]+)/);
-            const kMatch = stream.match(/[?&]api_key=([^&]+)/);
-            if (hMatch && kMatch) {
-              stream = `https://img.rousav.tech/media/${hMatch[1]}/index.m3u8?api_key=${kMatch[1]}`;
-            }
-            return {
-              success: true,
-              ok: true,
-              url: stream,
-              streamUrl: stream,
-              m3u8Url: stream,
-              rawM3u8Url: stream,
-              isRedFlix: true,
-              qualityLinks: {
-                "1080p": stream,
-                "720p": stream,
-                "480p": stream
-              },
-              audioTracks: REDFLIX_16_AUDIO_TRACKS
-            };
           }
+        } catch (_) {}
+      }
+
+      // Query VidBolt dynamic resolver with failover across servers and media types
+      if (tmdbId) {
+        const vidboltBase = "https://vidbolt.st";
+        // Prioritize servers that deliver full HLS master playlists (quantum, luna, vega, orion)
+        const servers = ["quantum", "luna", "vega", "orion", "", "callisto", "dracula", "quasar"];
+        const typesToTry = mediaType === "tv" ? ["tv", "movie"] : mediaType === "movie" ? ["movie", "tv"] : ["tv", "movie"];
+        let fallbackMp4Url = "";
+
+        for (const t of typesToTry) {
+          for (const srv of servers) {
+            let resolveQuery = `type=${t}&id=${tmdbId}`;
+            if (t === "tv") {
+              resolveQuery += `&season=${season}&episode=${episode}`;
+            }
+            if (srv) {
+              resolveQuery += `&prefer=${encodeURIComponent(srv)}`;
+            }
+            try {
+              const apiResp = await fetch(`${vidboltBase}/api/resolve?${resolveQuery}`, {
+                headers: {
+                  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                  "Referer": "https://vidbolt.st/",
+                  "Accept": "*/*"
+                }
+              });
+              if (apiResp.ok) {
+                const data = await apiResp.json();
+                if (data && data.stream && data.stream.sources && data.stream.sources.length > 0) {
+                  let stream = data.stream.sources[0].url;
+                  const isHls = Boolean(data.stream.sources[0].kind === "hls" || stream.includes(".m3u8") || stream.includes("vidbolt.xyz") || stream.includes("rousav.tech"));
+                  if (stream && isHls) {
+                    const hMatch = stream.match(/media\/([a-zA-Z0-9]+)/);
+                    const kMatch = stream.match(/[?&]api_key=([^&]+)/);
+                    if (hMatch && kMatch) {
+                      stream = `https://img.rousav.tech/media/${hMatch[1]}/index.m3u8?api_key=${kMatch[1]}`;
+                    }
+                    return {
+                      success: true,
+                      ok: true,
+                      url: stream,
+                      streamUrl: stream,
+                      m3u8Url: stream,
+                      rawM3u8Url: stream,
+                      isRedFlix: true,
+                      isDirectVideo: false,
+                      qualityLinks: {
+                        "1080p": stream,
+                        "720p": stream,
+                        "480p": stream
+                      },
+                      audioTracks: REDFLIX_16_AUDIO_TRACKS
+                    };
+                  } else if (stream && !fallbackMp4Url) {
+                    fallbackMp4Url = stream;
+                  }
+                }
+              }
+            } catch (_) {}
+          }
+        }
+
+        if (fallbackMp4Url) {
+          return {
+            success: true,
+            ok: true,
+            url: fallbackMp4Url,
+            streamUrl: fallbackMp4Url,
+            m3u8Url: fallbackMp4Url,
+            rawM3u8Url: fallbackMp4Url,
+            isRedFlix: true,
+            isDirectVideo: true,
+            qualityLinks: {
+              "1080p": fallbackMp4Url,
+              "720p": fallbackMp4Url,
+              "480p": fallbackMp4Url
+            },
+            audioTracks: REDFLIX_16_AUDIO_TRACKS
+          };
         }
       }
 
@@ -3638,8 +3720,15 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
           const reqOrigin = String(req.headers.origin || "");
           const isExternalCrossOrigin = Boolean(reqOrigin && !reqOrigin.includes(host) && host.includes("hf.space"));
           const serverOrigin = isExternalCrossOrigin ? `https://${host}` : "";
+          const isDirectMp4 = Boolean(
+            rfResult.isDirectVideo ||
+            rfResult.url.includes(".mp4") ||
+            (!rfResult.url.includes(".m3u8") && !rfResult.url.includes("vidbolt.xyz") && !rfResult.url.includes("rousav.tech"))
+          );
           const refParam = `&referer=${encodeURIComponent("https://vidbolt.st/")}`;
-          const proxiedMaster = `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(rfResult.url)}${refParam}`;
+          const proxiedMaster = isDirectMp4
+            ? `${serverOrigin}/api/stream-proxy?url=${encodeURIComponent(rfResult.url)}${refParam}`
+            : `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(rfResult.url)}${refParam}`;
 
           const effectivePermanentUrl = trimmedUrl;
           const permanentQualityLinks: Record<string, string> = {
@@ -3648,9 +3737,9 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             "480p": proxiedMaster
           };
           const dlQualities = [
-            { id: "1080p", label: "1080p Full HD", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: "m3u8" },
-            { id: "720p", label: "720p HD Ready", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: "m3u8" },
-            { id: "480p", label: "480p Standard", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: "m3u8" }
+            { id: "1080p", label: "1080p Full HD", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: isDirectMp4 ? "mp4" : "m3u8" },
+            { id: "720p", label: "720p HD Ready", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: isDirectMp4 ? "mp4" : "m3u8" },
+            { id: "480p", label: "480p Standard", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: isDirectMp4 ? "mp4" : "m3u8" }
           ];
 
           streamExtractionCache.set(cacheKey, {
@@ -3664,7 +3753,8 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             downloadQualities: dlQualities,
             audioTracks: rfResult.audioTracks || REDFLIX_16_AUDIO_TRACKS,
             duration: 0,
-            isRedFlix: true
+            isRedFlix: true,
+            isDirectVideo: isDirectMp4
           } as any);
 
           res.status(200).json({
@@ -3676,13 +3766,14 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             rawM3u8Url: rfResult.url,
             rawUrl: effectivePermanentUrl,
             isRedFlix: true,
+            isDirectVideo: isDirectMp4,
+            isHls: !isDirectMp4,
             qualities: ["1080p", "720p", "480p"],
             qualityLinks: permanentQualityLinks,
             rawQualityLinks: permanentQualityLinks,
             downloadQualities: dlQualities,
             audioTracks: rfResult.audioTracks || REDFLIX_16_AUDIO_TRACKS,
             provider: "REDFLIX",
-            isHls: true,
             cached: false,
             expiresAt,
             remainingSeconds: Math.round(ttlMs / 1000)
