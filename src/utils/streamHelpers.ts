@@ -74,6 +74,8 @@ export function isDirectProgressiveStreamUrl(rawUrl?: string | null): boolean {
   const lower = rawUrl.toLowerCase().trim();
   if (!lower || lower.includes('.m3u8')) return false;
   const pathPart = lower.split('?')[0];
+  let decoded = lower;
+  try { decoded = decodeURIComponent(lower); } catch {}
   return (
     pathPart.endsWith('.mp4') ||
     pathPart.endsWith('.mkv') ||
@@ -81,7 +83,9 @@ export function isDirectProgressiveStreamUrl(rawUrl?: string | null): boolean {
     lower.includes('/get_video') ||
     lower.includes('tapecontent.net') ||
     lower.includes('/api/stream-proxy') ||
+    lower.includes('/proxy/segment') ||
     lower.includes('/hx?d=') ||
+    decoded.includes('/hx?d=') ||
     lower.includes('media.toonix.bond/d?')
   );
 }
@@ -118,6 +122,7 @@ export interface DownloadCandidateInput {
   videoUrl?: string;
   secondaryVideoUrl?: string;
   tertiaryVideoUrl?: string;
+  quaternaryVideoUrl?: string;
   selectedServer?: ServerSelectionId;
   preferFallbackRotationIndex?: number;
 }
@@ -130,8 +135,38 @@ export interface DownloadCandidateInput {
  */
 export function orderDownloadCandidateUrls(input: DownloadCandidateInput): string[] {
   const s1 = (input.videoUrl || '').trim();
-  // Server 1 (VOE.sx) is the sole active streaming and download provider
-  return s1 ? [s1] : [];
+  const s2 = (input.secondaryVideoUrl || '').trim();
+  const s3 = (input.tertiaryVideoUrl || '').trim();
+  const s4 = (input.quaternaryVideoUrl || '').trim();
+  const selected = input.selectedServer || 'server1';
+
+  let ordered: string[] = [];
+  if (selected === 'server4') {
+    ordered = [s4, s1, s2, s3];
+  } else if (selected === 'server3') {
+    ordered = [s3, s1, s2, s4];
+  } else if (selected === 'server2') {
+    ordered = [s2, s1, s3, s4];
+  } else {
+    ordered = [s1, s2, s3, s4];
+  }
+
+  // Handle fallback rotation on retries
+  const rot = input.preferFallbackRotationIndex || 0;
+  if (rot > 0 && ordered.length > 1) {
+    const shift = rot % ordered.length;
+    ordered = [...ordered.slice(shift), ...ordered.slice(0, shift)];
+  }
+
+  const seen = new Set<string>();
+  const res: string[] = [];
+  for (const u of ordered) {
+    if (u && !seen.has(u)) {
+      seen.add(u);
+      res.push(u);
+    }
+  }
+  return res;
 }
 
 /**

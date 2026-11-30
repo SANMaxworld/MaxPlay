@@ -3927,16 +3927,60 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
               ? `${serverOrigin}/proxy/segment?url=${encodeURIComponent(txResult.streamUrl)}${refParam}`
               : `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(txResult.streamUrl)}${refParam}`;
 
-            const permanentQualityLinks: Record<string, string> = {
-              "1080p": proxiedMaster,
-              "720p": proxiedMaster,
-              "480p": proxiedMaster
-            };
-            const dlQualities = [
-              { id: "1080p", label: "1080p Full HD", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: isDirectMp4 ? "mp4" : "m3u8" },
-              { id: "720p", label: "720p HD Ready", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: isDirectMp4 ? "mp4" : "m3u8" },
-              { id: "480p", label: "480p Standard", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: isDirectMp4 ? "mp4" : "m3u8" }
-            ];
+            // Fast size probe for direct MP4 via single-byte Range request
+            let directSizeBytes = 0;
+            let directSizeMb = 0;
+            if (isDirectMp4 && txResult.streamUrl) {
+              try {
+                const probeResp = await fetch(txResult.streamUrl, {
+                  method: "GET",
+                  headers: {
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                    "Referer": "https://toonix.bond/",
+                    "Range": "bytes=0-0"
+                  },
+                  signal: AbortSignal.timeout(4500)
+                });
+                const cr = probeResp.headers.get("content-range") || "";
+                const match = cr.match(/\/(\d+)\s*$/);
+                if (match && match[1]) {
+                  directSizeBytes = parseInt(match[1], 10) || 0;
+                } else {
+                  directSizeBytes = parseInt(probeResp.headers.get("content-length") || "0", 10) || 0;
+                }
+                if (directSizeBytes > 0) {
+                  directSizeMb = Math.max(1, Math.round(directSizeBytes / (1024 * 1024)));
+                }
+              } catch (pErr) {
+                console.warn("[Toonix] Direct MP4 size probe note:", pErr);
+              }
+            }
+
+            const permanentQualityLinks: Record<string, string> = {};
+            if (txResult.qualityLinks && Object.keys(txResult.qualityLinks).length > 0) {
+              for (const [qLabel, qSrc] of Object.entries(txResult.qualityLinks)) {
+                permanentQualityLinks[qLabel] = isDirectMp4
+                  ? `${serverOrigin}/proxy/segment?url=${encodeURIComponent(qSrc)}${refParam}`
+                  : `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(qSrc)}${refParam}`;
+              }
+            } else {
+              permanentQualityLinks["1080p"] = proxiedMaster;
+              permanentQualityLinks["720p"] = proxiedMaster;
+              permanentQualityLinks["480p"] = proxiedMaster;
+            }
+
+            const qualList = Object.keys(permanentQualityLinks).length > 0
+              ? Object.keys(permanentQualityLinks)
+              : ["1080p", "720p", "480p"];
+
+            const dlQualities = qualList.map(q => ({
+              id: q,
+              label: `${q} ${isDirectMp4 ? "MP4" : "HLS"}`,
+              sizeMb: directSizeMb,
+              sizeBytes: directSizeBytes,
+              url: permanentQualityLinks[q] || proxiedMaster,
+              format: isDirectMp4 ? "mp4" : "m3u8"
+            }));
 
             streamExtractionCache.set(cacheKey, {
               m3u8Url: proxiedMaster,
@@ -3944,14 +3988,17 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
               rawQualityLinks: permanentQualityLinks,
               expiresAt,
               cachedAt: now,
-              qualities: ["1080p", "720p", "480p"],
+              qualities: qualList,
               qualityLinks: permanentQualityLinks,
               downloadQualities: dlQualities,
               audioTracks: ["Japanese", "English"],
               duration: 0,
               isToonix: true,
               isDirectVideo: isDirectMp4,
-              tier: txResult.tier
+              tier: txResult.tier,
+              sizeBytes: directSizeBytes,
+              sizeMb: directSizeMb,
+              format: isDirectMp4 ? "mp4" : "m3u8"
             } as any);
 
             res.status(200).json({
@@ -3966,7 +4013,10 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
               isDirectVideo: isDirectMp4,
               isHls: !isDirectMp4,
               tier: txResult.tier,
-              qualities: ["1080p", "720p", "480p"],
+              format: isDirectMp4 ? "mp4" : "m3u8",
+              sizeBytes: directSizeBytes,
+              sizeMb: directSizeMb,
+              qualities: qualList,
               qualityLinks: permanentQualityLinks,
               rawQualityLinks: permanentQualityLinks,
               downloadQualities: dlQualities,
@@ -4902,7 +4952,7 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             referer = "https://play.zephyrix.org/";
           } else if (h.includes("rousav.tech") || h.includes("vidbolt.xyz") || h.includes("vidbolt.st") || h.includes("redflix")) {
             referer = "https://vidbolt.st/";
-          } else if (h.includes("toonix") || h.includes("workers.dev") || h.includes("media.toonix.bond")) {
+          } else if (h.includes("toonix") || h.includes("workers.dev") || h.includes("media.toonix.bond") || h.includes("hlsfast")) {
             referer = "https://toonix.bond/";
           } else if (h.includes("megaplay") || h.includes("nexabloom") || h.includes("distantdaydreams") || h.includes("emeralddrift")) {
             referer = "https://megaplay.buzz/";
@@ -5049,7 +5099,7 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             referer = "https://play.zephyrix.org/";
           } else if (h.includes("rousav.tech") || h.includes("vidbolt.xyz") || h.includes("vidbolt.st") || h.includes("redflix")) {
             referer = "https://vidbolt.st/";
-          } else if (h.includes("toonix") || h.includes("workers.dev") || h.includes("media.toonix.bond")) {
+          } else if (h.includes("toonix") || h.includes("workers.dev") || h.includes("media.toonix.bond") || h.includes("hlsfast")) {
             referer = "https://toonix.bond/";
           } else if (h.includes("megaplay") || h.includes("nexabloom") || h.includes("distantdaydreams") || h.includes("emeralddrift")) {
             referer = "https://megaplay.buzz/";

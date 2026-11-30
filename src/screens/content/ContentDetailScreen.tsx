@@ -3796,16 +3796,22 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
           {(() => {
             const isContentHlsSupported = Boolean(
               content.isSmartHls ||
+              content.isToonix ||
+              (content as any)?.isQuaternary ||
               (currentEpisode as any)?.isSmartHls ||
+              (currentEpisode as any)?.isToonix ||
               (activeMoviePart as any)?.isSmartHls ||
+              (activeMoviePart as any)?.isToonix ||
               secondaryServerUrl ||
               tertiaryServerUrl ||
-              (content.videoUrl && (content.videoUrl.includes('.m3u8') || content.videoUrl.includes('m3u8'))) ||
-              (currentEpisode?.videoUrl && (currentEpisode.videoUrl.includes('.m3u8') || currentEpisode.videoUrl.includes('m3u8'))) ||
+              quaternaryServerUrl ||
+              (content.videoUrl && (content.videoUrl.includes('.m3u8') || content.videoUrl.includes('m3u8') || content.videoUrl.includes('.mp4'))) ||
+              (currentEpisode?.videoUrl && (currentEpisode.videoUrl.includes('.m3u8') || currentEpisode.videoUrl.includes('m3u8') || currentEpisode.videoUrl.includes('.mp4'))) ||
               SmartStreamService.isExtractableSource(content.videoUrl, content.isSmartHls) ||
               SmartStreamService.isExtractableSource(currentEpisode?.videoUrl, (currentEpisode as any)?.isSmartHls) ||
               SmartStreamService.isExtractableSource(secondaryServerUrl, true) ||
-              SmartStreamService.isExtractableSource(tertiaryServerUrl, true)
+              SmartStreamService.isExtractableSource(tertiaryServerUrl, true) ||
+              SmartStreamService.isExtractableSource(quaternaryServerUrl, true)
             );
 
             return (

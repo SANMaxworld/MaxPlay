@@ -104,7 +104,9 @@ function unwrapProxyUrl(rawUrl: string): string {
       current.includes('/api/proxy/ts?url=') ||
       current.includes('/proxy/m3u8?url=') ||
       current.includes('/proxy/ts?url=') ||
-      current.includes('/proxy?url=')
+      current.includes('/proxy/segment?url=') ||
+      current.includes('/proxy?url=') ||
+      current.includes('/api/stream-proxy?url=')
     ) {
       try {
         const u = new URL(current, typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000');
@@ -877,8 +879,10 @@ export class ClientHlsDownloader {
         SmartStreamService.resolveEmbedReferer(cleanUrl) ||
         (cleanLower.includes('get_video') || cleanLower.includes('tapecontent')
           ? 'https://streamtape.com/'
-          : '');
-      const isDirectMp4 = isDirectProgressiveStreamUrl(cleanUrl);
+          : (cleanLower.includes('toonix') || cleanLower.includes('workers.dev') || cleanLower.includes('hlsfast')
+            ? 'https://toonix.bond/'
+            : ''));
+      const isDirectMp4 = isDirectProgressiveStreamUrl(cleanUrl) || isDirectProgressiveStreamUrl(streamUrl);
 
       if (isDirectMp4) {
         if (useNativeDisk) {

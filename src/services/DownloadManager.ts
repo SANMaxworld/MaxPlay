@@ -241,6 +241,7 @@ class DownloadManagerService {
       videoUrl: params.videoUrl,
       secondaryVideoUrl: params.secondaryVideoUrl,
       tertiaryVideoUrl: params.tertiaryVideoUrl,
+      quaternaryVideoUrl: params.quaternaryVideoUrl,
       selectedServer: params.selectedServer || 'server1',
       status: hasActiveDownload ? 'queued' : 'downloading',
       bytesDownloaded: initialBytes,
@@ -380,6 +381,7 @@ class DownloadManagerService {
       videoUrl: task.videoUrl,
       secondaryVideoUrl: task.secondaryVideoUrl,
       tertiaryVideoUrl: task.tertiaryVideoUrl,
+      quaternaryVideoUrl: task.quaternaryVideoUrl,
       selectedServer: task.selectedServer,
       preferFallbackRotationIndex: rotationIdx,
     });
@@ -459,7 +461,7 @@ class DownloadManagerService {
       if (backupResolved) return backupResolved;
     }
 
-    throw new Error('Failed to extract playable stream from Server 1, Server 2, or Server 3');
+    throw new Error('Failed to extract playable stream from Server 1, Server 2, Server 3, or Server 4');
   }
 
   private async executeTask(task: DownloadTask) {
