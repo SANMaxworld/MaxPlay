@@ -2353,9 +2353,15 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       addDistinctManualVideoSources(secondaryVideoSources, s2List);
     }
 
-    // --- 3. Server 3 Specific Languages (live tracks + manual videoSources only; no Verify metadata) ---
+    // --- 3. Server 3 Specific Languages (live tracks + metadata + manual videoSources) ---
     const s3List: string[] = [];
     const s3LiveTracks = [...s3DiscoveredAudioTracks];
+    const s3MetaTracks = (content as any)?.tertiaryAudioTracks || (content as any)?.redflixAudioTracks || (currentEpisode as any)?.tertiaryAudioTracks || (currentEpisode as any)?.redflixAudioTracks;
+    if (Array.isArray(s3MetaTracks)) {
+      s3MetaTracks.forEach((l: any) => {
+        if (!s3LiveTracks.includes(l)) s3LiveTracks.push(l);
+      });
+    }
     if (tertiaryServerUrl) {
       const cachedS3 = SmartStreamService.getCachedStreamMeta(tertiaryServerUrl);
       if (cachedS3 && Array.isArray(cachedS3.audioTracks)) {
@@ -2374,9 +2380,15 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       addDistinctManualVideoSources(tertiaryVideoSources, s3List);
     }
 
-    // --- 4. Server 4 Specific Languages (live tracks + manual videoSources only; no Verify metadata) ---
+    // --- 4. Server 4 Specific Languages (live tracks + metadata + manual videoSources) ---
     const s4List: string[] = [];
     const s4LiveTracks = [...s4DiscoveredAudioTracks];
+    const s4MetaTracks = (content as any)?.quaternaryAudioTracks || (content as any)?.toonixAudioTracks || (currentEpisode as any)?.quaternaryAudioTracks || (currentEpisode as any)?.toonixAudioTracks;
+    if (Array.isArray(s4MetaTracks)) {
+      s4MetaTracks.forEach((l: any) => {
+        if (!s4LiveTracks.includes(l)) s4LiveTracks.push(l);
+      });
+    }
     if (quaternaryServerUrl) {
       const cachedS4 = SmartStreamService.getCachedStreamMeta(quaternaryServerUrl);
       if (cachedS4 && Array.isArray(cachedS4.audioTracks)) {
@@ -2508,14 +2520,32 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       }
     };
 
-    const cachedPrimaryMeta = primaryServerUrl ? SmartStreamService.getCachedStreamMeta(primaryServerUrl) : null;
+    const currentActiveServerUrl =
+      selectedServer === 'server4'
+        ? quaternaryServerUrl
+        : selectedServer === 'server3'
+        ? tertiaryServerUrl
+        : selectedServer === 'server2'
+        ? secondaryServerUrl
+        : primaryServerUrl;
+
+    const cachedActiveMeta = currentActiveServerUrl ? SmartStreamService.getCachedStreamMeta(currentActiveServerUrl) : null;
+    const activeDiscoveredTracks =
+      selectedServer === 'server4'
+        ? s4DiscoveredAudioTracks
+        : selectedServer === 'server3'
+        ? s3DiscoveredAudioTracks
+        : selectedServer === 'server2'
+        ? s2DiscoveredAudioTracks
+        : s1DiscoveredAudioTracks;
+
     const liveTracks =
       discoveredAudioTracks.length > 0
         ? discoveredAudioTracks
-        : s1DiscoveredAudioTracks.length > 0
-        ? s1DiscoveredAudioTracks
-        : Array.isArray(cachedPrimaryMeta?.audioTracks) && cachedPrimaryMeta!.audioTracks.length > 0
-        ? cachedPrimaryMeta!.audioTracks
+        : activeDiscoveredTracks.length > 0
+        ? activeDiscoveredTracks
+        : Array.isArray(cachedActiveMeta?.audioTracks) && cachedActiveMeta!.audioTracks.length > 0
+        ? cachedActiveMeta!.audioTracks
         : [];
 
     const activeServerSpecific =
@@ -2539,7 +2569,7 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
     }
 
     return deduplicated.length > 0 ? deduplicated : ['Original'];
-  }, [s1SpecificLanguages, s2SpecificLanguages, s3SpecificLanguages, s4SpecificLanguages, s1DiscoveredAudioTracks, discoveredAudioTracks, primaryServerUrl, selectedServer, content]);
+  }, [s1SpecificLanguages, s2SpecificLanguages, s3SpecificLanguages, s4SpecificLanguages, s1DiscoveredAudioTracks, s2DiscoveredAudioTracks, s3DiscoveredAudioTracks, s4DiscoveredAudioTracks, discoveredAudioTracks, primaryServerUrl, secondaryServerUrl, tertiaryServerUrl, quaternaryServerUrl, selectedServer, content]);
 
   // Robust In-Memory Language Resolution (Strictly derived without circular state setter effects)
   const effectiveActiveLanguage = useMemo(() => {
