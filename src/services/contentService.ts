@@ -17,352 +17,14 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { ContentItem, EpisodeItem, CommentItem, CommentReplyItem, SeasonData } from '../types';
+import defaultCatalog from '../data/defaultCatalog.json';
 
 export const CONTENT_COLLECTION = 'content';
 export const MESSAGES_COLLECTION = 'messages';
 export const USERS_COLLECTION = 'users';
 
 // Fallback sample items
-export const SAMPLE_CONTENT_ITEMS: ContentItem[] = [
-        {
-          id: 'fffffff',
-          title: 'fffffff',
-          type: 'movie',
-          description: 'High Definition Multi-Audio Stream with 16 Audio Tracks (Hindi, English, Tamil, Telugu, etc.)',
-          posterUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=800',
-          backdropUrl: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=1200',
-          rating: 9.8,
-          year: 2025,
-          country: 'USA',
-          genres: ['Action', 'Sci-Fi', 'Server 3'],
-          mature: false,
-          duration: 3161,
-          seasons: 0,
-          episodes: 0,
-          uploader: { name: 'MaxPlay HD', verified: true },
-          trending: true,
-          featured: true,
-          views: 125000,
-          languages: ['Hindi', 'English', 'Tamil', 'Telugu'],
-          isRedFlix: true,
-          redflixUrl: 'https://redflix.st/play?id=65942&type=tv',
-          redflixBaseDomain: 'https://redflix.st',
-          tertiaryVideoUrl: 'https://redflix.st/play?id=65942&type=tv',
-          tertiaryServerUrl: 'https://redflix.st/play?id=65942&type=tv',
-          qualityLinks: {
-            '1080p': 'https://redflix.st/play?id=65942&type=tv',
-            '720p': 'https://redflix.st/play?id=65942&type=tv',
-            '480p': 'https://redflix.st/play?id=65942&type=tv'
-          },
-          tertiaryQualityLinks: {
-            '1080p': 'https://redflix.st/play?id=65942&type=tv',
-            '720p': 'https://redflix.st/play?id=65942&type=tv',
-            '480p': 'https://redflix.st/play?id=65942&type=tv'
-          },
-          homeRows: ['row-trending', 'row-cinema'],
-          createdAt: '2026-11-29T13:40:00.000Z'
-        },
-        {
-          id: 'toonix-death-note-relight-2',
-          title: "Death Note Relight 2: L's Successors",
-          type: 'movie',
-          description: "Triple-Engine Hybrid Stream (SSR HLS, Worker HLS & FastCore MP4) with dual Japanese/English audio.",
-          posterUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=800',
-          backdropUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=1200',
-          rating: 9.5,
-          year: 2024,
-          country: 'Japan',
-          genres: ['Anime', 'Mystery', 'Supernatural', 'Server 4'],
-          mature: false,
-          duration: 5580,
-          seasons: 0,
-          episodes: 0,
-          uploader: { name: 'MaxPlay Studio', verified: true },
-          trending: true,
-          featured: true,
-          views: 89000,
-          languages: ['Japanese', 'English'],
-          isToonix: true,
-          toonixUrl: 'https://toonix.bond/watch/death-note-relight-2-ls-successors',
-          toonixBaseDomain: 'https://toonix.bond',
-          quaternaryVideoUrl: 'https://toonix.bond/watch/death-note-relight-2-ls-successors',
-          quaternaryServerUrl: 'https://toonix.bond/watch/death-note-relight-2-ls-successors',
-          qualityLinks: {
-            '1080p': 'https://toonix.bond/watch/death-note-relight-2-ls-successors',
-            '720p': 'https://toonix.bond/watch/death-note-relight-2-ls-successors'
-          },
-          quaternaryQualityLinks: {
-            '1080p': 'https://toonix.bond/watch/death-note-relight-2-ls-successors',
-            '720p': 'https://toonix.bond/watch/death-note-relight-2-ls-successors'
-          },
-          homeRows: ['row-trending', 'row-anime'],
-          createdAt: '2026-11-30T12:00:00.000Z'
-        },
-        {
-          id: 'one-piece-egghead',
-          title: 'One Piece: Egghead Arc',
-          type: 'anime',
-          description: 'The Straw Hats arrive at Egghead, the island of the future, where they meet Dr. Vegapunk and face off against CP0 and the Navy.',
-          posterUrl: 'https://images.unsplash.com/photo-1541562232579-512a21360020?w=800&auto=format&fit=crop&q=80',
-          backdropUrl: 'https://images.unsplash.com/photo-1541562232579-512a21360020?w=1200&auto=format&fit=crop&q=80',
-          rating: 9.7,
-          year: 2024,
-          country: 'Japan',
-          genres: ['Adventure', 'Action', 'Comedy'],
-          mature: false,
-          duration: 1440,
-          seasons: 21,
-          episodes: 1100,
-          uploader: { name: 'Toei Animation', verified: true },
-          trending: true,
-          featured: false,
-          views: 500000,
-          languages: ['Hindi', 'English', 'Japanese'],
-          createdAt: new Date().toISOString()
-        },
-        {
-          id: 'naruto-shippuden-classic',
-          title: 'Naruto Shippuden',
-          type: 'anime',
-          description: 'Naruto returns to the Hidden Leaf Village after two and a half years of training to take on the Akatsuki and save his friend Sasuke.',
-          posterUrl: 'https://images.unsplash.com/photo-1580477651163-f222687c4767?w=800&auto=format&fit=crop&q=80',
-          backdropUrl: 'https://images.unsplash.com/photo-1580477651163-f222687c4767?w=1200&auto=format&fit=crop&q=80',
-          rating: 9.5,
-          year: 2007,
-          country: 'Japan',
-          genres: ['Action', 'Ninja', 'Adventure'],
-          mature: false,
-          duration: 1440,
-          seasons: 21,
-          episodes: 500,
-          uploader: { name: 'Pierrot', verified: true },
-          trending: false,
-          featured: false,
-          views: 890000,
-          languages: ['Hindi', 'English', 'Japanese'],
-          createdAt: new Date().toISOString()
-        },
-        {
-          id: 'avatar-way-of-water',
-          title: 'Avatar: The Way of Water',
-          type: 'movie',
-          description: 'Jake Sully lives with his newfound family formed on the extrasolar moon Pandora. Once a familiar threat returns to finish what was previously started, Jake must work with Neytiri and the army of the Navi race to protect their home.',
-          posterUrl: 'https://images.unsplash.com/photo-1618331835717-801e976710b2?w=800&auto=format&fit=crop&q=80',
-          backdropUrl: 'https://images.unsplash.com/photo-1618331835717-801e976710b2?w=1200&auto=format&fit=crop&q=80',
-          rating: 9.2,
-          year: 2022,
-          country: 'USA',
-          genres: ['Sci-Fi', 'Action', 'Adventure'],
-          mature: false,
-          duration: 11520,
-          seasons: 1,
-          episodes: 1,
-          uploader: { name: '20th Century Studios', verified: true },
-          trending: true,
-          featured: true,
-          views: 1500000,
-          languages: ['English', 'Hindi'],
-          createdAt: new Date().toISOString()
-        },
-        {
-          id: 'dune-part-two',
-          title: 'Dune: Part Two',
-          type: 'movie',
-          description: 'Paul Atreides unites with Chani and the Fremen while on a warpath of revenge against the conspirators who destroyed his family.',
-          posterUrl: 'https://images.unsplash.com/photo-1546143977-96a9ce8b4d8d?w=800&auto=format&fit=crop&q=80',
-          backdropUrl: 'https://images.unsplash.com/photo-1546143977-96a9ce8b4d8d?w=1200&auto=format&fit=crop&q=80',
-          rating: 9.6,
-          year: 2024,
-          country: 'USA',
-          genres: ['Sci-Fi', 'Drama', 'Action'],
-          mature: false,
-          duration: 9960,
-          seasons: 1,
-          episodes: 1,
-          uploader: { name: 'Warner Bros.', verified: true },
-          trending: true,
-          featured: true,
-          views: 800000,
-          languages: ['English', 'Hindi'],
-          createdAt: new Date().toISOString()
-        },
-        {
-          id: 'stranger-things-s5',
-          title: 'Stranger Things 5',
-          type: 'tv',
-          description: 'The epic conclusion to the Stranger Things saga. Eleven and the gang face their biggest threat yet as the Upside Down bleeds into Hawkins.',
-          posterUrl: 'https://images.unsplash.com/photo-1610403328249-14a51e60086c?w=800&auto=format&fit=crop&q=80',
-          backdropUrl: 'https://images.unsplash.com/photo-1610403328249-14a51e60086c?w=1200&auto=format&fit=crop&q=80',
-          rating: 9.5,
-          year: 2025,
-          country: 'USA',
-          genres: ['Sci-Fi', 'Horror', 'Thriller'],
-          mature: true,
-          duration: 3600,
-          seasons: 5,
-          episodes: 8,
-          uploader: { name: 'Netflix', verified: true },
-          trending: true,
-          featured: false,
-          views: 400000,
-          languages: ['English', 'Hindi'],
-          createdAt: new Date().toISOString()
-        },
-        {
-          id: 'breaking-bad-remastered',
-          title: 'Breaking Bad: Remastered',
-          type: 'tv',
-          description: 'A chemistry teacher diagnosed with inoperable lung cancer turns to manufacturing and selling methamphetamine with a former student in order to secure his familys future.',
-          posterUrl: 'https://images.unsplash.com/photo-1587588354456-ae376af71a25?w=800&auto=format&fit=crop&q=80',
-          backdropUrl: 'https://images.unsplash.com/photo-1587588354456-ae376af71a25?w=1200&auto=format&fit=crop&q=80',
-          rating: 9.9,
-          year: 2008,
-          country: 'USA',
-          genres: ['Crime', 'Drama', 'Thriller'],
-          mature: true,
-          duration: 3000,
-          seasons: 5,
-          episodes: 62,
-          uploader: { name: 'AMC', verified: true },
-          trending: false,
-          featured: false,
-          views: 2000000,
-          languages: ['English'],
-          createdAt: new Date().toISOString()
-        },
-        {
-          id: 'solo-leveling-arise',
-          title: 'Solo Leveling: ReArise',
-          type: 'anime',
-          description: 'In a world where hunters must battle deadly monsters to protect mankind, Sung Jinwoo, the weakest hunter, acquires a mysterious system that allows him to level up without limit.',
-          posterUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=800&auto=format&fit=crop&q=80',
-          backdropUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=1200&auto=format&fit=crop&q=80',
-          rating: 9.8,
-          year: 2024,
-          country: 'Japan / South Korea',
-          genres: ['Action', 'Fantasy', 'Supernatural'],
-          mature: false,
-          duration: 1440,
-          seasons: 2,
-          episodes: 24,
-          uploader: { name: 'MaxPlay Originals', verified: true },
-          trending: true,
-          featured: true,
-          views: 245000,
-          languages: ['Hindi', 'English', 'Japanese'],
-          createdAt: new Date().toISOString()
-        },
-        {
-          id: 'demon-slayer-hashira',
-          title: 'Demon Slayer: Kimetsu no Yaiba - Hashira Training Arc',
-          type: 'anime',
-          description: 'Tanjiro and the Demon Slayer Corps begin rigorous training with the Hashira in preparation for the ultimate battle against Muzan Kibutsuji.',
-          posterUrl: 'https://images.unsplash.com/photo-1607604276583-eef5d076aa5f?w=800&auto=format&fit=crop&q=80',
-          backdropUrl: 'https://images.unsplash.com/photo-1607604276583-eef5d076aa5f?w=1200&auto=format&fit=crop&q=80',
-          rating: 9.9,
-          year: 2024,
-          country: 'Japan',
-          genres: ['Action', 'Demons', 'Dark Fantasy', 'Anime'],
-          mature: false,
-          duration: 1440,
-          seasons: 4,
-          episodes: 8,
-          uploader: { name: 'ufotable / AnimeSalt Engine', verified: true },
-          trending: true,
-          featured: true,
-          views: 350000,
-          languages: ['Japanese [ORIGINAL]', 'English [DUBBED]', 'Hindi [DUBBED]', 'Telugu [DUBBED]', 'Tamil [DUBBED]'],
-          videoUrl: 'https://animesalt.cx/movies/demon-slayer-kimetsu-no-yaiba-infinity-castle/',
-          secondaryServerUrl: 'https://animesalt.cx/movies/demon-slayer-kimetsu-no-yaiba-infinity-castle/',
-          isAnimeSalt: true,
-          isSmartHls: true,
-          qualityLinks: {
-            '1080p': 'https://animesalt.cx/movies/demon-slayer-kimetsu-no-yaiba-infinity-castle/',
-            '720p': 'https://animesalt.cx/movies/demon-slayer-kimetsu-no-yaiba-infinity-castle/',
-            '480p': 'https://animesalt.cx/movies/demon-slayer-kimetsu-no-yaiba-infinity-castle/'
-          },
-          seasonsData: [
-            {
-              seasonNumber: 1,
-              seasonTitle: 'Season 4: Hashira Training',
-              episodes: [
-                {
-                  id: 'ep-1',
-                  episodeNumber: 1,
-                  title: 'To Defeat Muzan Kibutsuji',
-                  duration: 2700,
-                  thumbnailUrl: 'https://images.unsplash.com/photo-1607604276583-eef5d076aa5f?w=400&auto=format&fit=crop&q=80',
-                  videoUrl: 'https://animesalt.cx/movies/demon-slayer-kimetsu-no-yaiba-infinity-castle/',
-                  secondaryServerUrl: 'https://animesalt.cx/movies/demon-slayer-kimetsu-no-yaiba-infinity-castle/',
-                  isAnimeSalt: true,
-                  isSmartHls: true,
-                  qualityLinks: {
-                    '1080p': 'https://animesalt.cx/movies/demon-slayer-kimetsu-no-yaiba-infinity-castle/',
-                    '720p': 'https://animesalt.cx/movies/demon-slayer-kimetsu-no-yaiba-infinity-castle/',
-                    '480p': 'https://animesalt.cx/movies/demon-slayer-kimetsu-no-yaiba-infinity-castle/'
-                  }
-                },
-                {
-                  id: 'ep-2',
-                  episodeNumber: 2,
-                  title: 'The Water Hashira Giyu Tomioka\'s Pain',
-                  duration: 1440,
-                  thumbnailUrl: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=400&auto=format&fit=crop&q=80',
-                  videoUrl: 'https://animesalt.cx/movies/demon-slayer-kimetsu-no-yaiba-infinity-castle/',
-                  secondaryServerUrl: 'https://animesalt.cx/movies/demon-slayer-kimetsu-no-yaiba-infinity-castle/',
-                  isAnimeSalt: true,
-                  isSmartHls: true
-                }
-              ]
-            }
-          ],
-          createdAt: new Date().toISOString()
-        },
-        {
-          id: 'chainsaw-man-reze',
-          title: 'Chainsaw Man: Reze Arc Movie',
-          type: 'movie',
-          description: 'Denji meets Reze, a girl who works at a local coffee shop. As they grow closer, a dangerous secret threatens to turn Denji\'s newfound happiness into carnage.',
-          posterUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=800&auto=format&fit=crop&q=80',
-          backdropUrl: 'https://images.unsplash.com/photo-1534447677768-be436bb09401?w=1200&auto=format&fit=crop&q=80',
-          rating: 9.4,
-          year: 2025,
-          country: 'Japan',
-          genres: ['Action', 'Horror', 'Supernatural'],
-          mature: true,
-          duration: 6300,
-          seasons: 1,
-          episodes: 1,
-          uploader: { name: 'MAPPA', verified: true },
-          trending: false,
-          featured: true,
-          views: 95000,
-          languages: ['Hindi', 'English'],
-          createdAt: new Date().toISOString()
-        },
-        {
-          id: 'jujutsu-kaisen-s3',
-          title: 'Jujutsu Kaisen: Culling Game',
-          type: 'tv',
-          description: 'Following the devastating Shibuya Incident, jujutsu sorcerers find themselves forced into Noritoshi Kamo\'s deadly battle royale known as the Culling Game.',
-          posterUrl: 'https://images.unsplash.com/photo-1563089145-599997674d42?w=800&auto=format&fit=crop&q=80',
-          backdropUrl: 'https://images.unsplash.com/photo-1563089145-599997674d42?w=1200&auto=format&fit=crop&q=80',
-          rating: 9.9,
-          year: 2025,
-          country: 'Japan',
-          genres: ['Supernatural', 'Action'],
-          mature: false,
-          duration: 1400,
-          seasons: 3,
-          episodes: 12,
-          uploader: { name: 'MAPPA Network', verified: true },
-          trending: true,
-          featured: true,
-          views: 310000,
-          languages: ['Hindi', 'English', 'Tamil'],
-          createdAt: new Date().toISOString()
-        }
-      ];
+export const SAMPLE_CONTENT_ITEMS: ContentItem[] = ((defaultCatalog as any)?.content || []) as ContentItem[];
 
 // Seed Initial Firestore Content if database is empty
 export const seedInitialContentIfEmpty = async () => {
@@ -426,22 +88,21 @@ export const subscribeToContent = (callback: (items: ContentItem[]) => void) => 
     }
   }
 
-  // 2. Fetch server cache in background if memory was empty or only default sample
-  if (typeof window !== 'undefined' && (!localItems || localItems === SAMPLE_CONTENT_ITEMS)) {
+  // 2. Fetch server cache in background for any updates or full episode data
+  if (typeof window !== 'undefined') {
     fetch('/server_db_cache.json')
       .then((res) => res.json())
       .then((dbData) => {
         if (dbData && Array.isArray(dbData.content) && dbData.content.length > 0) {
-          memoryContentCache = dbData.content;
-          try {
-            localStorage.setItem('maxplay_content_cache', JSON.stringify(dbData.content));
-          } catch (_) {}
           const publicServer = dbData.content.filter(
             (c: any) => !isContentUnlisted(c) && c.id !== 'animesalt-demon-slayer-infinity-castle' && !c.title?.includes('Infinity Castle (AnimeSalt Engine)')
           );
-          if (publicServer.length > 0 && !hasEmitted) {
+          if (publicServer.length > 0) {
+            memoryContentCache = publicServer;
+            try {
+              localStorage.setItem('maxplay_content_cache', JSON.stringify(publicServer));
+            } catch (_) {}
             callback(publicServer);
-            hasEmitted = true;
           }
         }
       })
@@ -588,6 +249,19 @@ export const fetchExternalSeasons = async (contentId: string): Promise<SeasonDat
       }
     } catch (_) {}
   }
+  // Fallback to /server_db_cache.json for offline/quota recovery
+  try {
+    if (typeof window !== 'undefined') {
+      const res = await fetch('/server_db_cache.json');
+      if (res.ok) {
+        const dbData = await res.json();
+        const match = (dbData.content || []).find((c: any) => c.id === contentId);
+        if (match && match.seasonsData && match.seasonsData.length > 0) {
+          return match.seasonsData as SeasonData[];
+        }
+      }
+    }
+  } catch (_) {}
   return null;
 };
 
@@ -599,9 +273,21 @@ export const fetchContentById = async (id: string): Promise<ContentItem | null> 
 
   // 1. Check local cache first (saves 100% of Firestore reads!)
   const localList = getCachedContentFast();
-  const cachedMatch = localList.find((c) => c.id === id);
+  let cachedMatch = localList.find((c) => c.id === id);
   if (cachedMatch) {
     if (isContentUnlisted(cachedMatch)) return null;
+    if (cachedMatch.type !== 'movie' && (!cachedMatch.seasonsData || !cachedMatch.seasonsData[0]?.episodes)) {
+      try {
+        const extSeasons = await fetchExternalSeasons(id);
+        if (extSeasons && extSeasons.length > 0) {
+          cachedMatch = {
+            ...cachedMatch,
+            seasonsData: extSeasons,
+            episodesList: extSeasons.flatMap((s: any) => s.episodes || [])
+          };
+        }
+      } catch (_) {}
+    }
     return cachedMatch;
   }
 
@@ -650,17 +336,39 @@ export const fetchContentById = async (id: string): Promise<ContentItem | null> 
   return null;
 };
 
-// Subscribe to Episodes subcollection
+// Subscribe to Episodes subcollection (Resilient Dual Firestore + Offline DB Cache)
 export const subscribeToEpisodes = (contentId: string, callback: (episodes: EpisodeItem[]) => void) => {
   const epRef = collection(db, `${CONTENT_COLLECTION}/${contentId}/episodes`);
   return onSnapshot(epRef, (snapshot) => {
-    const eps: EpisodeItem[] = snapshot.docs.map(docSnap => ({
-      id: docSnap.id,
-      ...docSnap.data()
-    } as EpisodeItem));
-    callback(eps);
-  }, (err) => {
-    console.warn('Episodes listener warning:', err);
+    if (!snapshot.empty) {
+      const eps: EpisodeItem[] = snapshot.docs.map(docSnap => ({
+        id: docSnap.id,
+        ...docSnap.data()
+      } as EpisodeItem));
+      callback(eps);
+    } else {
+      fetchContentById(contentId).then(content => {
+        const eps = (content?.episodesList && content.episodesList.length > 0)
+          ? content.episodesList
+          : (content?.seasonsData ? content.seasonsData.flatMap((s: any) => s.episodes || []) : []);
+        callback(eps as EpisodeItem[]);
+      }).catch(() => callback([]));
+    }
+  }, async (err) => {
+    console.warn('Episodes listener warning (quota or offline), falling back to cached episodes:', err?.message || err);
+    try {
+      const content = await fetchContentById(contentId);
+      if (content) {
+        const eps = (content.episodesList && content.episodesList.length > 0)
+          ? content.episodesList
+          : (content.seasonsData ? content.seasonsData.flatMap((s: any) => s.episodes || []) : []);
+        if (eps && eps.length > 0) {
+          callback(eps as EpisodeItem[]);
+          return;
+        }
+      }
+    } catch (_) {}
+    callback([]);
   });
 };
 
@@ -1073,7 +781,7 @@ export const subscribeToAnnouncements = (userId: string | undefined, callback: (
 // HERO BANNERS (Realtime Firestore)
 export const HERO_BANNERS_COLLECTION = 'heroBanners';
 
-export const DEFAULT_HERO_BANNERS = [
+export const DEFAULT_HERO_BANNERS = ((defaultCatalog as any)?.heroBanners && (defaultCatalog as any).heroBanners.length > 0) ? (defaultCatalog as any).heroBanners : [
   {
     id: 'banner-one-piece',
     title: 'One Piece: Egghead Arc',
@@ -1542,7 +1250,7 @@ export const getUserComments = async (userId: string) => {
 };
 
 
-export const DEFAULT_CATEGORIES = [
+export const DEFAULT_CATEGORIES = ((defaultCatalog as any)?.categories && (defaultCatalog as any).categories.length > 0) ? (defaultCatalog as any).categories : [
   { id: 'cat-all', name: 'All', image: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=300', order: 1 },
   { id: 'cat-anime', name: 'Anime', image: 'https://images.unsplash.com/photo-1578632767115-351597cf2477?w=300', order: 2 },
   { id: 'cat-movies', name: 'Movies', image: 'https://images.unsplash.com/photo-1536440136628-849c177e76a1?w=300', order: 3 },
@@ -1592,7 +1300,7 @@ export const subscribeToCategories = (callback: (data: any[]) => void) => {
   });
 };
 
-export const DEFAULT_SCREENS_ROWS = {
+export const DEFAULT_SCREENS_ROWS = ((defaultCatalog as any)?.screens_rows && Object.keys((defaultCatalog as any).screens_rows).length > 0) ? (defaultCatalog as any).screens_rows : {
   __tabsList: ['Trending', 'Anime', 'TV', 'Cinema', 'Short TV'],
   Trending: [
     { id: 'trending-cw', title: 'Continue Watching', order: 1, style: 'continue_watching', icon: 'PlayCircle', mode: 'tag', tagFilter: 'Trending', contentIds: [] },
@@ -1654,7 +1362,7 @@ export const subscribeToHomeRows = (callback: (data: any) => void) => {
   });
 };
 
-export const DEFAULT_SCREENS_CATEGORIES = {
+export const DEFAULT_SCREENS_CATEGORIES = ((defaultCatalog as any)?.screens_categories && Object.keys((defaultCatalog as any).screens_categories).length > 0) ? (defaultCatalog as any).screens_categories : {
   Trending: ['All', 'Action', 'Sci-Fi', 'Anime', 'Hindi Dubbed'],
   Anime: ['All', 'Action', 'Shounen', 'Demons', 'Ninja', 'Supernatural'],
   TV: ['All', 'Drama', 'Sci-Fi', 'Crime', 'Thriller'],

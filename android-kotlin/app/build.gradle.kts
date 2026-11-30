@@ -20,6 +20,7 @@ android {
 
     // Security: NEVER package admin.html, server.cjs, or sourcemaps inside the regular User APK!
     androidResources {
+        noCompress.addAll(listOf("json", "m3u8"))
         ignoreAssetsPattern = if (isAdminApp) {
             "!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:server.cjs:server.cjs.map:*.map"
         } else {
