@@ -229,7 +229,7 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                   </div>
                   <p className="text-[11px] text-zinc-400 truncate">
                     {type === 'server' && isAnime
-                      ? 'AnimeSalt Single-Source Multi-Audio Engine'
+                      ? 'High-Speed Multi-Audio Streaming Engine'
                       : `${contentTitle} • Uploaded by MaxPlay Admin`}
                   </p>
                 </div>
@@ -272,7 +272,7 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                     },
                     {
                       id: 'server3' as const,
-                      name: 'Server 3 (RedFlix HD)',
+                      name: 'Server 3 (HD Multi-Audio)',
                       icon: 'shield',
                       badge: '🔴 16 Tracks',
                       description: 'Dedicated 16-Track HD Multi-Audio Stream',
@@ -280,7 +280,7 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                     },
                     {
                       id: 'server4' as const,
-                      name: 'Server 4 (Toonix Hybrid)',
+                      name: 'Server 4 (Fast Hybrid)',
                       icon: 'radio',
                       badge: '🧪 Hybrid',
                       description: 'Triple-Engine Hybrid (SSR, Worker HLS & MP4)',

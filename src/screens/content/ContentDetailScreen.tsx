@@ -2845,7 +2845,7 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       }
       const hasS4Stream = Boolean(quaternaryServerUrl || Object.keys(quaternaryServerQualityLinks).length > 0);
       if (hasS4Stream) {
-        setToastMessage('Switching to Server 4 (Toonix Hybrid)...');
+        setToastMessage('Switching to Server 4...');
         setTimeout(() => setToastMessage(null), 3500);
         handleSelectServer('server4');
         return;
@@ -2853,14 +2853,14 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
     } else if (failedServer === 'server2') {
       const hasS3Stream = Boolean(tertiaryServerUrl || Object.keys(tertiaryServerQualityLinks).length > 0);
       if (hasS3Stream) {
-        setToastMessage('Switching to Backup Server...');
+        setToastMessage('Switching to Server 3...');
         setTimeout(() => setToastMessage(null), 3500);
         handleSelectServer('server3');
         return;
       }
       const hasS4Stream = Boolean(quaternaryServerUrl || Object.keys(quaternaryServerQualityLinks).length > 0);
       if (hasS4Stream) {
-        setToastMessage('Switching to Server 4 (Toonix Hybrid)...');
+        setToastMessage('Switching to Server 4...');
         setTimeout(() => setToastMessage(null), 3500);
         handleSelectServer('server4');
         return;
@@ -2868,7 +2868,7 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
     } else if (failedServer === 'server3') {
       const hasS4Stream = Boolean(quaternaryServerUrl || Object.keys(quaternaryServerQualityLinks).length > 0);
       if (hasS4Stream) {
-        setToastMessage('Switching to Server 4 (Toonix Hybrid)...');
+        setToastMessage('Switching to Server 4...');
         setTimeout(() => setToastMessage(null), 3500);
         handleSelectServer('server4');
         return;

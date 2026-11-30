@@ -1813,7 +1813,7 @@
                 </div>
               </div>
 
-              <!-- ANIMESALT HLS ENGINE MODE TOGGLE BANNER -->
+              <!-- SERVER 1 HLS ENGINE MODE TOGGLE BANNER -->
               <div style="background:linear-gradient(135deg, rgba(139,92,246,0.18), rgba(236,72,153,0.15)); border:1px solid rgba(168,85,247,0.45); border-radius:14px; padding:16px 20px; margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; box-shadow:0 4px 20px rgba(139,92,246,0.15);">
                 <div style="display:flex; align-items:center; gap:14px; flex:1; min-width:260px;">
                   <div style="width:42px; height:42px; border-radius:10px; background:linear-gradient(135deg, #8B5CF6, #EC4899); display:flex; align-items:center; justify-content:center; flex-shrink:0; box-shadow:0 0 15px rgba(139,92,246,0.5);">
@@ -1821,11 +1821,11 @@
                   </div>
                   <div>
                     <div style="display:flex; align-items:center; gap:8px;">
-                      <span style="font-size:15px; font-weight:800; color:#fff; letter-spacing:0.3px;">⚡ AnimeSalt HLS Engine Mode</span>
+                      <span style="font-size:15px; font-weight:800; color:#fff; letter-spacing:0.3px;">⚡ Server 1 (Multi-Audio HLS) Mode</span>
                       <span id="animesalt-mode-badge" style="font-size:10px; font-weight:800; text-transform:uppercase; padding:2px 8px; border-radius:10px; background:rgba(255,255,255,0.1); color:#aaa; letter-spacing:0.5px;">OFF</span>
                     </div>
                     <p style="font-size:12px; color:var(--text-secondary); margin:3px 0 0 0; line-height:1.4;">
-                      Dedicated Multi-Audio Engine for Anime. Paste single tokenized Master stream (master.m3u8) or Ravok embed URL. Auto-extracts ALL qualities (1080p-240p) & all 5 audio tracks!
+                      Dedicated Multi-Audio Engine. Paste single tokenized Master stream (master.m3u8) or embed URL. Auto-extracts ALL qualities (1080p-240p) & all discrete audio tracks!
                     </p>
                   </div>
                 </div>
@@ -1838,14 +1838,14 @@
                 </div>
               </div>
 
-              <!-- ANIMESALT BASE DOMAIN & SECURITY CONFIG -->
+              <!-- SERVER 1 BASE DOMAIN & SECURITY CONFIG -->
               <div id="animesalt-base-domain-box" style="background:rgba(139,92,246,0.1); border:1px solid rgba(168,85,247,0.35); border-radius:12px; padding:12px 18px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                 <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:240px;">
                   <i class="fa-solid fa-shield-halved" style="color:#C084FC; font-size:18px;"></i>
                   <div>
-                    <span style="font-size:13px; font-weight:800; color:#E9D5FF;">AnimeSalt Base Domain (Dynamic Domain Security)</span>
+                    <span style="font-size:13px; font-weight:800; color:#E9D5FF;">Server 1 Base Domain (Dynamic Domain Security)</span>
                     <p style="font-size:11px; color:var(--text-tertiary); margin:2px 0 0 0; line-height:1.4;">
-                      If AnimeSalt changes domains (e.g. .cx &rarr; .cs), simply update this base domain. Relative paths (like <code>/episode/dan-da-dan-1x1/</code>) will automatically join with this base domain for instant verification & streaming!
+                      If Server 1 changes domains, simply update this base domain. Relative paths will automatically join with this base domain for instant verification & streaming!
                     </p>
                   </div>
                 </div>
@@ -1857,27 +1857,27 @@
                 </div>
               </div>
 
-              <!-- ANIMESALT SINGLE MOVIE STREAM CONTAINER -->
+              <!-- SERVER 1 SINGLE MOVIE STREAM CONTAINER -->
               <div id="movie-animesalt-container" style="display:none; background:rgba(139,92,246,0.08); border:1px solid rgba(168,85,247,0.45); border-radius:14px; padding:18px; margin-bottom:20px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
                   <label class="form-label" style="font-size:12px; font-weight:800; color:#D8B4FE; margin:0; display:flex; align-items:center; gap:6px;">
-                    <i class="fa-solid fa-bolt" style="color:#A855F7;"></i> ⚡ AnimeSalt Master Playlist Stream Link (Single-Source)
+                    <i class="fa-solid fa-bolt" style="color:#A855F7;"></i> ⚡ Server 1 Master Playlist Stream Link (Single-Source)
                     <span style="font-size:9px; background:rgba(168,85,247,0.3); color:#fff; border:1px solid rgba(168,85,247,0.6); padding:2px 8px; border-radius:4px; font-weight:800;">AUTO MULTI-AUDIO</span>
                   </label>
                   <div style="display:flex; gap:8px;">
                     <button type="button" id="btn-verify-movie-animesalt" class="btn-primary" onclick="verifyAnimeSaltMovieMasterStream()" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px;">
-                      <i class="fa-solid fa-bolt"></i> Verify AnimeSalt S1
+                      <i class="fa-solid fa-bolt"></i> Verify Server 1
                     </button>
-                    <button type="button" class="btn-secondary" onclick="clearMovieAnimeSalt()" title="Clear AnimeSalt" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#EF4444; border-color:rgba(239,68,68,0.35);">
+                    <button type="button" class="btn-secondary" onclick="clearMovieAnimeSalt()" title="Clear Server 1" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#EF4444; border-color:rgba(239,68,68,0.35);">
                       <i class="fa-solid fa-trash-can"></i> Clear
                     </button>
                   </div>
                 </div>
-                <input type="text" id="movie-animesalt-url" class="input-control" placeholder="Paste AnimeSalt / Ravok Master Stream (e.g. https://ravok.buzz/embed/... or master.m3u8)..." style="font-family:monospace; font-size:12px; height:38px; border-color:rgba(168,85,247,0.4);">
+                <input type="text" id="movie-animesalt-url" class="input-control" placeholder="Paste Server 1 Master Stream (e.g. embed URL or master.m3u8)..." style="font-family:monospace; font-size:12px; height:38px; border-color:rgba(168,85,247,0.4);">
                 <div id="movie-animesalt-status" style="display:none; margin-top:10px;"></div>
               </div>
 
-              <!-- ANIMETWORLD HLS ENGINE MODE TOGGLE BANNER -->
+              <!-- SERVER 2 HLS ENGINE MODE TOGGLE BANNER -->
               <div style="background:linear-gradient(135deg, rgba(6,182,212,0.18), rgba(59,130,246,0.15)); border:1px solid rgba(14,165,233,0.45); border-radius:14px; padding:16px 20px; margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; box-shadow:0 4px 20px rgba(6,182,212,0.15);">
                 <div style="display:flex; align-items:center; gap:14px; flex:1; min-width:260px;">
                   <div style="width:42px; height:42px; border-radius:10px; background:linear-gradient(135deg, #06B6D4, #3B82F6); display:flex; align-items:center; justify-content:center; flex-shrink:0; box-shadow:0 0 15px rgba(6,182,212,0.5);">
@@ -1885,11 +1885,11 @@
                   </div>
                   <div>
                     <div style="display:flex; align-items:center; gap:8px;">
-                      <span style="font-size:15px; font-weight:800; color:#fff; letter-spacing:0.3px;">🌍 AnimeWorld HLS Engine Mode</span>
+                      <span style="font-size:15px; font-weight:800; color:#fff; letter-spacing:0.3px;">🌍 Server 2 (Multi-Audio Fallback) Mode</span>
                       <span id="animeworld-mode-badge" style="font-size:10px; font-weight:800; text-transform:uppercase; padding:2px 8px; border-radius:10px; background:rgba(255,255,255,0.1); color:#aaa; letter-spacing:0.5px;">OFF</span>
                     </div>
                     <p style="font-size:12px; color:var(--text-secondary); margin:3px 0 0 0; line-height:1.4;">
-                      Multi-Audio Fallback Engine for Anime. Paste watch page or master.txt stream link. Auto-extracts 720p-240p and multi-audio (JP, EN, HI, TE, TA).
+                      Multi-Audio Fallback Engine. Paste watch page or master.txt stream link. Auto-extracts 720p-240p and multi-audio (JP, EN, HI, TE, TA).
                     </p>
                   </div>
                 </div>
@@ -1902,14 +1902,14 @@
                 </div>
               </div>
 
-              <!-- ANIMETWORLD BASE DOMAIN & SECURITY CONFIG -->
+              <!-- SERVER 2 BASE DOMAIN & SECURITY CONFIG -->
               <div id="animeworld-base-domain-box" style="background:rgba(6,182,212,0.1); border:1px solid rgba(14,165,233,0.35); border-radius:12px; padding:12px 18px; margin-bottom:18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
                 <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:240px;">
                   <i class="fa-solid fa-shield-halved" style="color:#38BDF8; font-size:18px;"></i>
                   <div>
-                    <span style="font-size:13px; font-weight:800; color:#BAE6FD;">AnimeWorld Base Domain (Dynamic Domain Security)</span>
+                    <span style="font-size:13px; font-weight:800; color:#BAE6FD;">Server 2 Base Domain (Dynamic Domain Security)</span>
                     <p style="font-size:11px; color:var(--text-tertiary); margin:2px 0 0 0; line-height:1.4;">
-                      If AnimeWorld changes domains (e.g. .one &rarr; .org), update this base domain. Relative paths (like <code>/episode/fullmetal-alchemist-brotherhood-1x1/</code>) will dynamically resolve against this domain!
+                      If Server 2 changes domains, update this base domain. Relative paths will dynamically resolve against this domain!
                     </p>
                   </div>
                 </div>
@@ -1921,23 +1921,23 @@
                 </div>
               </div>
 
-              <!-- ANIMETWORLD SINGLE MOVIE STREAM CONTAINER -->
+              <!-- SERVER 2 SINGLE MOVIE STREAM CONTAINER -->
               <div id="movie-animeworld-container" style="display:none; background:rgba(6,182,212,0.08); border:1px solid rgba(14,165,233,0.45); border-radius:14px; padding:18px; margin-bottom:20px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
                   <label class="form-label" style="font-size:12px; font-weight:800; color:#7DD3FC; margin:0; display:flex; align-items:center; gap:6px;">
-                    <i class="fa-solid fa-globe" style="color:#0EA5E9;"></i> 🌍 AnimeWorld Master Stream Link (Secondary Fallback)
+                    <i class="fa-solid fa-globe" style="color:#0EA5E9;"></i> 🌍 Server 2 Master Stream Link (Secondary Fallback)
                     <span style="font-size:9px; background:rgba(14,165,233,0.3); color:#fff; border:1px solid rgba(14,165,233,0.6); padding:2px 8px; border-radius:4px; font-weight:800;">FALLBACK MULTI-AUDIO</span>
                   </label>
                   <div style="display:flex; gap:8px;">
                     <button type="button" id="btn-verify-movie-animeworld" class="btn-primary" onclick="verifyAnimeWorldMovieMasterStream()" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg, #0284C7, #06B6D4); border:none;">
-                      <i class="fa-solid fa-bolt"></i> Verify AnimeWorld
+                      <i class="fa-solid fa-bolt"></i> Verify Server 2
                     </button>
-                    <button type="button" class="btn-secondary" onclick="clearMovieAnimeWorld()" title="Clear AnimeWorld" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#EF4444; border-color:rgba(239,68,68,0.35);">
+                    <button type="button" class="btn-secondary" onclick="clearMovieAnimeWorld()" title="Clear Server 2" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#EF4444; border-color:rgba(239,68,68,0.35);">
                       <i class="fa-solid fa-trash-can"></i> Clear
                     </button>
                   </div>
                 </div>
-                <input type="text" id="movie-animeworld-url" class="input-control" placeholder="Paste AnimeWorld episode/movie watch URL or master.txt stream link..." style="font-family:monospace; font-size:12px; height:38px; border-color:rgba(14,165,233,0.4);">
+                <input type="text" id="movie-animeworld-url" class="input-control" placeholder="Paste Server 2 episode/movie watch URL or master stream link..." style="font-family:monospace; font-size:12px; height:38px; border-color:rgba(14,165,233,0.4);">
                 <div id="movie-animeworld-status" style="display:none; margin-top:10px;"></div>
               </div>
 
@@ -1949,11 +1949,11 @@
                   </div>
                   <div>
                     <div style="display:flex; align-items:center; gap:8px;">
-                      <span style="font-size:15px; font-weight:800; color:#fff; letter-spacing:0.3px;">🔴 RedFlix HLS Engine Mode</span>
+                      <span style="font-size:15px; font-weight:800; color:#fff; letter-spacing:0.3px;">🔴 Server 3 (Multi-Audio HD) Mode</span>
                       <span id="redflix-mode-badge" style="font-size:10px; font-weight:800; text-transform:uppercase; padding:2px 8px; border-radius:10px; background:rgba(255,255,255,0.1); color:#aaa; letter-spacing:0.5px;">OFF</span>
                     </div>
                     <p style="font-size:12px; color:var(--text-secondary); margin:3px 0 0 0; line-height:1.4;">
-                      Dedicated 16-Track Multi-Audio Streaming Engine (redflix.st / rousav.tech / vidbolt.st). Auto-derives index.m3u8 and exposes 16 audio tracks.
+                      Dedicated 16-Track Multi-Audio Streaming Engine. Auto-derives index.m3u8 and exposes 16 discrete audio tracks.
                     </p>
                   </div>
                 </div>
@@ -1971,9 +1971,9 @@
                 <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:240px;">
                   <i class="fa-solid fa-shield-halved" style="color:#F87171; font-size:18px;"></i>
                   <div>
-                    <span style="font-size:13px; font-weight:800; color:#FCA5A5;">RedFlix Base Domain (Dynamic Domain Security)</span>
+                    <span style="font-size:13px; font-weight:800; color:#FCA5A5;">Server 3 Base Domain (Dynamic Domain Security)</span>
                     <p style="font-size:11px; color:var(--text-tertiary); margin:2px 0 0 0; line-height:1.4;">
-                      If RedFlix updates mirrors (e.g. .st &rarr; .is), update this domain. Relative episode links (like <code>/play?id=65942&type=tv&s=1&e=1</code>) will auto-join against this domain!
+                      If Server 3 updates mirrors, update this domain. Relative episode links will auto-join against this domain!
                     </p>
                   </div>
                 </div>
@@ -1989,19 +1989,19 @@
               <div id="movie-redflix-container" style="display:none; background:rgba(220,38,38,0.08); border:1px solid rgba(239,68,68,0.45); border-radius:14px; padding:18px; margin-bottom:20px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
                   <label class="form-label" style="font-size:12px; font-weight:800; color:#FCA5A5; margin:0; display:flex; align-items:center; gap:6px;">
-                    <i class="fa-solid fa-film" style="color:#EF4444;"></i> 🔴 RedFlix Master Stream Link (16 Audio Tracks HD)
+                    <i class="fa-solid fa-film" style="color:#EF4444;"></i> 🔴 Server 3 Master Stream Link (16 Audio Tracks HD)
                     <span style="font-size:9px; background:rgba(220,38,38,0.3); color:#fff; border:1px solid rgba(239,68,68,0.6); padding:2px 8px; border-radius:4px; font-weight:800;">16 AUDIO TRACKS</span>
                   </label>
                   <div style="display:flex; gap:8px;">
                     <button type="button" id="btn-verify-movie-redflix" class="btn-primary" onclick="verifyRedFlixMovieMasterStream()" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg, #DC2626, #EF4444); border:none;">
-                      <i class="fa-solid fa-play"></i> Verify RedFlix
+                      <i class="fa-solid fa-play"></i> Verify Server 3
                     </button>
-                    <button type="button" class="btn-secondary" onclick="clearMovieRedFlix()" title="Clear RedFlix" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#EF4444; border-color:rgba(239,68,68,0.35);">
+                    <button type="button" class="btn-secondary" onclick="clearMovieRedFlix()" title="Clear Server 3" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#EF4444; border-color:rgba(239,68,68,0.35);">
                       <i class="fa-solid fa-trash-can"></i> Clear
                     </button>
                   </div>
                 </div>
-                <input type="text" id="movie-redflix-url" class="input-control" placeholder="Paste RedFlix Master Stream (e.g. https://img.rousav.tech/media/.../index.m3u8?api_key=... or /play?id=...)" style="font-family:monospace; font-size:12px; height:38px; border-color:rgba(239,68,68,0.4);">
+                <input type="text" id="movie-redflix-url" class="input-control" placeholder="Paste Server 3 Master Stream (e.g. https://... or /play?id=...)" style="font-family:monospace; font-size:12px; height:38px; border-color:rgba(239,68,68,0.4);">
                 <div id="movie-redflix-status" style="display:none; margin-top:10px;"></div>
               </div>
 
@@ -2013,7 +2013,7 @@
                   </div>
                   <div>
                     <div style="display:flex; align-items:center; gap:8px;">
-                      <span style="font-size:15px; font-weight:800; color:#fff; letter-spacing:0.3px;">🧪 Toonix Hybrid Engine Mode</span>
+                      <span style="font-size:15px; font-weight:800; color:#fff; letter-spacing:0.3px;">🧪 Server 4 (Hybrid FastCore) Mode</span>
                       <span id="toonix-mode-badge" style="font-size:10px; font-weight:800; text-transform:uppercase; padding:2px 8px; border-radius:10px; background:rgba(255,255,255,0.1); color:#aaa; letter-spacing:0.5px;">OFF</span>
                     </div>
                     <p style="font-size:12px; color:var(--text-secondary); margin:3px 0 0 0; line-height:1.4;">
@@ -2035,9 +2035,9 @@
                 <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:240px;">
                   <i class="fa-solid fa-shield-halved" style="color:#38BDF8; font-size:18px;"></i>
                   <div>
-                    <span style="font-size:13px; font-weight:800; color:#BAE6FD;">Toonix Base Domain (Dynamic Domain Security)</span>
+                    <span style="font-size:13px; font-weight:800; color:#BAE6FD;">Server 4 Base Domain (Dynamic Domain Security)</span>
                     <p style="font-size:11px; color:var(--text-tertiary); margin:2px 0 0 0; line-height:1.4;">
-                      If Toonix changes domains, update this setting. Relative episode links (like <code>/watch/slug</code> or <code>/show/slug/1/1</code>) will auto-join against this domain!
+                      If Server 4 changes domains, update this setting. Relative episode links will auto-join against this domain!
                     </p>
                   </div>
                 </div>
@@ -2053,19 +2053,19 @@
               <div id="movie-toonix-container" style="display:none; background:rgba(2,132,199,0.08); border:1px solid rgba(56,189,248,0.45); border-radius:14px; padding:18px; margin-bottom:20px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
                   <label class="form-label" style="font-size:12px; font-weight:800; color:#BAE6FD; margin:0; display:flex; align-items:center; gap:6px;">
-                    <span style="font-size:14px;">🧪</span> 🧪 Toonix Master Stream Link (Hybrid HLS / MP4)
+                    <span style="font-size:14px;">🧪</span> 🧪 Server 4 Master Stream Link (Hybrid HLS / MP4)
                     <span style="font-size:9px; background:rgba(2,132,199,0.3); color:#fff; border:1px solid rgba(56,189,248,0.6); padding:2px 8px; border-radius:4px; font-weight:800;">TRIPLE HYBRID</span>
                   </label>
                   <div style="display:flex; gap:8px;">
                     <button type="button" id="btn-verify-movie-toonix" class="btn-primary" onclick="verifyToonixMovieMasterStream()" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg, #0284C7, #38BDF8); border:none;">
-                      <i class="fa-solid fa-play"></i> Verify Toonix
+                      <i class="fa-solid fa-play"></i> Verify Server 4
                     </button>
-                    <button type="button" class="btn-secondary" onclick="clearMovieToonix()" title="Clear Toonix" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#38BDF8; border-color:rgba(56,189,248,0.35);">
+                    <button type="button" class="btn-secondary" onclick="clearMovieToonix()" title="Clear Server 4" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#38BDF8; border-color:rgba(56,189,248,0.35);">
                       <i class="fa-solid fa-trash-can"></i> Clear
                     </button>
                   </div>
                 </div>
-                <input type="text" id="movie-toonix-url" class="input-control" placeholder="Paste Toonix Watch URL (e.g. https://toonix.bond/watch/... or /show/...)" style="font-family:monospace; font-size:12px; height:38px; border-color:rgba(56,189,248,0.4);">
+                <input type="text" id="movie-toonix-url" class="input-control" placeholder="Paste Server 4 Watch URL (e.g. https://... or /show/...)" style="font-family:monospace; font-size:12px; height:38px; border-color:rgba(56,189,248,0.4);">
                 <div id="movie-toonix-status" style="display:none; margin-top:10px;"></div>
               </div>
 
@@ -2391,14 +2391,14 @@
                   </div>
 
                   <p style="font-size:11px; color:var(--text-secondary); line-height:1.5; margin-bottom:10px;">
-                    Paste multiple episode stream links or paths separated by newlines. Line 1 = Episode 1, Line 2 = Episode 2, etc. If both engines are active, enter AnimeSalt in Box 1 and AnimeWorld in Box 2 to empower automatic streaming fallback!
+                    Paste multiple episode stream links or paths separated by newlines. Line 1 = Episode 1, Line 2 = Episode 2, etc. Enter Server 1 in Box 1, Server 2 in Box 2, Server 3 in Box 3, Server 4 in Box 4 to empower automatic streaming fallback!
                   </p>
 
                   <!-- CONTAINER 1: ANIMESALT BULK BOX (Visible when AnimeSalt Mode is ON, or default mode) -->
                   <div id="bulk-box-animesalt-wrapper" style="margin-bottom:12px;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                       <label style="font-size:12px; font-weight:800; color:#D8B4FE; display:flex; align-items:center; gap:6px;">
-                        <i class="fa-solid fa-bolt" style="color:#A855F7;"></i> ⚡ Box 1: AnimeSalt Season Links (Primary Multi-Audio HD)
+                        <i class="fa-solid fa-bolt" style="color:#A855F7;"></i> ⚡ Box 1: Server 1 Season Links (Primary Multi-Audio HD)
                       </label>
                       <span style="font-size:10px; font-family:monospace; color:#A78BFA;">Base: <span id="bulk-animesalt-domain-badge">https://animesalt.cx</span></span>
                     </div>
@@ -2409,7 +2409,7 @@
                   <div id="bulk-box-animeworld-wrapper" style="display:none; margin-bottom:12px;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                       <label style="font-size:12px; font-weight:800; color:#7DD3FC; display:flex; align-items:center; gap:6px;">
-                        <i class="fa-solid fa-globe" style="color:#0EA5E9;"></i> 🌍 Box 2: AnimeWorld Season Links (Fallback Multi-Audio HD)
+                        <i class="fa-solid fa-globe" style="color:#0EA5E9;"></i> 🌍 Box 2: Server 2 Season Links (Fallback Multi-Audio HD)
                       </label>
                       <span style="font-size:10px; font-family:monospace; color:#38BDF8;">Base: <span id="bulk-animeworld-domain-badge">https://watchanimeworld.one</span></span>
                     </div>
@@ -2420,7 +2420,7 @@
                   <div id="bulk-box-redflix-wrapper" style="display:none; margin-bottom:12px;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                       <label style="font-size:12px; font-weight:800; color:#FCA5A5; display:flex; align-items:center; gap:6px;">
-                        <i class="fa-solid fa-film" style="color:#EF4444;"></i> 🔴 Box 3: RedFlix Season Links (16 Audio Tracks HD)
+                        <i class="fa-solid fa-film" style="color:#EF4444;"></i> 🔴 Box 3: Server 3 Season Links (16 Audio Tracks HD)
                         <span class="badge" style="background:rgba(220,38,38,0.25); color:#FCA5A5; font-size:9px; padding:2px 8px; border-radius:4px; font-weight:800; margin-left:6px;">16 AUDIO TRACKS</span>
                       </label>
                       <span style="font-size:10px; font-family:monospace; color:#F87171;">Base: <span id="bulk-redflix-domain-badge">https://redflix.st</span></span>
@@ -2432,7 +2432,7 @@
                   <div id="bulk-box-toonix-wrapper" style="display:none; margin-bottom:12px;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
                       <label style="font-size:12px; font-weight:800; color:#BAE6FD; display:flex; align-items:center; gap:6px;">
-                        <span style="font-size:14px;">🧪</span> 🧪 Box 4: Toonix Season Links (Triple-Engine Hybrid)
+                        <span style="font-size:14px;">🧪</span> 🧪 Box 4: Server 4 Season Links (Triple-Engine Hybrid)
                         <span class="badge" style="background:rgba(2,132,199,0.25); color:#BAE6FD; font-size:9px; padding:2px 8px; border-radius:4px; font-weight:800; margin-left:6px;">HYBRID HLS / MP4</span>
                       </label>
                       <span style="font-size:10px; font-family:monospace; color:#38BDF8;">Base: <span id="bulk-toonix-domain-badge">https://toonix.bond</span></span>
@@ -6084,13 +6084,13 @@
           ? `<span style="background:rgba(245,158,11,0.18); color:#FBBF24; border:1px solid rgba(245,158,11,0.45); font-size:9px; font-weight:800; padding:2px 6px; border-radius:4px; margin-left:6px; vertical-align:middle;"><i class="fa-solid fa-eye-slash"></i> UNLISTED</span>`
           : '';
         var engineTag = item.isAnimeSalt
-          ? `<span style="background:rgba(139,92,246,0.2); color:#C084FC; border:1px solid rgba(139,92,246,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">⚡ AnimeSalt</span>`
+          ? `<span style="background:rgba(139,92,246,0.2); color:#C084FC; border:1px solid rgba(139,92,246,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">⚡ Server 1</span>`
           : item.isAnimeWorld
-          ? `<span style="background:rgba(6,182,212,0.2); color:#38BDF8; border:1px solid rgba(6,182,212,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">🌍 AnimeWorld</span>`
+          ? `<span style="background:rgba(6,182,212,0.2); color:#38BDF8; border:1px solid rgba(6,182,212,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">🌍 Server 2</span>`
           : item.isRedFlix
-          ? `<span style="background:rgba(239,68,68,0.2); color:#F87171; border:1px solid rgba(239,68,68,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">🔴 RedFlix</span>`
+          ? `<span style="background:rgba(239,68,68,0.2); color:#F87171; border:1px solid rgba(239,68,68,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">🔴 Server 3</span>`
           : item.isToonix
-          ? `<span style="background:rgba(2,132,199,0.2); color:#38BDF8; border:1px solid rgba(56,189,248,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">🧪 Toonix</span>`
+          ? `<span style="background:rgba(2,132,199,0.2); color:#38BDF8; border:1px solid rgba(56,189,248,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">🧪 Server 4</span>`
           : '';
         var toggleVisBtnText = isUnlisted ? '<i class="fa-solid fa-eye"></i> List' : '<i class="fa-solid fa-eye-slash"></i> Unlist';
         var toggleVisBtnStyle = isUnlisted
@@ -7403,8 +7403,8 @@
             statusEl.innerHTML = `
               <div style="background:rgba(6,182,212,0.12); border:1px solid rgba(14,165,233,0.4); border-radius:8px; padding:10px 12px; margin-top:8px;">
                 <div style="color:#38BDF8; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
-                  <span><i class="fa-solid fa-circle-check"></i> AnimeWorld Verified (Qualities, MB & Languages)</span>
-                  <span style="font-size:10px; background:rgba(6,182,212,0.2); color:#38BDF8; padding:2px 8px; border-radius:99px;">${result.engine || 'ANIMETWORLD'}</span>
+                  <span><i class="fa-solid fa-circle-check"></i> Server 2 Verified (Qualities, MB & Languages)</span>
+                  <span style="font-size:10px; background:rgba(6,182,212,0.2); color:#38BDF8; padding:2px 8px; border-radius:99px;">${result.engine || 'SERVER 2'}</span>
                 </div>
                 <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5;">
                   <b>Audio Languages (${audioTracks.length}):</b> ${audioTracks.join(', ')}<br/>
@@ -7414,7 +7414,7 @@
               </div>
             `;
           }
-          showToast('AnimeWorld Verified! ' + finalDq.length + ' qualities & ' + audioTracks.length + ' languages ready.');
+          showToast('Server 2 Verified! ' + finalDq.length + ' qualities & ' + audioTracks.length + ' languages ready.');
         } else {
           if (statusEl) {
             const errMsg = (result && result.error) || 'Stream unreachable or extractor blocked';
@@ -7591,7 +7591,7 @@
             statusEl.innerHTML = `
               <div style="background:rgba(220,38,38,0.12); border:1px solid rgba(239,68,68,0.4); border-radius:8px; padding:10px 12px; margin-top:8px;">
                 <div style="color:#F87171; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between;">
-                  <span><i class="fa-solid fa-circle-check"></i> RedFlix Master Stream Verified Successfully!</span>
+                  <span><i class="fa-solid fa-circle-check"></i> Server 3 Master Stream Verified Successfully!</span>
                   <span style="font-size:9px; background:rgba(220,38,38,0.25); color:#FCA5A5; padding:1px 6px; border-radius:99px;">16 TRACKS</span>
                 </div>
                 <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5;">
@@ -7602,7 +7602,7 @@
               </div>
             `;
           }
-          showToast('RedFlix Master Stream verified successfully!');
+          showToast('Server 3 Master Stream verified successfully!');
         } else {
           if (statusEl) {
             const errMsg = lastErr || 'Could not resolve RedFlix stream';
@@ -7666,7 +7666,7 @@
       return `
         <div style="background:rgba(220,38,38,0.12); border:1px solid rgba(239,68,68,0.4); border-radius:8px; padding:10px 12px; margin-top:8px;">
           <div style="color:#F87171; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
-            <span><i class="fa-solid fa-circle-check"></i> RedFlix Master Stream Verified Successfully!</span>
+            <span><i class="fa-solid fa-circle-check"></i> Server 3 Master Stream Verified Successfully!</span>
             ${engineLabel ? `<span style="font-size:9px; background:rgba(220,38,38,0.18); color:#F87171; padding:1px 6px; border-radius:99px;">${engineLabel}</span>` : ''}
           </div>
           <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5; margin-bottom:6px;">
@@ -7688,7 +7688,7 @@
       const statusEl = card.querySelector('.ep-redflix-status');
       const rawInput = inp?.value.trim();
       if (!rawInput) {
-        showToast('Please enter a RedFlix watch URL or master stream link first!');
+        showToast('Please enter a Server 3 watch URL or master stream link first!');
         if (statusEl) {
           statusEl.style.display = 'block';
           statusEl.innerHTML = window.renderAdminVerifyErrorHtml('Missing Stream URL', 'Please enter a valid episode link or path before verifying.', `verifyEpisodeRedFlix(this.closest('.episode-card')?.querySelector('.btn-ep-verify-redflix'), ${epIdx})`);
@@ -7701,7 +7701,7 @@
       effBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying...';
       if (statusEl) {
         statusEl.style.display = 'block';
-        statusEl.innerHTML = '<span style="color:#F87171;"><i class="fa-solid fa-spinner fa-spin"></i> Reading RedFlix master playlist &amp; 16 audio tracks...</span>';
+        statusEl.innerHTML = '<span style="color:#F87171;"><i class="fa-solid fa-spinner fa-spin"></i> Reading Server 3 master playlist &amp; 16 audio tracks...</span>';
       }
 
       const activeSeason = window.seasonsData[window.currentSeasonIdx];
@@ -7746,8 +7746,10 @@
             ? result.audioTracks
             : ["English", "Hindi", "Tamil", "Telugu", "Spanish", "French", "German", "Japanese", "Portuguese", "Italian", "Russian", "Turkish", "Arabic", "Polish", "Korean", "Mandarin"];
 
-          const qMap = {};
-          qualities.forEach(q => { qMap[q] = permanentUrl; });
+          const qMap = (result.qualityLinks && Object.keys(result.qualityLinks).length > 0)
+            ? { ...result.qualityLinks }
+            : {};
+          qualities.forEach(q => { if (!qMap[q]) qMap[q] = permanentUrl; });
 
           const durSec = Number(result.duration) > 0 ? Number(result.duration) : (cardDurSec > 0 ? cardDurSec : 1440);
           const bwMap = { '1080p': 3600000, '720p': 2048000, '480p': 750000 };
@@ -7767,7 +7769,7 @@
               label: (matched && matched.label) ? matched.label : (q + (q === '1080p' ? ' Full HD' : q === '720p' ? ' HD Ready' : ' Standard')),
               sizeMb,
               bandwidth: bw,
-              url: permanentUrl
+              url: (result.qualityLinks && result.qualityLinks[q]) || permanentUrl
             };
           });
 
@@ -7794,15 +7796,15 @@
             statusEl.style.display = 'block';
             statusEl.innerHTML = window.renderEpisodeRedFlixStatusHtml(ep, epIdx, permanentUrl, 'REDFLIX');
           }
-          showToast(`Episode ${epIdx + 1} RedFlix stream verified successfully!`);
+          showToast(`Episode ${epIdx + 1} Server 3 stream verified successfully!`);
           return true;
         } else {
-          const errMsg = lastErr || 'Could not resolve RedFlix stream';
+          const errMsg = lastErr || 'Could not resolve Server 3 stream';
           if (ep) ep._lastVerifyError = errMsg;
           if (statusEl) {
             statusEl.style.display = 'block';
             statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
-              ? window.renderAdminVerifyErrorHtml('RedFlix Verification Failed', errMsg, `verifyEpisodeRedFlix(this.closest('.episode-card')?.querySelector('.btn-ep-verify-redflix'), ${epIdx})`)
+              ? window.renderAdminVerifyErrorHtml('Server 3 Verification Failed', errMsg, `verifyEpisodeRedFlix(this.closest('.episode-card')?.querySelector('.btn-ep-verify-redflix'), ${epIdx})`)
               : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Verification failed: ${errMsg}</span>`;
           }
           return false;
@@ -7813,13 +7815,13 @@
         if (statusEl) {
           statusEl.style.display = 'block';
           statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
-            ? window.renderAdminVerifyErrorHtml('RedFlix Verification Error', errMsg, `verifyEpisodeRedFlix(this.closest('.episode-card')?.querySelector('.btn-ep-verify-redflix'), ${epIdx})`)
+            ? window.renderAdminVerifyErrorHtml('Server 3 Verification Error', errMsg, `verifyEpisodeRedFlix(this.closest('.episode-card')?.querySelector('.btn-ep-verify-redflix'), ${epIdx})`)
             : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Error: ${errMsg}</span>`;
         }
         return false;
       } finally {
         effBtn.disabled = false;
-        effBtn.innerHTML = '<i class="fa-solid fa-play"></i> Verify RedFlix';
+        effBtn.innerHTML = '<i class="fa-solid fa-play"></i> Verify Server 3';
       }
     };
 
@@ -7841,7 +7843,7 @@
         activeSeason.episodes[epIdx].tertiaryServerUrl = '';
         activeSeason.episodes[epIdx].tertiaryQualityLinks = {};
       }
-      showToast(`Episode ${epIdx + 1} RedFlix stream cleared`);
+      showToast(`Episode ${epIdx + 1} Server 3 stream cleared`);
     };
 
     // ============================================================================
@@ -7864,7 +7866,7 @@
         badge.style.color = window.isToonixMode ? '#BAE6FD' : '#aaa';
       }
       if (statusLabel) {
-        statusLabel.innerText = window.isToonixMode ? '🧪 Toonix Hybrid Engine Active' : 'Standard Server Mode';
+        statusLabel.innerText = window.isToonixMode ? '🧪 Server 4 Hybrid Engine Active' : 'Standard Server Mode';
         statusLabel.style.color = window.isToonixMode ? '#38BDF8' : 'var(--text-tertiary)';
       }
 
@@ -7903,7 +7905,7 @@
       } catch (_) {}
       const badge = document.getElementById('bulk-toonix-domain-badge');
       if (badge) badge.innerText = val;
-      showToast('Toonix Base Domain saved: ' + val);
+      showToast('Server 4 Base Domain saved: ' + val);
     };
 
     window.resolveToonixUrl = function(rawPathOrUrl) {
@@ -7923,7 +7925,7 @@
       const btn = document.getElementById('btn-verify-movie-toonix');
       const rawInput = inp?.value.trim();
       if (!rawInput) {
-        showToast('Please enter a Toonix watch URL first!');
+        showToast('Please enter a Server 4 watch URL first!');
         return;
       }
       const rawUrl = window.resolveToonixUrl(rawInput);
@@ -7934,7 +7936,7 @@
       }
       if (statusEl) {
         statusEl.style.display = 'block';
-        statusEl.innerHTML = '<span style="color:#38BDF8;"><i class="fa-solid fa-spinner fa-spin"></i> Resolving Toonix triple-engine stream (SSR HLS, Worker HLS & FastCore MP4)...</span>';
+        statusEl.innerHTML = '<span style="color:#38BDF8;"><i class="fa-solid fa-spinner fa-spin"></i> Resolving Server 4 triple-engine stream (SSR HLS, Worker HLS & FastCore MP4)...</span>';
       }
 
       try {
@@ -7990,7 +7992,7 @@
           window.extractedMovieToonixTier = tier;
           window.extractedMovieToonixIsDirectVideo = isDirectMp4;
 
-          // If in pure Toonix mode, set primary movie fields
+          // If in pure Server 4 mode, set primary movie fields
           if (window.isToonixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode) {
             window.extractedMovieM3u8Url = result.m3u8Url || result.url || permanentUrl;
             window.extractedMovieQualities = qualities;
@@ -8005,7 +8007,7 @@
             statusEl.innerHTML = `
               <div style="background:rgba(2,132,199,0.12); border:1px solid rgba(56,189,248,0.4); border-radius:8px; padding:10px 12px; margin-top:8px;">
                 <div style="color:#38BDF8; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between;">
-                  <span><i class="fa-solid fa-circle-check"></i> Toonix ${isDirectMp4 ? 'FastCore MP4' : 'Hybrid Stream'} Verified Successfully!</span>
+                  <span><i class="fa-solid fa-circle-check"></i> Server 4 ${isDirectMp4 ? 'FastCore MP4' : 'Hybrid Stream'} Verified Successfully!</span>
                   <span style="font-size:9px; background:rgba(2,132,199,0.25); color:#BAE6FD; padding:1px 6px; border-radius:99px;">${tier}${isDirectMp4 ? ' (MP4)' : ''}</span>
                 </div>
                 <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5;">
@@ -8017,12 +8019,12 @@
               </div>
             `;
           }
-          showToast(`Toonix ${isDirectMp4 ? 'MP4' : 'Hybrid'} stream verified successfully!`);
+          showToast(`Server 4 ${isDirectMp4 ? 'MP4' : 'Hybrid'} stream verified successfully!`);
         } else {
           if (statusEl) {
-            const errMsg = lastErr || 'Could not resolve Toonix stream';
+            const errMsg = lastErr || 'Could not resolve Server 4 stream';
             statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
-              ? window.renderAdminVerifyErrorHtml('Movie Toonix Verification Failed', errMsg, 'verifyToonixMovieMasterStream()')
+              ? window.renderAdminVerifyErrorHtml('Movie Server 4 Verification Failed', errMsg, 'verifyToonixMovieMasterStream()')
               : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Verification failed: ${errMsg}</span>`;
           }
         }
@@ -8031,13 +8033,13 @@
           const errMsg = (err && err.message) || 'Stream extraction network error';
           statusEl.style.display = 'block';
           statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
-            ? window.renderAdminVerifyErrorHtml('Movie Toonix Verification Error', errMsg, 'verifyToonixMovieMasterStream()')
+            ? window.renderAdminVerifyErrorHtml('Movie Server 4 Verification Error', errMsg, 'verifyToonixMovieMasterStream()')
             : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Error: ${errMsg}</span>`;
         }
       } finally {
         if (btn) {
           btn.disabled = false;
-          btn.innerHTML = '<i class="fa-solid fa-play"></i> Verify Toonix';
+          btn.innerHTML = '<i class="fa-solid fa-play"></i> Verify Server 4';
         }
       }
     };
@@ -8053,7 +8055,7 @@
       window.extractedMovieToonixDownloadQualities = [];
       delete window.extractedMovieToonixTier;
       delete window.extractedMovieToonixIsDirectVideo;
-      showToast('Toonix movie stream cleared');
+      showToast('Server 4 movie stream cleared');
     };
 
     window.renderEpisodeToonixStatusHtml = function(ep, epIdx, epTxUrl, engineLabel) {
@@ -8071,7 +8073,7 @@
       return `
         <div style="background:rgba(2,132,199,0.12); border:1px solid rgba(56,189,248,0.4); border-radius:8px; padding:10px 12px; margin-top:8px;">
           <div style="color:#38BDF8; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
-            <span><i class="fa-solid fa-circle-check"></i> Toonix ${isMp4 ? 'FastCore MP4' : 'Stream'} Verified Successfully!</span>
+            <span><i class="fa-solid fa-circle-check"></i> Server 4 ${isMp4 ? 'FastCore MP4' : 'Stream'} Verified Successfully!</span>
             <span style="font-size:9px; background:rgba(2,132,199,0.25); color:#BAE6FD; padding:1px 6px; border-radius:99px;">${tier}${isMp4 ? ' (MP4)' : ''}</span>
           </div>
           <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5;">
@@ -8092,7 +8094,7 @@
       const statusEl = card.querySelector('.ep-toonix-status');
       const rawInput = inp?.value.trim();
       if (!rawInput) {
-        showToast(`Please enter Toonix watch URL for Episode ${epIdx + 1} first!`);
+        showToast(`Please enter Server 4 watch URL for Episode ${epIdx + 1} first!`);
         return false;
       }
       const rawUrl = typeof window.resolveToonixUrl === 'function' ? window.resolveToonixUrl(rawInput) : rawInput;
@@ -8101,7 +8103,7 @@
       effBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying...';
       if (statusEl) {
         statusEl.style.display = 'block';
-        statusEl.innerHTML = '<span style="color:#38BDF8;"><i class="fa-solid fa-spinner fa-spin"></i> Resolving Toonix stream...</span>';
+        statusEl.innerHTML = '<span style="color:#38BDF8;"><i class="fa-solid fa-spinner fa-spin"></i> Resolving Server 4 stream...</span>';
       }
 
       const activeSeason = window.seasonsData[window.currentSeasonIdx];
@@ -8176,7 +8178,7 @@
           ep.toonixDownloadQualities = dlQualities;
           ep.quaternaryDownloadQualities = dlQualities;
 
-          // If Toonix alone is used without AnimeSalt, AnimeWorld or RedFlix, promote to primary
+          // If Server 4 alone is used without AnimeSalt, AnimeWorld or RedFlix, promote to primary
           if (!ep.videoUrl && window.isToonixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode) {
             ep.videoUrl = permanentUrl;
             ep.qualities = qualities;
@@ -8189,15 +8191,15 @@
             statusEl.style.display = 'block';
             statusEl.innerHTML = window.renderEpisodeToonixStatusHtml(ep, epIdx, permanentUrl, 'TOONIX');
           }
-          showToast(`Episode ${epIdx + 1} Toonix ${isDirectMp4 ? 'MP4' : 'stream'} verified successfully!`);
+          showToast(`Episode ${epIdx + 1} Server 4 ${isDirectMp4 ? 'MP4' : 'stream'} verified successfully!`);
           return true;
         } else {
-          const errMsg = lastErr || 'Could not resolve Toonix stream';
+          const errMsg = lastErr || 'Could not resolve Server 4 stream';
           if (ep) ep._lastVerifyError = errMsg;
           if (statusEl) {
             statusEl.style.display = 'block';
             statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
-              ? window.renderAdminVerifyErrorHtml('Toonix Verification Failed', errMsg, `verifyEpisodeToonix(this.closest('.episode-card')?.querySelector('.btn-ep-verify-toonix'), ${epIdx})`)
+              ? window.renderAdminVerifyErrorHtml('Server 4 Verification Failed', errMsg, `verifyEpisodeToonix(this.closest('.episode-card')?.querySelector('.btn-ep-verify-toonix'), ${epIdx})`)
               : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Verification failed: ${errMsg}</span>`;
           }
           return false;
@@ -8208,13 +8210,13 @@
         if (statusEl) {
           statusEl.style.display = 'block';
           statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
-            ? window.renderAdminVerifyErrorHtml('Toonix Verification Error', errMsg, `verifyEpisodeToonix(this.closest('.episode-card')?.querySelector('.btn-ep-verify-toonix'), ${epIdx})`)
+            ? window.renderAdminVerifyErrorHtml('Server 4 Verification Error', errMsg, `verifyEpisodeToonix(this.closest('.episode-card')?.querySelector('.btn-ep-verify-toonix'), ${epIdx})`)
             : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Error: ${errMsg}</span>`;
         }
         return false;
       } finally {
         effBtn.disabled = false;
-        effBtn.innerHTML = '<i class="fa-solid fa-play"></i> Verify Toonix';
+        effBtn.innerHTML = '<i class="fa-solid fa-play"></i> Verify Server 4';
       }
     };
 
@@ -8237,7 +8239,7 @@
         activeSeason.episodes[epIdx].quaternaryServerUrl = '';
         activeSeason.episodes[epIdx].quaternaryQualityLinks = {};
       }
-      showToast(`Episode ${epIdx + 1} Toonix stream cleared`);
+      showToast(`Episode ${epIdx + 1} Server 4 stream cleared`);
     };
 
     window.toggleSmartHlsMode = function(enabled) {
@@ -10621,7 +10623,7 @@
       return `
         <div style="background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.4); border-radius:8px; padding:10px 12px; margin-top:8px;">
           <div style="color:#34D399; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
-            <span><i class="fa-solid fa-circle-check"></i> AnimeSalt Master Playlist Verified Successfully!</span>
+            <span><i class="fa-solid fa-circle-check"></i> Server 1 Master Playlist Verified Successfully!</span>
             ${engineLabel ? `<span style="font-size:9px; background:rgba(16,185,129,0.18); color:#34D399; padding:1px 6px; border-radius:99px;">${engineLabel}</span>` : ''}
           </div>
           <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5; margin-bottom:6px;">
@@ -10706,7 +10708,7 @@
       const statusEl = card.querySelector('.ep-animesalt-status');
       const rawInput = inp?.value.trim();
       if (!rawInput) {
-        showToast('Please enter an AnimeSalt / Ravok master stream URL or path first!');
+        showToast('Please enter a Server 1 master stream URL or path first!');
         if (statusEl) {
           statusEl.style.display = 'block';
           statusEl.innerHTML = window.renderAdminVerifyErrorHtml('Missing Stream URL', 'Please enter a valid episode link or path before verifying.', `verifyEpisodeAnimeSalt(this.closest('.episode-card')?.querySelector('.btn-ep-verify-animesalt'), ${epIdx})`);
@@ -10845,7 +10847,7 @@
         return false;
       } finally {
         effBtn.disabled = false;
-        effBtn.innerHTML = '<i class="fa-solid fa-bolt"></i> Verify AnimeSalt S1';
+        effBtn.innerHTML = '<i class="fa-solid fa-bolt"></i> Verify Server 1';
       }
     };
 
@@ -10893,7 +10895,7 @@
       return `
         <div style="background:rgba(6,182,212,0.12); border:1px solid rgba(14,165,233,0.4); border-radius:8px; padding:10px 12px; margin-top:8px;">
           <div style="color:#38BDF8; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
-            <span><i class="fa-solid fa-circle-check"></i> AnimeWorld Master Stream Verified Successfully!</span>
+            <span><i class="fa-solid fa-circle-check"></i> Server 2 Master Stream Verified Successfully!</span>
             ${engineLabel ? `<span style="font-size:9px; background:rgba(6,182,212,0.18); color:#38BDF8; padding:1px 6px; border-radius:99px;">${engineLabel}</span>` : ''}
           </div>
           <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5; margin-bottom:6px;">
@@ -10915,7 +10917,7 @@
       const statusEl = card.querySelector('.ep-animeworld-status');
       const rawInput = inp?.value.trim();
       if (!rawInput) {
-        showToast('Please enter an AnimeWorld watch URL or master stream link first!');
+        showToast('Please enter a Server 2 watch URL or master stream link first!');
         if (statusEl) {
           statusEl.style.display = 'block';
           statusEl.innerHTML = window.renderAdminVerifyErrorHtml('Missing Stream URL', 'Please enter a valid episode link or path before verifying.', `verifyEpisodeAnimeWorld(this.closest('.episode-card')?.querySelector('.btn-ep-verify-animeworld'), ${epIdx})`);
@@ -10928,7 +10930,7 @@
       effBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying...';
       if (statusEl) {
         statusEl.style.display = 'block';
-        statusEl.innerHTML = '<span style="color:#38BDF8;"><i class="fa-solid fa-spinner fa-spin"></i> Reading AnimeWorld master playlist, qualities &amp; audio tracks...</span>';
+        statusEl.innerHTML = '<span style="color:#38BDF8;"><i class="fa-solid fa-spinner fa-spin"></i> Reading Server 2 master playlist, qualities &amp; audio tracks...</span>';
       }
 
       const activeSeason = window.seasonsData[window.currentSeasonIdx];
@@ -11035,7 +11037,7 @@
             statusEl.style.display = 'block';
             statusEl.innerHTML = window.renderEpisodeAnimeWorldStatusHtml(ep, epIdx, permanentUrl, result.engine || 'ANIMETWORLD');
           }
-          showToast('Episode ' + (epIdx + 1) + ': AnimeWorld Verified (' + finalDq.length + ' qualities, ' + audioTracks.length + ' languages)!');
+          showToast('Episode ' + (epIdx + 1) + ': Server 2 Verified (' + finalDq.length + ' qualities, ' + audioTracks.length + ' languages)!');
           return true;
         } else {
           const reason = lastErr || (result && result.error) || 'Stream unreachable or blocked upstream';
@@ -11043,7 +11045,7 @@
           if (statusEl) {
             statusEl.style.display = 'block';
             statusEl.innerHTML = window.renderAdminVerifyErrorHtml(
-              `Episode ${epIdx + 1} AnimeWorld Verification Failed`,
+              `Episode ${epIdx + 1} Server 2 Verification Failed`,
               reason,
               `verifyEpisodeAnimeWorld(this.closest('.episode-card')?.querySelector('.btn-ep-verify-animeworld'), ${epIdx})`
             );
@@ -11056,7 +11058,7 @@
         if (statusEl) {
           statusEl.style.display = 'block';
           statusEl.innerHTML = window.renderAdminVerifyErrorHtml(
-            `Episode ${epIdx + 1} AnimeWorld Error`,
+            `Episode ${epIdx + 1} Server 2 Error`,
             reason,
             `verifyEpisodeAnimeWorld(this.closest('.episode-card')?.querySelector('.btn-ep-verify-animeworld'), ${epIdx})`
           );
@@ -11064,7 +11066,7 @@
         return false;
       } finally {
         effBtn.disabled = false;
-        effBtn.innerHTML = '<i class="fa-solid fa-bolt"></i> Verify AnimeWorld';
+        effBtn.innerHTML = '<i class="fa-solid fa-bolt"></i> Verify Server 2';
       }
     };
 
@@ -12936,19 +12938,19 @@
                 <div class="form-group" style="background:rgba(139,92,246,0.12); padding:14px; border-radius:12px; border:1px solid rgba(168,85,247,0.5);">
                   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
                     <label class="form-label" style="font-size:12px; font-weight:800; color:#D8B4FE; margin:0; display:flex; align-items:center; gap:6px;">
-                      <i class="fa-solid fa-bolt" style="color:#A855F7;"></i> ⚡ AnimeSalt Master Playlist Stream Link (Single-Source)
+                      <i class="fa-solid fa-bolt" style="color:#A855F7;"></i> ⚡ Server 1 Master Playlist Stream Link (Single-Source)
                       <span style="font-size:9px; background:rgba(168,85,247,0.3); color:#fff; border:1px solid rgba(168,85,247,0.6); padding:2px 8px; border-radius:4px; font-weight:800;">AUTO MULTI-AUDIO</span>
                     </label>
                     <div style="display:flex; gap:8px;">
                       <button type="button" class="btn-primary btn-ep-verify-animesalt" onclick="verifyEpisodeAnimeSalt(this, ${epIdx})" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px;">
-                        <i class="fa-solid fa-bolt"></i> Verify AnimeSalt S1
+                        <i class="fa-solid fa-bolt"></i> Verify Server 1
                       </button>
-                      <button type="button" class="btn-secondary" onclick="clearEpisodeAnimeSalt(this, ${epIdx})" title="Clear AnimeSalt" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#EF4444; border-color:rgba(239,68,68,0.35);">
+                      <button type="button" class="btn-secondary" onclick="clearEpisodeAnimeSalt(this, ${epIdx})" title="Clear Server 1" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#EF4444; border-color:rgba(239,68,68,0.35);">
                         <i class="fa-solid fa-trash-can"></i>
                       </button>
                     </div>
                   </div>
-                  <input type="text" class="input-control ep-animesalt-input" value="${epMasterUrl}" placeholder="Paste AnimeSalt / Ravok Master Stream (https://ravok.buzz/embed/... or master.m3u8)..." onchange="syncEpisodesFromDOM()" style="font-family:monospace; font-size:12px; height:36px; border-color:rgba(168,85,247,0.4);">
+                  <input type="text" class="input-control ep-animesalt-input" value="${epMasterUrl}" placeholder="Paste Server 1 Master Stream (embed URL or master.m3u8)..." onchange="syncEpisodesFromDOM()" style="font-family:monospace; font-size:12px; height:36px; border-color:rgba(168,85,247,0.4);">
                   <div class="ep-animesalt-status" style="${(ep.isAnimeSalt && ((ep.downloadQualities && ep.downloadQualities.length > 0) || (ep.verifiedDownloadLanguages && ep.verifiedDownloadLanguages.length > 0))) ? 'display:block;' : 'display:none;'} margin-top:8px;">
                     ${(ep.isAnimeSalt && ((ep.downloadQualities && ep.downloadQualities.length > 0) || (ep.verifiedDownloadLanguages && ep.verifiedDownloadLanguages.length > 0)) && typeof window.renderEpisodeAnimeSaltStatusHtml === 'function')
                       ? window.renderEpisodeAnimeSaltStatusHtml(ep, epIdx, epMasterUrl, '')
@@ -12964,19 +12966,19 @@
                 <div class="form-group" style="background:rgba(6,182,212,0.1); padding:14px; border-radius:12px; border:1px solid rgba(14,165,233,0.45); margin-top:10px;">
                   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
                     <label class="form-label" style="font-size:12px; font-weight:800; color:#7DD3FC; margin:0; display:flex; align-items:center; gap:6px;">
-                      <i class="fa-solid fa-globe" style="color:#0EA5E9;"></i> 🌍 AnimeWorld Master Stream Link (Secondary / Fallback)
+                      <i class="fa-solid fa-globe" style="color:#0EA5E9;"></i> 🌍 Server 2 Master Stream Link (Secondary / Fallback)
                       <span style="font-size:9px; background:rgba(14,165,233,0.3); color:#fff; border:1px solid rgba(14,165,233,0.6); padding:2px 8px; border-radius:4px; font-weight:800;">AUTO MULTI-AUDIO</span>
                     </label>
                     <div style="display:flex; gap:8px;">
                       <button type="button" class="btn-primary btn-ep-verify-animeworld" onclick="verifyEpisodeAnimeWorld(this, ${epIdx})" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg, #0284C7, #06B6D4); border:none;">
-                        <i class="fa-solid fa-bolt"></i> Verify AnimeWorld
+                        <i class="fa-solid fa-bolt"></i> Verify Server 2
                       </button>
-                      <button type="button" class="btn-secondary" onclick="clearEpisodeAnimeWorld(this, ${epIdx})" title="Clear AnimeWorld" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#EF4444; border-color:rgba(239,68,68,0.35);">
+                      <button type="button" class="btn-secondary" onclick="clearEpisodeAnimeWorld(this, ${epIdx})" title="Clear Server 2" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#EF4444; border-color:rgba(239,68,68,0.35);">
                         <i class="fa-solid fa-trash-can"></i>
                       </button>
                     </div>
                   </div>
-                  <input type="text" class="input-control ep-animeworld-input" value="${epWorldUrl}" placeholder="Paste AnimeWorld episode URL or master.txt stream link..." onchange="syncEpisodesFromDOM()" style="font-family:monospace; font-size:12px; height:36px; border-color:rgba(14,165,233,0.4);">
+                  <input type="text" class="input-control ep-animeworld-input" value="${epWorldUrl}" placeholder="Paste Server 2 episode URL or master stream link..." onchange="syncEpisodesFromDOM()" style="font-family:monospace; font-size:12px; height:36px; border-color:rgba(14,165,233,0.4);">
                   <div class="ep-animeworld-status" style="${(ep.isAnimeWorld && ((ep.animeWorldDownloadQualities && ep.animeWorldDownloadQualities.length > 0) || (ep.animeWorldAudioTracks && ep.animeWorldAudioTracks.length > 0))) ? 'display:block;' : 'display:none;'} margin-top:8px;">
                     ${(ep.isAnimeWorld && ((ep.animeWorldDownloadQualities && ep.animeWorldDownloadQualities.length > 0) || (ep.animeWorldAudioTracks && ep.animeWorldAudioTracks.length > 0)) && typeof window.renderEpisodeAnimeWorldStatusHtml === 'function')
                       ? window.renderEpisodeAnimeWorldStatusHtml(ep, epIdx, epWorldUrl, 'ANIMETWORLD')
@@ -12992,19 +12994,19 @@
                 <div class="form-group" style="background:rgba(220,38,38,0.08); padding:14px; border-radius:12px; border:1px solid rgba(239,68,68,0.45); margin-top:10px;">
                   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
                     <label class="form-label" style="font-size:12px; font-weight:800; color:#FCA5A5; margin:0; display:flex; align-items:center; gap:6px;">
-                      <i class="fa-solid fa-film" style="color:#EF4444;"></i> 🔴 RedFlix Master Stream Link (16 Audio Tracks HD)
+                      <i class="fa-solid fa-film" style="color:#EF4444;"></i> 🔴 Server 3 Master Stream Link (16 Audio Tracks HD)
                       <span style="font-size:9px; background:rgba(220,38,38,0.25); color:#FCA5A5; border:1px solid rgba(239,68,68,0.6); padding:2px 8px; border-radius:4px; font-weight:800;">16 AUDIO TRACKS</span>
                     </label>
                     <div style="display:flex; gap:8px;">
                       <button type="button" class="btn-primary btn-ep-verify-redflix" onclick="verifyEpisodeRedFlix(this, ${epIdx})" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:#DC2626; border-color:#EF4444;">
-                        <i class="fa-solid fa-play"></i> Verify RedFlix
+                        <i class="fa-solid fa-play"></i> Verify Server 3
                       </button>
-                      <button type="button" class="btn-secondary" onclick="clearEpisodeRedFlix(this, ${epIdx})" title="Clear RedFlix" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#EF4444; border-color:rgba(239,68,68,0.35);">
+                      <button type="button" class="btn-secondary" onclick="clearEpisodeRedFlix(this, ${epIdx})" title="Clear Server 3" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#EF4444; border-color:rgba(239,68,68,0.35);">
                         <i class="fa-solid fa-trash-can"></i>
                       </button>
                     </div>
                   </div>
-                  <input type="text" class="input-control ep-redflix-input" value="${epRfUrl}" placeholder="Paste RedFlix watch URL or index.m3u8 stream link..." onchange="syncEpisodesFromDOM()" style="font-family:monospace; font-size:12px; height:36px; border-color:rgba(239,68,68,0.4);">
+                  <input type="text" class="input-control ep-redflix-input" value="${epRfUrl}" placeholder="Paste Server 3 watch URL or index.m3u8 stream link..." onchange="syncEpisodesFromDOM()" style="font-family:monospace; font-size:12px; height:36px; border-color:rgba(239,68,68,0.4);">
                   <div class="ep-redflix-status" style="${(ep.isRedFlix && ((ep.redflixDownloadQualities && ep.redflixDownloadQualities.length > 0) || (ep.redflixAudioTracks && ep.redflixAudioTracks.length > 0))) ? 'display:block;' : 'display:none;'} margin-top:8px;">
                     ${(ep.isRedFlix && ((ep.redflixDownloadQualities && ep.redflixDownloadQualities.length > 0) || (ep.redflixAudioTracks && ep.redflixAudioTracks.length > 0)) && typeof window.renderEpisodeRedFlixStatusHtml === 'function')
                       ? window.renderEpisodeRedFlixStatusHtml(ep, epIdx, epRfUrl, 'REDFLIX')
@@ -13020,19 +13022,19 @@
                 <div class="form-group" style="background:rgba(2,132,199,0.08); padding:14px; border-radius:12px; border:1px solid rgba(56,189,248,0.45); margin-top:10px;">
                   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
                     <label class="form-label" style="font-size:12px; font-weight:800; color:#BAE6FD; margin:0; display:flex; align-items:center; gap:6px;">
-                      <span style="font-size:14px;">🧪</span> 🧪 Toonix Stream Link (Hybrid HLS / MP4)
+                      <span style="font-size:14px;">🧪</span> 🧪 Server 4 Stream Link (Hybrid HLS / MP4)
                       <span style="font-size:9px; background:rgba(2,132,199,0.25); color:#BAE6FD; border:1px solid rgba(56,189,248,0.6); padding:2px 8px; border-radius:4px; font-weight:800;">HYBRID</span>
                     </label>
                     <div style="display:flex; gap:8px;">
                       <button type="button" class="btn-primary btn-ep-verify-toonix" onclick="verifyEpisodeToonix(this, ${epIdx})" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:#0284C7; border-color:#38BDF8;">
-                        <i class="fa-solid fa-play"></i> Verify Toonix
+                        <i class="fa-solid fa-play"></i> Verify Server 4
                       </button>
-                      <button type="button" class="btn-secondary" onclick="clearEpisodeToonix(this, ${epIdx})" title="Clear Toonix" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#38BDF8; border-color:rgba(56,189,248,0.35);">
+                      <button type="button" class="btn-secondary" onclick="clearEpisodeToonix(this, ${epIdx})" title="Clear Server 4" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#38BDF8; border-color:rgba(56,189,248,0.35);">
                         <i class="fa-solid fa-trash-can"></i>
                       </button>
                     </div>
                   </div>
-                  <input type="text" class="input-control ep-toonix-input" value="${epTxUrl}" placeholder="Paste Toonix watch URL or stream link..." onchange="syncEpisodesFromDOM()" style="font-family:monospace; font-size:12px; height:36px; border-color:rgba(56,189,248,0.4);">
+                  <input type="text" class="input-control ep-toonix-input" value="${epTxUrl}" placeholder="Paste Server 4 watch URL or stream link..." onchange="syncEpisodesFromDOM()" style="font-family:monospace; font-size:12px; height:36px; border-color:rgba(56,189,248,0.4);">
                   <div class="ep-toonix-status" style="${(ep.isToonix && ((ep.toonixDownloadQualities && ep.toonixDownloadQualities.length > 0) || (ep.toonixAudioTracks && ep.toonixAudioTracks.length > 0))) ? 'display:block;' : 'display:none;'} margin-top:8px;">
                     ${(ep.isToonix && ((ep.toonixDownloadQualities && ep.toonixDownloadQualities.length > 0) || (ep.toonixAudioTracks && ep.toonixAudioTracks.length > 0)) && typeof window.renderEpisodeToonixStatusHtml === 'function')
                       ? window.renderEpisodeToonixStatusHtml(ep, epIdx, epTxUrl, 'TOONIX')

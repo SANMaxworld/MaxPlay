@@ -1359,7 +1359,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
             sizeMb: realMb,
             bandwidth: Number(existing?.bandwidth || q?.bandwidth || 0),
             label: existing?.label || `${qId} Stream`,
-            badge: realMb > 0 ? (existing?.badge || 'Verified • Live Size') : isS4 ? 'Toonix Hybrid' : isS3 ? 'RedFlix Direct' : 'HLS Stream',
+            badge: realMb > 0 ? (existing?.badge || 'Verified • Live Size') : isS4 ? 'Server 4 Stream' : isS3 ? 'Server 3 Stream' : 'HLS Stream',
           });
         }
       } else if (map.size === 0 && (isS3 || isS4)) {
@@ -1374,7 +1374,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           sizeMb: 0,
           bandwidth: 0,
           label: `${inferredQ} ${isS4 ? 'Direct MP4' : 'Direct File'}`,
-          badge: isS4 ? 'Toonix FastCore' : 'RedFlix Direct',
+          badge: isS4 ? 'Server 4 Direct' : 'Server 3 Direct',
         });
       }
     }
@@ -2292,7 +2292,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     onClose();
   };
 
-  const [openResourceDropdown, setOpenResourceDropdown] = useState<'language' | 'season' | 'server' | null>(null);
+  const [openResourceDropdown, setOpenResourceDropdown] = useState<'language' | 'season' | null>(null);
 
   const formatEpDuration = (rawVal?: any, epIdx?: number) => {
     // 1. If already a formatted string like "24:15" or "1:45:20", return or parse it
@@ -2601,35 +2601,19 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
                   </button>
                 )}
 
-                {/* 3. Server Selector Box (AnimeSalt, AnimeWorld, RedFlix, Toonix) */}
-                {(hasServer2 || hasServer3 || hasServer4) && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpenResourceDropdown((prev) => (prev === 'server' ? null : 'server'))
-                    }
-                    className={`shrink-0 inline-flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium transition cursor-pointer ${
-                      openResourceDropdown === 'server'
-                        ? 'bg-[#232530] border-[#8B5CF6] text-white'
-                        : 'bg-[#14151b] border-white/15 text-zinc-200 hover:border-white/30'
-                    }`}
-                  >
-                    <span>
-                      {modalServer === 'server4'
-                        ? 'Server 4 • Toonix'
-                        : modalServer === 'server3'
-                        ? 'Server 3 • RedFlix'
-                        : modalServer === 'server2'
-                        ? 'Server 2 • AnimeWorld'
-                        : 'Server 1 • AnimeSalt'}
-                    </span>
-                    <ChevronDown
-                      className={`w-3.5 h-3.5 text-zinc-400 transition-transform ${
-                        openResourceDropdown === 'server' ? 'rotate-180 text-white' : ''
-                      }`}
-                    />
-                  </button>
-                )}
+                {/* 3. Active Server Indicator Pill (Clean, Automatic, Non-Dropdown) */}
+                <div className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#14151b] border border-white/15 text-xs font-semibold text-zinc-300">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>
+                    {modalServer === 'server4'
+                      ? 'Server 4'
+                      : modalServer === 'server3'
+                      ? 'Server 3'
+                      : modalServer === 'server2'
+                      ? 'Server 2'
+                      : 'Server 1'}
+                  </span>
+                </div>
               </div>
 
               {/* Inline Expandable Dropdown Options when Language or Season box is clicked */}
@@ -2683,74 +2667,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
                 </div>
               )}
 
-              {openResourceDropdown === 'server' && (
-                <div className="mt-2.5 pt-2.5 border-t border-white/10 flex flex-wrap gap-1.5 animate-in fade-in duration-150">
-                  {hasServer1 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setModalServer('server1');
-                        setOpenResourceDropdown(null);
-                      }}
-                      className={`px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                        modalServer === 'server1'
-                          ? 'bg-[#8B5CF6]/25 border-[#8B5CF6] text-white'
-                          : 'bg-[#14151b] border-white/10 text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      Server 1 • AnimeSalt
-                    </button>
-                  )}
-                  {hasServer2 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setModalServer('server2');
-                        setOpenResourceDropdown(null);
-                      }}
-                      className={`px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                        modalServer === 'server2'
-                          ? 'bg-[#8B5CF6]/25 border-[#8B5CF6] text-white'
-                          : 'bg-[#14151b] border-white/10 text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      Server 2 • AnimeWorld
-                    </button>
-                  )}
-                  {hasServer3 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setModalServer('server3');
-                        setOpenResourceDropdown(null);
-                      }}
-                      className={`px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                        modalServer === 'server3'
-                          ? 'bg-[#8B5CF6]/25 border-[#8B5CF6] text-white'
-                          : 'bg-[#14151b] border-white/10 text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      Server 3 • RedFlix
-                    </button>
-                  )}
-                  {hasServer4 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setModalServer('server4');
-                        setOpenResourceDropdown(null);
-                      }}
-                      className={`px-3 py-1 rounded-lg text-xs font-semibold border transition cursor-pointer ${
-                        modalServer === 'server4'
-                          ? 'bg-[#8B5CF6]/25 border-[#8B5CF6] text-white'
-                          : 'bg-[#14151b] border-white/10 text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      Server 4 • Toonix
-                    </button>
-                  )}
-                </div>
-              )}
+
 
               {/* Subtle Divider */}
               <div className="border-t border-white/10 my-3" />

@@ -1282,7 +1282,7 @@ class CorsFreeWebViewClient(
                 }
                 ByteArrayInputStream(sanitizedBytes)
             } else {
-                val isRedFlixSegment = host.contains("vidbolt.xyz") || host.contains("rousav.tech") || reqUrl.contains("/s/")
+                val isRedFlixSegment = host.contains("vidbolt.xyz") || host.contains("rousav.tech") || lowerUrl.contains("/s/")
                 if (isRedFlixSegment && statusCode == 200) {
                     var bodyBytes = try { response.body?.bytes() ?: ByteArray(0) } finally { try { response.close() } catch (_: Exception) {} }
                     // Strip 64-byte fake PNG header on VidBolt / Rousav MPEG-TS chunks

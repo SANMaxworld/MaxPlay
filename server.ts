@@ -3849,16 +3849,150 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             : `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(rfResult.url)}${refParam}`;
 
           const effectivePermanentUrl = trimmedUrl;
-          const permanentQualityLinks: Record<string, string> = {
-            "1080p": proxiedMaster,
-            "720p": proxiedMaster,
-            "480p": proxiedMaster
-          };
-          const dlQualities = [
-            { id: "1080p", label: "1080p Full HD", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: isDirectMp4 ? "mp4" : "m3u8" },
-            { id: "720p", label: "720p HD Ready", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: isDirectMp4 ? "mp4" : "m3u8" },
-            { id: "480p", label: "480p Standard", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: isDirectMp4 ? "mp4" : "m3u8" }
-          ];
+          const permanentQualityLinks: Record<string, string> = {};
+          const dlQualities: Array<{
+            id: string;
+            label: string;
+            sizeMb: number;
+            sizeBytes: number;
+            url: string;
+            format: string;
+          }> = [];
+          let detectedAudioTracks: string[] = [];
+          let primarySizeBytes = 0;
+          let primarySizeMb = 0;
+
+          if (isDirectMp4) {
+            // Direct MP4 1-byte Range probe for exact size
+            try {
+              const probeResp = await fetch(rfResult.url, {
+                headers: {
+                  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                  "Referer": "https://vidbolt.st/",
+                  "Range": "bytes=0-0"
+                },
+                signal: AbortSignal.timeout(4500)
+              });
+              const cr = probeResp.headers.get("content-range") || "";
+              const match = cr.match(/\/(\d+)\s*$/);
+              if (match && match[1]) {
+                primarySizeBytes = parseInt(match[1], 10) || 0;
+              } else {
+                primarySizeBytes = parseInt(probeResp.headers.get("content-length") || "0", 10) || 0;
+              }
+              if (primarySizeBytes > 0) {
+                primarySizeMb = Math.max(1, Math.round(primarySizeBytes / (1024 * 1024)));
+              }
+            } catch (pErr) {
+              console.warn("[RedFlix] Direct MP4 size probe note:", pErr);
+            }
+
+            permanentQualityLinks["1080p"] = proxiedMaster;
+            dlQualities.push({
+              id: "1080p",
+              label: "1080p MP4",
+              sizeMb: primarySizeMb,
+              sizeBytes: primarySizeBytes,
+              url: proxiedMaster,
+              format: "mp4"
+            });
+          } else {
+            // HLS Master Playlist Parsing for RedFlix (vidbolt/rousav)
+            let parsedVariants: Array<{ quality: string; height: number; bandwidth: number; avgBandwidth: number; url: string }> = [];
+            try {
+              const manifestResp = await fetch(rfResult.url, {
+                headers: {
+                  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                  "Referer": "https://vidbolt.st/"
+                },
+                signal: AbortSignal.timeout(6000)
+              });
+              if (manifestResp.ok) {
+                const manifestText = await manifestResp.text();
+                const lines = manifestText.split("\n");
+                for (let i = 0; i < lines.length; i++) {
+                  const line = lines[i].trim();
+                  if (line.startsWith("#EXT-X-STREAM-INF:")) {
+                    const resMatch = line.match(/RESOLUTION=(\d+)x(\d+)/i);
+                    const bwMatch = line.match(/BANDWIDTH=(\d+)/i);
+                    const avgBwMatch = line.match(/AVERAGE-BANDWIDTH=(\d+)/i);
+                    let nextUrl = "";
+                    for (let j = i + 1; j < lines.length; j++) {
+                      const nl = lines[j].trim();
+                      if (nl && !nl.startsWith("#")) {
+                        nextUrl = nl;
+                        break;
+                      }
+                    }
+                    const h = resMatch ? parseInt(resMatch[2], 10) : 720;
+                    const q = h >= 1080 ? "1080p" : h >= 720 ? "720p" : h >= 480 ? "480p" : h >= 360 ? "360p" : `${h}p`;
+                    const bw = bwMatch ? parseInt(bwMatch[1], 10) : 0;
+                    const avgBw = avgBwMatch ? parseInt(avgBwMatch[1], 10) : 0;
+                    const fullUrl = nextUrl.startsWith("http://") || nextUrl.startsWith("https://")
+                      ? nextUrl
+                      : new URL(nextUrl, rfResult.url).href;
+                    parsedVariants.push({ quality: q, height: h, bandwidth: bw, avgBandwidth: avgBw, url: fullUrl });
+                  } else if (line.startsWith("#EXT-X-MEDIA:TYPE=AUDIO")) {
+                    const nameMatch = line.match(/NAME="([^"]+)"/i);
+                    const langMatch = line.match(/LANGUAGE="([^"]+)"/i);
+                    const trackName = (nameMatch && nameMatch[1]) || (langMatch && langMatch[1]);
+                    if (trackName && !detectedAudioTracks.includes(trackName)) {
+                      detectedAudioTracks.push(trackName);
+                    }
+                  }
+                }
+              }
+            } catch (rfErr) {
+              console.warn("[RedFlix] HLS manifest fetch note:", rfErr);
+            }
+
+            if (parsedVariants.length > 0) {
+              const seenQuals = new Set<string>();
+              const uniqueVariants: typeof parsedVariants = [];
+              for (const v of parsedVariants) {
+                if (!seenQuals.has(v.quality)) {
+                  seenQuals.add(v.quality);
+                  uniqueVariants.push(v);
+                }
+              }
+              uniqueVariants.sort((a, b) => b.height - a.height);
+
+              for (const v of uniqueVariants) {
+                const proxiedVariantUrl = `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(v.url)}${refParam}`;
+                permanentQualityLinks[v.quality] = proxiedVariantUrl;
+                const effectiveBw = v.avgBandwidth > 0 ? v.avgBandwidth : v.bandwidth;
+                const durSec = requestedDuration > 0 ? requestedDuration : 1440;
+                const estMb = effectiveBw > 0 ? Math.max(1, Math.round((effectiveBw * durSec) / (8 * 1024 * 1024))) : 0;
+                const estBytes = effectiveBw > 0 ? Math.round((effectiveBw * durSec) / 8) : 0;
+                dlQualities.push({
+                  id: v.quality,
+                  label: `${v.quality} HLS`,
+                  sizeMb: estMb,
+                  sizeBytes: estBytes,
+                  url: proxiedVariantUrl,
+                  format: "m3u8"
+                });
+                if (!primarySizeBytes) {
+                  primarySizeBytes = estBytes;
+                  primarySizeMb = estMb;
+                }
+              }
+            } else {
+              const fallbackQ = "720p";
+              permanentQualityLinks[fallbackQ] = proxiedMaster;
+              dlQualities.push({
+                id: fallbackQ,
+                label: `${fallbackQ} HLS`,
+                sizeMb: 0,
+                sizeBytes: 0,
+                url: proxiedMaster,
+                format: "m3u8"
+              });
+            }
+          }
+
+          const qualList = dlQualities.map(q => q.id);
+          const finalAudioTracks = detectedAudioTracks.length > 0 ? detectedAudioTracks : (rfResult.audioTracks || REDFLIX_16_AUDIO_TRACKS);
 
           streamExtractionCache.set(cacheKey, {
             m3u8Url: proxiedMaster,
@@ -3866,13 +4000,16 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             rawQualityLinks: permanentQualityLinks,
             expiresAt,
             cachedAt: now,
-            qualities: ["1080p", "720p", "480p"],
+            qualities: qualList,
             qualityLinks: permanentQualityLinks,
             downloadQualities: dlQualities,
-            audioTracks: rfResult.audioTracks || REDFLIX_16_AUDIO_TRACKS,
-            duration: 0,
+            audioTracks: finalAudioTracks,
+            duration: requestedDuration || 0,
             isRedFlix: true,
-            isDirectVideo: isDirectMp4
+            isDirectVideo: isDirectMp4,
+            sizeBytes: primarySizeBytes,
+            sizeMb: primarySizeMb,
+            format: isDirectMp4 ? "mp4" : "m3u8"
           } as any);
 
           res.status(200).json({
@@ -3886,11 +4023,14 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             isRedFlix: true,
             isDirectVideo: isDirectMp4,
             isHls: !isDirectMp4,
-            qualities: ["1080p", "720p", "480p"],
+            format: isDirectMp4 ? "mp4" : "m3u8",
+            sizeBytes: primarySizeBytes,
+            sizeMb: primarySizeMb,
+            qualities: qualList,
             qualityLinks: permanentQualityLinks,
             rawQualityLinks: permanentQualityLinks,
             downloadQualities: dlQualities,
-            audioTracks: rfResult.audioTracks || REDFLIX_16_AUDIO_TRACKS,
+            audioTracks: finalAudioTracks,
             provider: "REDFLIX",
             cached: false,
             expiresAt,
