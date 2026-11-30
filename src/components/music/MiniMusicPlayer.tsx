@@ -49,10 +49,11 @@ export const MiniMusicPlayer: React.FC<MiniMusicPlayerProps> = ({
   }, [activeTab]);
 
   const pillGradientClass = useMemo(() => {
-    if (!currentTrack) return PILL_GRADIENTS[0];
+    if (!currentTrack || !currentTrack.id) return PILL_GRADIENTS[0];
+    const trackId = String(currentTrack.id);
     let hash = 0;
-    for (let i = 0; i < currentTrack.id.length; i++) {
-      hash = (hash * 31 + currentTrack.id.charCodeAt(i)) >>> 0;
+    for (let i = 0; i < trackId.length; i++) {
+      hash = (hash * 31 + trackId.charCodeAt(i)) >>> 0;
     }
     return PILL_GRADIENTS[hash % PILL_GRADIENTS.length];
   }, [currentTrack]);

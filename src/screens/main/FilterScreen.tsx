@@ -62,18 +62,33 @@ export const FilterScreen: React.FC<FilterScreenProps> = ({
 
 
   // Extract unique genres, countries, years from real data
-  const FILTER_GENRES = ['All', ...Array.from(new Set(contentList.flatMap(c => c.genres || []))).sort()];
-  const FILTER_COUNTRIES = ['All', ...Array.from(new Set(contentList.map(c => c.country || 'Unknown'))).sort()];
-  const FILTER_YEARS = ['All', ...Array.from(new Set(contentList.map(c => String(c.year || '2024')))).sort((a, b) => Number(b) - Number(a))];
+  const FILTER_GENRES = [
+    'All',
+    ...Array.from(
+      new Set(
+        (contentList || []).flatMap((c) =>
+          Array.isArray(c?.genres)
+            ? c.genres.map((g: any) => (typeof g === 'string' ? g : typeof g?.name === 'string' ? g.name : '')).filter(Boolean)
+            : []
+        )
+      )
+    ).sort(),
+  ];
+  const FILTER_COUNTRIES = ['All', ...Array.from(new Set((contentList || []).map(c => c?.country || 'Unknown'))).sort()];
+  const FILTER_YEARS = ['All', ...Array.from(new Set((contentList || []).map(c => String(c?.year || '2024')))).sort((a, b) => Number(b) - Number(a))];
 
   // Filtered results
-  const filteredData = contentList.filter((item) => {
+  const filteredData = (contentList || []).filter((item) => {
+    if (!item) return false;
     // 1. Type Match
     if (activeType !== 'all') {
       if (activeType === 'anime') {
-        const isAnimeType = item.type?.toLowerCase() === 'anime';
-        const isAnimeGenre = item.genres?.some((g: string) => g.toLowerCase().includes('anime'));
-        const isAnimeCategory = item.category?.toLowerCase().includes('anime');
+        const isAnimeType = String(item.type || '').toLowerCase() === 'anime';
+        const isAnimeGenre = Array.isArray(item.genres) && item.genres.some((g: any) => {
+          const gl = typeof g === 'string' ? g.toLowerCase() : '';
+          return gl.includes('anime');
+        });
+        const isAnimeCategory = String(item.category || '').toLowerCase().includes('anime');
         if (!isAnimeType && !isAnimeGenre && !isAnimeCategory) return false;
       } else if (item.type !== activeType) {
         return false;
@@ -82,16 +97,19 @@ export const FilterScreen: React.FC<FilterScreenProps> = ({
 
     // 2. Genre / Category / Tag Match
     if (!selectedGenres.includes('All')) {
-      const itemGenres = item.genres || [];
-      const itemCategory = item.category || '';
-      const itemType = item.type || '';
-      const itemTitle = item.title || '';
+      const itemGenres = Array.isArray(item.genres) ? item.genres : [];
+      const itemCategory = String(item.category || '').toLowerCase();
+      const itemType = String(item.type || '').toLowerCase();
+      const itemTitle = String(item.title || '').toLowerCase();
       const hasGenre = selectedGenres.some(g => {
-        const target = g.toLowerCase().trim();
-        const inGenres = itemGenres.some((ig: string) => ig.toLowerCase().includes(target) || target.includes(ig.toLowerCase()));
-        const inCategory = itemCategory.toLowerCase().includes(target);
-        const inType = itemType.toLowerCase().includes(target);
-        const inTitle = itemTitle.toLowerCase().includes(target);
+        const target = String(g || '').toLowerCase().trim();
+        const inGenres = itemGenres.some((ig: any) => {
+          const igl = typeof ig === 'string' ? ig.toLowerCase() : '';
+          return igl && (igl.includes(target) || target.includes(igl));
+        });
+        const inCategory = itemCategory.includes(target);
+        const inType = itemType.includes(target);
+        const inTitle = itemTitle.includes(target);
         return inGenres || inCategory || inType || inTitle;
       });
       if (!hasGenre) return false;
@@ -99,8 +117,8 @@ export const FilterScreen: React.FC<FilterScreenProps> = ({
 
     // 3. Country Match
     if (selectedCountry !== 'All') {
-      const itemCountry = (item.country || '').toLowerCase();
-      const targetCountry = selectedCountry.toLowerCase();
+      const itemCountry = String(item.country || '').toLowerCase();
+      const targetCountry = String(selectedCountry || '').toLowerCase();
       if (!itemCountry.includes(targetCountry) && targetCountry !== itemCountry) {
         return false;
       }

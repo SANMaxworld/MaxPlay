@@ -379,8 +379,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     const filtered = list.filter(item => {
       const typeMatch = item.type?.toLowerCase() === targetType || item.type?.toLowerCase() === lowerTab;
       
-      const genreMatch = item.genres?.some((g: string) => {
-        const gl = g.toLowerCase();
+      const genreMatch = Array.isArray(item.genres) && item.genres.some((g: any) => {
+        const gl = typeof g === 'string' ? g.toLowerCase() : typeof g?.name === 'string' ? g.name.toLowerCase() : '';
+        if (!gl) return false;
         if (targetType === 'short_tv') return gl === 'short tv' || gl === 'short_tv' || gl.includes('short');
         if (targetType === 'tv') return gl === 'tv' || gl === 'series' || gl === 'tv series';
         if (targetType === 'movie') return gl === 'movie' || gl === 'movies' || gl === 'film' || gl === 'cinema';
@@ -389,8 +390,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
       const catMatch = item.category?.toLowerCase() === lowerTab || item.category?.toLowerCase() === targetType;
       
-      const rowMatch = item.homeRows?.some((r: string) => {
-        const rl = r.toLowerCase();
+      const rowMatch = Array.isArray(item.homeRows) && item.homeRows.some((r: any) => {
+        const rl = typeof r === 'string' ? r.toLowerCase() : '';
+        if (!rl) return false;
         if (targetType === 'short_tv') return rl === 'short tv' || rl === 'short_tv' || rl.includes('short');
         if (targetType === 'tv') return rl === 'tv' || rl === 'series' || rl === 'tv series';
         if (targetType === 'movie') return rl === 'movie' || rl === 'movies';
@@ -607,10 +609,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           // Derive dynamically from real contentList
           const genreMap = new Map<string, string>();
           (contentList || []).forEach((c) => {
-            if (c.genres && Array.isArray(c.genres)) {
-              c.genres.forEach(g => {
-                if (g && !genreMap.has(g.toLowerCase())) {
-                  genreMap.set(g.toLowerCase(), c.posterUrl || c.backdropUrl || '');
+            if (c && c.genres && Array.isArray(c.genres)) {
+              c.genres.forEach((g: any) => {
+                const gStr = typeof g === 'string' ? g.trim() : typeof g?.name === 'string' ? g.name.trim() : '';
+                if (gStr && !genreMap.has(gStr.toLowerCase())) {
+                  genreMap.set(gStr.toLowerCase(), c.posterUrl || c.backdropUrl || '');
                 }
               });
             }
@@ -624,7 +627,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         
         const displayCategories = [
           { id: 'cat-all', name: 'All' },
-          ...dbCategories.filter((c: any) => c.name !== 'All')
+          ...dbCategories.filter((c: any) => c && c.name && c.name !== 'All')
         ];
 
         return (
@@ -795,17 +798,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                return original;
              }).filter(Boolean);
           } else {
-            if (row.tagFilter) {
+            if (row.tagFilter && typeof row.tagFilter === 'string') {
               const tagLower = row.tagFilter.trim().toLowerCase();
               if (tagLower === 'all' || tagLower === '') {
                 rowContent = (filteredContentList && filteredContentList.length > 0) ? filteredContentList : contentList;
               } else {
                 rowContent = (filteredContentList || contentList || []).filter((item: any) => {
-                  const type = (item.type || '').toLowerCase();
-                  const category = (item.category || '').toLowerCase();
-                  const genres = Array.isArray(item.genres) ? item.genres.map((g: string) => g.toLowerCase()) : [];
-                  const language = (item.language || '').toLowerCase();
-                  const title = (item.title || '').toLowerCase();
+                  if (!item) return false;
+                  const type = String(item.type || '').toLowerCase();
+                  const category = String(item.category || '').toLowerCase();
+                  const genres = Array.isArray(item.genres)
+                    ? item.genres.map((g: any) => (typeof g === 'string' ? g.toLowerCase() : typeof g?.name === 'string' ? g.name.toLowerCase() : '')).filter(Boolean)
+                    : [];
+                  const language = String(item.language || '').toLowerCase();
+                  const title = String(item.title || item.name || '').toLowerCase();
 
                   if (tagLower === 'movie' || tagLower === 'movies') {
                     return type === 'movie' || category.includes('movie') || (item.videoLinks && item.videoLinks.length > 0 && !item.seasons);
@@ -827,19 +833,19 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                     category === tagLower ||
                     category.includes(tagLower) ||
                     type === tagLower ||
-                    genres.some((g: string) => g.toLowerCase().includes(tagLower)) ||
+                    genres.some((g: string) => g.includes(tagLower)) ||
                     title.includes(tagLower)
                   );
                 });
               }
             } else {
-              rowContent = (filteredContentList || []).filter((item: any) => item.homeRows && Array.isArray(item.homeRows) && item.homeRows.includes(row.id));
+              rowContent = (filteredContentList || []).filter((item: any) => item && item.homeRows && Array.isArray(item.homeRows) && item.homeRows.includes(row.id));
             }
           }
           
           if (rowContent.length === 0 && row.mode !== 'custom_pick') {
-            const titleLower = (row.title || '').toLowerCase();
-            const idLower = (row.id || '').toLowerCase();
+            const titleLower = String(row.title || '').toLowerCase();
+            const idLower = String(row.id || '').toLowerCase();
             
             if (idLower.includes('trending') || titleLower.includes('trending')) {
               rowContent = filteredTrending;
@@ -848,13 +854,18 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             } else if (idLower.includes('foryou') || titleLower.includes('for you')) {
               rowContent = filteredForYou;
             } else {
-              rowContent = (filteredContentList || []).filter((item: any) => 
-                (item.category && item.category.toLowerCase() === titleLower) ||
-                (item.genres && Array.isArray(item.genres) && item.genres.some((g: string) => g.toLowerCase().includes(titleLower))) ||
-                (item.type && titleLower.includes(item.type.toLowerCase()))
-              );
+              rowContent = (filteredContentList || []).filter((item: any) => {
+                if (!item) return false;
+                const catLower = String(item.category || '').toLowerCase();
+                const typeLower = String(item.type || '').toLowerCase();
+                const genresMatch = Array.isArray(item.genres) && item.genres.some((g: any) => {
+                  const gl = typeof g === 'string' ? g.toLowerCase() : typeof g?.name === 'string' ? g.name.toLowerCase() : '';
+                  return gl && titleLower.includes(gl);
+                });
+                return (catLower && catLower === titleLower) || genresMatch || (typeLower && titleLower.includes(typeLower));
+              });
               if (rowContent.length === 0) {
-                rowContent = filteredContentList.slice(0, 12);
+                rowContent = (filteredContentList || []).slice(0, 12);
               }
             }
           }
@@ -1038,10 +1049,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                   style={{ touchAction: 'pan-x pan-y', WebkitOverflowScrolling: 'touch' }}
                 >
                   {continueWatchingItems.map(({ content: cwItem, percentWatched, footerLabel }, index) => {
-                    const poster = cwItem.customImage || cwItem.posterUrl || cwItem.backdropUrl;
+                    if (!cwItem) return null;
+                    const poster = cwItem.customImage || cwItem.posterUrl || cwItem.backdropUrl || '';
                     return (
                       <div
-                        key={`cw-${cwItem.id}-${index}`}
+                        key={`cw-${cwItem.id || index}-${index}`}
                         onClick={() => handleContentClick(cwItem)}
                         className="group relative shrink-0 w-[134px] sm:w-[148px] flex flex-col rounded-[6px] overflow-hidden bg-[#1B1E26] border border-white/[0.08] shadow-[0_6px_18px_rgba(0,0,0,0.55)] cursor-pointer select-none active:scale-95 transition-transform"
                       >

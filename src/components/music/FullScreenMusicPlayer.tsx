@@ -1870,9 +1870,9 @@ export const FullScreenMusicPlayer: React.FC = () => {
                   >
                     <div>
                       <p className="text-xs font-bold text-white">{pl.name}</p>
-                      <p className="text-[10px] text-[#A0A0AB]">{pl.trackIds.length} songs</p>
+                      <p className="text-[10px] text-[#A0A0AB]">{(pl.trackIds || []).length} songs</p>
                     </div>
-                    {pl.trackIds.includes(currentTrack.id) && (
+                    {Array.isArray(pl.trackIds) && currentTrack?.id && pl.trackIds.includes(currentTrack.id) && (
                       <Check className="w-4 h-4 text-[#B517FF]" />
                     )}
                   </button>

@@ -70,7 +70,7 @@ export const SuspendedAccountModal: React.FC = () => {
               <UserX className="h-3.5 w-3.5 text-red-400" /> Account Holder
             </span>
             <span className="font-semibold text-white truncate max-w-[200px]">
-              {user.displayName}
+              {user?.displayName || 'MaxPlay User'}
             </span>
           </div>
 
@@ -79,7 +79,7 @@ export const SuspendedAccountModal: React.FC = () => {
               <Mail className="h-3.5 w-3.5 text-zinc-500" /> Registered Email
             </span>
             <span className="font-mono text-[11px] text-zinc-300 truncate max-w-[200px]">
-              {user.email}
+              {user?.email || 'N/A'}
             </span>
           </div>
 
@@ -88,7 +88,7 @@ export const SuspendedAccountModal: React.FC = () => {
               <Fingerprint className="h-3.5 w-3.5 text-zinc-500" /> User UID
             </span>
             <span className="font-mono text-[11px] text-zinc-400 truncate max-w-[180px]">
-              {user.uid}
+              {user?.uid || 'N/A'}
             </span>
           </div>
 

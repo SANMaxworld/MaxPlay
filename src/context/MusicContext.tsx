@@ -930,10 +930,13 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               }
 
               const existingIdx = nextList.findIndex(
-                (p) => p.name.trim().toLowerCase() === cp.name.trim().toLowerCase() || p.id === cp.id
+                (p) =>
+                  String(p?.name || '').trim().toLowerCase() === String(cp?.name || '').trim().toLowerCase() ||
+                  (p?.id && p.id === cp?.id)
               );
               if (existingIdx !== -1) {
-                const mergedTracks = Array.from(new Set([...nextList[existingIdx].trackIds, ...matchedTrackIds]));
+                const prevTracks = Array.isArray(nextList[existingIdx].trackIds) ? nextList[existingIdx].trackIds : [];
+                const mergedTracks = Array.from(new Set([...prevTracks, ...matchedTrackIds]));
                 nextList[existingIdx] = {
                   ...nextList[existingIdx],
                   trackIds: mergedTracks,

@@ -66,29 +66,47 @@ export const AnimeScreen: React.FC<AnimeScreenProps> = ({
   };
 
   // Filter items that are anime
-  const animeItems = contentList.filter((item) => {
-    // Check if type is anime, or category is anime, or genre contains anime
-    const isAnimeType = item.type === 'anime';
-    const isAnimeCat = (item as any).category?.toLowerCase() === 'anime';
-    const isAnimeGenre = item.genres?.some(g => g.toLowerCase().includes('anime'));
-    const isJapanCountry = item.country?.toLowerCase() === 'japan';
+  const animeItems = (contentList || []).filter((item) => {
+    if (!item) return false;
+    const isAnimeType = String(item.type || '').toLowerCase() === 'anime';
+    const isAnimeCat = String((item as any).category || '').toLowerCase() === 'anime';
+    const isAnimeGenre = Array.isArray(item.genres) && item.genres.some((g: any) => {
+      const gl = typeof g === 'string' ? g.toLowerCase() : typeof g?.name === 'string' ? g.name.toLowerCase() : '';
+      return gl && gl.includes('anime');
+    });
+    const isJapanCountry = String(item.country || '').toLowerCase() === 'japan';
 
     return isAnimeType || isAnimeCat || isAnimeGenre || isJapanCountry;
   });
 
   // Fallback: If no strict anime found, show full list so user gets cards
-  const displaySource = animeItems.length > 0 ? animeItems : contentList;
+  const displaySource = animeItems.length > 0 ? animeItems : (contentList || []);
 
   // Filter by selected genre pill
   const filteredAnime = displaySource.filter((item) => {
+    if (!item) return false;
     if (selectedGenre === 'All') return true;
     if (selectedGenre === 'Dubbed') {
-      return item.languages?.some(l => l.toLowerCase().includes('hindi') || l.toLowerCase().includes('dub')) || true;
+      return (
+        (Array.isArray(item.languages) &&
+          item.languages.some((l: any) => {
+            const ll = typeof l === 'string' ? l.toLowerCase() : '';
+            return ll.includes('hindi') || ll.includes('dub');
+          })) ||
+        true
+      );
     }
     if (selectedGenre === 'Movies') {
       return item.type === 'movie';
     }
-    return item.genres?.some(g => g.toLowerCase() === selectedGenre.toLowerCase());
+    const cleanTargetGenre = String(selectedGenre || '').toLowerCase();
+    return (
+      Array.isArray(item.genres) &&
+      item.genres.some((g: any) => {
+        const gl = typeof g === 'string' ? g.toLowerCase() : typeof g?.name === 'string' ? g.name.toLowerCase() : '';
+        return gl === cleanTargetGenre;
+      })
+    );
   });
 
   // Sort

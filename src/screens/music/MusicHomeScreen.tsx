@@ -966,7 +966,7 @@ export const MusicHomeScreen: React.FC<MusicHomeScreenProps> = ({ onDetailOpenCh
                   {pl.name}
                 </span>
                 <span className="text-xs text-[#A1A1AA]">
-                  Total {pl.trackIds.length} songs
+                  Total {(pl.trackIds || []).length} songs
                 </span>
               </div>
             );
@@ -2117,7 +2117,7 @@ export const MusicHomeScreen: React.FC<MusicHomeScreenProps> = ({ onDetailOpenCh
                 >
                   <div>
                     <p className="text-xs font-bold text-white">{pl.name}</p>
-                    <p className="text-[11px] text-[#A1A1AA]">{pl.trackIds.length} songs</p>
+                    <p className="text-[11px] text-[#A1A1AA]">{(pl.trackIds || []).length} songs</p>
                   </div>
                   <Plus className="h-4 w-4 text-[#A855F7]" />
                 </button>

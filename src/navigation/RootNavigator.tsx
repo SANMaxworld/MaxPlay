@@ -263,6 +263,18 @@ export const RootNavigator: React.FC = () => {
     return 'home';
   });
 
+  // Track visited tabs to lazily mount non-active tabs without crashing initial login/view render
+  const [visitedTabs, setVisitedTabs] = useState<Set<TabType>>(() => new Set([activeTab, 'home']));
+
+  useEffect(() => {
+    setVisitedTabs((prev) => {
+      if (prev.has(activeTab)) return prev;
+      const next = new Set(prev);
+      next.add(activeTab);
+      return next;
+    });
+  }, [activeTab]);
+
   const [detailOpenByTab, setDetailOpenByTab] = useState<Record<string, boolean>>({
     home: false,
     downloads: false,
@@ -639,14 +651,18 @@ export const RootNavigator: React.FC = () => {
             }`}
             style={{ willChange: 'opacity' }}
           >
-            <HomeStack
-              onSelectContent={(content) => {
-                console.log('Selected Content:', content);
-              }}
-              onOpenSearch={() => setActiveTab('search')}
-              onOpenNotifications={() => setActiveTab('me')}
-              onDetailOpenChange={handleHomeDetailChange}
-            />
+            {(visitedTabs.has('home') || activeTab === 'home') && (
+              <GlobalErrorBoundary isSubView fallbackTitle="Home Screen View Notice">
+                <HomeStack
+                  onSelectContent={(content) => {
+                    console.log('Selected Content:', content);
+                  }}
+                  onOpenSearch={() => setActiveTab('search')}
+                  onOpenNotifications={() => setActiveTab('me')}
+                  onDetailOpenChange={handleHomeDetailChange}
+                />
+              </GlobalErrorBoundary>
+            )}
           </div>
 
           <div
@@ -657,16 +673,20 @@ export const RootNavigator: React.FC = () => {
             }`}
             style={{ willChange: 'opacity' }}
           >
-            <DownloadsScreen
-              onPlayContent={(contentId) => {
-                const item = contentList.find((c) => c.id === contentId);
-                if (item) {
-                  setActiveTab('home');
-                  window.dispatchEvent(new CustomEvent('MAXPLAY_SELECT_CONTENT', { detail: item }));
-                }
-              }}
-              onDetailOpenChange={handleDownloadsDetailChange}
-            />
+            {(visitedTabs.has('downloads') || activeTab === 'downloads') && (
+              <GlobalErrorBoundary isSubView fallbackTitle="Downloads Screen View Notice">
+                <DownloadsScreen
+                  onPlayContent={(contentId) => {
+                    const item = contentList.find((c) => c.id === contentId);
+                    if (item) {
+                      setActiveTab('home');
+                      window.dispatchEvent(new CustomEvent('MAXPLAY_SELECT_CONTENT', { detail: item }));
+                    }
+                  }}
+                  onDetailOpenChange={handleDownloadsDetailChange}
+                />
+              </GlobalErrorBoundary>
+            )}
           </div>
 
           <div
@@ -677,12 +697,16 @@ export const RootNavigator: React.FC = () => {
             }`}
             style={{ willChange: 'opacity' }}
           >
-            <SearchStack
-              onSelectContent={(content) => {
-                console.log('Selected Content:', content);
-              }}
-              onDetailOpenChange={handleSearchDetailChange}
-            />
+            {(visitedTabs.has('search') || activeTab === 'search') && (
+              <GlobalErrorBoundary isSubView fallbackTitle="Search Screen View Notice">
+                <SearchStack
+                  onSelectContent={(content) => {
+                    console.log('Selected Content:', content);
+                  }}
+                  onDetailOpenChange={handleSearchDetailChange}
+                />
+              </GlobalErrorBoundary>
+            )}
           </div>
 
           <div
@@ -693,7 +717,11 @@ export const RootNavigator: React.FC = () => {
             }`}
             style={{ willChange: 'opacity' }}
           >
-            <MusicHomeScreen onDetailOpenChange={handleMusicDetailChange} />
+            {(visitedTabs.has('music') || activeTab === 'music') && (
+              <GlobalErrorBoundary isSubView fallbackTitle="Music Screen View Notice">
+                <MusicHomeScreen onDetailOpenChange={handleMusicDetailChange} />
+              </GlobalErrorBoundary>
+            )}
           </div>
 
           <div
@@ -704,13 +732,17 @@ export const RootNavigator: React.FC = () => {
             }`}
             style={{ willChange: 'opacity' }}
           >
-            <AnimeStack
-              onOpenSearch={() => setActiveTab('search')}
-              onSelectContent={(content) => {
-                console.log('Selected Anime Content:', content);
-              }}
-              onDetailOpenChange={handleAnimeDetailChange}
-            />
+            {(visitedTabs.has('anime') || activeTab === 'anime') && (
+              <GlobalErrorBoundary isSubView fallbackTitle="Anime Screen View Notice">
+                <AnimeStack
+                  onOpenSearch={() => setActiveTab('search')}
+                  onSelectContent={(content) => {
+                    console.log('Selected Anime Content:', content);
+                  }}
+                  onDetailOpenChange={handleAnimeDetailChange}
+                />
+              </GlobalErrorBoundary>
+            )}
           </div>
 
           <div
@@ -721,13 +753,17 @@ export const RootNavigator: React.FC = () => {
             }`}
             style={{ willChange: 'opacity' }}
           >
-            <MeStack
-              onLogout={logout}
-              onPlayContent={(contentId) => {
-                console.log('Play content from Me tab:', contentId);
-              }}
-              onDetailOpenChange={handleMeDetailChange}
-            />
+            {(visitedTabs.has('me') || activeTab === 'me') && (
+              <GlobalErrorBoundary isSubView fallbackTitle="Profile Screen View Notice">
+                <MeStack
+                  onLogout={logout}
+                  onPlayContent={(contentId) => {
+                    console.log('Play content from Me tab:', contentId);
+                  }}
+                  onDetailOpenChange={handleMeDetailChange}
+                />
+              </GlobalErrorBoundary>
+            )}
           </div>
         </div>
 

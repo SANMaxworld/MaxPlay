@@ -287,15 +287,23 @@ export const SearchScreen: React.FC<SearchScreenProps> = ({
   };
 
   // Hot lists selection from real Firestore items
-  const hotListItems = contentList
-    .filter(item => item.searchHotSection === activeHotTab)
+  const hotListItems = (contentList || [])
+    .filter(item => item && item.searchHotSection === activeHotTab)
     .sort((a, b) => (a.searchHotPosition || 0) - (b.searchHotPosition || 0));
 
   // Search Results filtering from real Firestore content
-  const filteredResults = contentList.filter((item) => {
-    const matchesQuery = item.title.toLowerCase().includes(query.toLowerCase()) ||
-      item.genres?.some((g) => g.toLowerCase().includes(query.toLowerCase())) ||
-      item.description?.toLowerCase().includes(query.toLowerCase());
+  const filteredResults = (contentList || []).filter((item) => {
+    if (!item) return false;
+    const itemTitle = String(item.title || item.name || '').toLowerCase();
+    const itemDesc = String(item.description || item.subtitle || '').toLowerCase();
+    const cleanQuery = (query || '').toLowerCase().trim();
+
+    const matchesQuery = itemTitle.includes(cleanQuery) ||
+      itemDesc.includes(cleanQuery) ||
+      (Array.isArray(item.genres) && item.genres.some((g: any) => {
+        const gl = typeof g === 'string' ? g.toLowerCase() : typeof g?.name === 'string' ? g.name.toLowerCase() : '';
+        return gl && gl.includes(cleanQuery);
+      }));
 
     if (!matchesQuery) return false;
 
