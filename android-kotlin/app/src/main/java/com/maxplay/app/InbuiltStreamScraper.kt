@@ -70,6 +70,7 @@ class InbuiltStreamScraper(
         ANIMESALT,
         ANIMETWORLD,
         REDFLIX,
+        TOONIX,
         GENERIC
     }
 
@@ -549,6 +550,11 @@ class InbuiltStreamScraper(
                 return ProviderType.REDFLIX
             }
 
+            // Layer 1A-4: Explicit Toonix & Workers.dev domain match
+            if (host.contains("toonix") || host.contains("workers.dev") || host.contains("media.toonix.bond") || url.contains("/api/stream/s/")) {
+                return ProviderType.TOONIX
+            }
+
             // Layer 1B: Explicit Streamtape domain match (must run before generic extension checks)
             if (STREAMTAPE_DOMAIN_KEYWORDS.any { host.contains(it) }) {
                 return ProviderType.STREAMTAPE
@@ -630,6 +636,7 @@ class InbuiltStreamScraper(
                 ProviderType.ANIMESALT -> trimmed
                 ProviderType.ANIMETWORLD -> trimmed
                 ProviderType.REDFLIX -> trimmed
+                ProviderType.TOONIX -> trimmed
                 ProviderType.FILEMOON -> {
                     val newPath = path.replace(Regex("^/d/"), "/e/")
                     "${uri.scheme ?: "https"}://${uri.host}$newPath"
@@ -710,6 +717,7 @@ class InbuiltStreamScraper(
             ProviderType.ANIMESALT -> scrapeAnimeSaltPipeline(trimmed, customHeaders)
             ProviderType.ANIMETWORLD -> scrapeAnimeWorldPipeline(trimmed, customHeaders)
             ProviderType.REDFLIX -> scrapeRedFlixPipeline(trimmed, customHeaders)
+            ProviderType.TOONIX -> scrapeToonixPipeline(trimmed, customHeaders)
             ProviderType.STREAMTAPE -> StreamtapeExtractor(activity, mainWebView).extractStreamSync(trimmed)
             ProviderType.VOE -> scrapeVoePipeline(trimmed, customHeaders)
             ProviderType.FILEMOON -> scrapeFilemoonPipeline(trimmed, customHeaders)
@@ -1197,6 +1205,93 @@ class InbuiltStreamScraper(
             put("ok", false)
             put("provider", ProviderType.REDFLIX.name)
             put("error", "Headless RedFlix stream extraction failed")
+        }
+    }
+
+    /**
+     * =========================================================================
+     * PIPELINE 4: DEDICATED TOONIX HYBRID ENGINE (SSR HLS, Worker HLS, FastCore MP4)
+     * =========================================================================
+     */
+    private fun scrapeToonixPipeline(sourceUrl: String, customHeaders: Map<String, String>): JSONObject {
+        val normalizedUrl = sourceUrl.trim()
+        val ref = "https://toonix.bond/"
+
+        // Case 1: Direct SSR endpoint or Worker endpoint or Direct MP4
+        if (normalizedUrl.contains("/api/stream/s/") && !normalizedUrl.contains("&v=") && (normalizedUrl.contains("?t=") || normalizedUrl.contains("&t="))) {
+            return buildSuccessResponse(normalizedUrl, ref, "toonix_direct_ssr", ProviderType.TOONIX)
+        }
+        if (normalizedUrl.contains("workers.dev/ep/")) {
+            return buildSuccessResponse(normalizedUrl, ref, "toonix_worker_hls", ProviderType.TOONIX)
+        }
+        if (normalizedUrl.contains("workers.dev/hx") || normalizedUrl.endsWith(".mp4")) {
+            return buildSuccessResponse(normalizedUrl, ref, "toonix_direct_mp4", ProviderType.TOONIX)
+        }
+
+        // Case 2: Watch or Show page HTML scrape
+        try {
+            var pageUrl = normalizedUrl
+            if (pageUrl.startsWith("/")) {
+                pageUrl = "https://toonix.bond$pageUrl"
+            }
+            val req = okhttp3.Request.Builder()
+                .url(pageUrl)
+                .header("User-Agent", DEFAULT_USER_AGENT)
+                .header("Referer", "https://toonix.bond/")
+                .build()
+            val resp = okHttpClient.newCall(req).execute()
+            val html = resp.body?.string() ?: ""
+
+            // Tier 1: Next.js SSR Master Manifest (/api/stream/s/<id>?t=...)
+            val ssrMatch = Regex("""/api/stream/s/[^\s"'<>\\]+""").find(html)
+            if (ssrMatch != null) {
+                val cleanPath = ssrMatch.value.replace("&amp;", "&")
+                val stream = if (cleanPath.startsWith("http")) cleanPath else "https://toonix.bond$cleanPath"
+                return buildSuccessResponse(stream, ref, "toonix_ssr_match", ProviderType.TOONIX)
+            }
+
+            // Tier 2: Cloudflare Edge Worker HLS Manifest (/ep/<epId>?t=...)
+            val workerEpMatch = Regex("""https?://[a-zA-Z0-9.-]+\.workers\.dev/ep/[^\s"'<>\\]+""").find(html)
+            if (workerEpMatch != null) {
+                val stream = workerEpMatch.value.replace("&amp;", "&")
+                return buildSuccessResponse(stream, ref, "toonix_worker_ep_match", ProviderType.TOONIX)
+            }
+
+            // Tier 3: Cloudflare FastCore Worker Direct MP4 (/hx?d=...)
+            val workerHxMatch = Regex("""https?://[a-zA-Z0-9.-]+\.workers\.dev/hx\?[^\s"'<>\\]+""").find(html)
+            if (workerHxMatch != null) {
+                val stream = workerHxMatch.value.replace("&amp;", "&")
+                return buildSuccessResponse(stream, ref, "toonix_worker_hx_match", ProviderType.TOONIX)
+            }
+
+            // Tier 3B: Hydrax API Endpoint (/api/hydrax/<id>?t=...) -> yields workers.dev/hx?d=
+            val hydraxMatch = Regex("""/api/hydrax/[^\s"'<>\\]+""").find(html)
+            if (hydraxMatch != null) {
+                val cleanHPath = hydraxMatch.value.replace("&amp;", "&")
+                val hydraxUrl = if (cleanHPath.startsWith("http")) cleanHPath else "https://toonix.bond$cleanHPath"
+                val hReq = okhttp3.Request.Builder()
+                    .url(hydraxUrl)
+                    .header("User-Agent", DEFAULT_USER_AGENT)
+                    .header("Referer", "https://toonix.bond/")
+                    .build()
+                val hResp = okHttpClient.newCall(hReq).execute()
+                val hJsonStr = hResp.body?.string() ?: ""
+                val hObj = JSONObject(hJsonStr)
+                val quals = hObj.optJSONArray("qualities")
+                if (quals != null && quals.length() > 0) {
+                    val firstItem = quals.getJSONObject(0)
+                    val src = firstItem.optString("src")
+                    if (src.isNotBlank()) {
+                        return buildSuccessResponse(src, ref, "toonix_hydrax_match", ProviderType.TOONIX)
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        return JSONObject().apply {
+            put("ok", false)
+            put("provider", ProviderType.TOONIX.name)
+            put("error", "Headless Toonix stream extraction failed")
         }
     }
 
@@ -2126,12 +2221,15 @@ class InbuiltStreamScraper(
     ): JSONObject {
         val isAnimeWorld = provider == ProviderType.ANIMETWORLD || m3u8Url.contains("zephyrix.org") || m3u8Url.contains("zn-grid")
         val isAnimeSalt = provider == ProviderType.ANIMESALT || m3u8Url.contains("ravok.buzz") || m3u8Url.contains("as-cdn")
+        val isToonix = provider == ProviderType.TOONIX || m3u8Url.contains("toonix") || m3u8Url.contains("workers.dev") || m3u8Url.contains("media.toonix.bond")
         val effectiveReferer = if (m3u8Url.contains("ravok.buzz") || m3u8Url.contains("as-cdn")) {
             "https://ravok.buzz/"
         } else if (isAnimeWorld || refererPageUrl.contains("zephyrix") || refererPageUrl.contains("watchanimeworld")) {
             "https://play.zephyrix.org/"
         } else if (isAnimeSalt || refererPageUrl.contains("animesalt")) {
             "https://animesalt.cx/"
+        } else if (isToonix || refererPageUrl.contains("toonix")) {
+            "https://toonix.bond/"
         } else {
             refererPageUrl
         }
@@ -2148,6 +2246,8 @@ class InbuiltStreamScraper(
             CorsFreeWebViewClient.registerStreamReferer("https://as-cdn", "https://ravok.buzz/")
         } else if (isAnimeWorld) {
             CorsFreeWebViewClient.registerStreamReferer("https://play.zephyrix.org/", "https://play.zephyrix.org/")
+        } else if (isToonix) {
+            CorsFreeWebViewClient.registerStreamReferer("https://toonix.bond/", "https://toonix.bond/")
         }
         // Prefetch master .m3u8 immediately on background thread so hls.js gets 0ms master playlist + hot CDN TLS!
         CorsFreeWebViewClient.prefetchMasterPlaylistAsync(m3u8Url, effectiveReferer)

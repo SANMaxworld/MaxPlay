@@ -28,10 +28,11 @@ interface DownloadSelectionModalProps {
   content: ContentItem;
   initialSeasonIndex?: number;
   initialEpisodeIndex?: number;
-  selectedServer?: 'server1' | 'server2' | 'server3';
+  selectedServer?: 'server1' | 'server2' | 'server3' | 'server4';
   activePrimaryUrl?: string;
   activeSecondaryUrl?: string;
   activeTertiaryUrl?: string;
+  activeQuaternaryUrl?: string;
   activeStreamDuration?: number;
   onClose: () => void;
   onSuccessToast?: (msg: string) => void;
@@ -126,6 +127,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
   activePrimaryUrl = '',
   activeSecondaryUrl = '',
   activeTertiaryUrl = '',
+  activeQuaternaryUrl = '',
   activeStreamDuration = 0,
   onClose,
   onSuccessToast,

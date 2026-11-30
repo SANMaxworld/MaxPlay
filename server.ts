@@ -362,6 +362,7 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
   let globalAnimeSaltBaseDomain = "https://animesalt.cx";
   let globalAnimeWorldBaseDomain = "https://watchanimeworld.one";
   let globalRedFlixBaseDomain = "https://redflix.st";
+  let globalToonixBaseDomain = "https://toonix.bond";
 
   // Security: Global SSRF & Private/Metadata Network Guard for all proxy / probe / extract endpoints
   const isBlockedSsrfUrl = (raw: unknown): boolean => {
@@ -3479,6 +3480,123 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     }
   }
 
+  // 🧪 Dedicated Toonix Triple-Engine Hybrid Extractor (SSR HLS, Edge Worker HLS, FastCore MP4)
+  function isToonixUrl(rawUrl: string): boolean {
+    if (!rawUrl || typeof rawUrl !== "string") return false;
+    const lower = rawUrl.toLowerCase().trim();
+    return (
+      lower.includes("toonix.") ||
+      lower.includes("workers.dev/ep/") ||
+      lower.includes("workers.dev/hx") ||
+      lower.includes("hlsfastcore") ||
+      lower.includes("hlsfastnet") ||
+      lower.includes("hlsfasthub") ||
+      lower.includes("hlsfastedge") ||
+      lower.includes("media.toonix.bond") ||
+      /(\/watch\/|\/show\/)/.test(lower)
+    );
+  }
+
+  async function extractToonixStream(rawUrl: string): Promise<{
+    streamUrl: string;
+    tier: 'SSR_HLS' | 'WORKER_HLS' | 'DIRECT_MP4';
+    qualityLinks?: Record<string, string>;
+    isDirectMp4: boolean;
+  }> {
+    let targetUrl = rawUrl.trim();
+    if (targetUrl.startsWith("/")) {
+      const base = (globalToonixBaseDomain || "https://toonix.bond").replace(/\/+$/, "");
+      targetUrl = `${base}${targetUrl}`;
+    }
+
+    // Direct stream URLs
+    if (targetUrl.includes("/api/stream/s/") && !targetUrl.includes("&v=") && (targetUrl.includes("?t=") || targetUrl.includes("&t="))) {
+      return { streamUrl: targetUrl, tier: 'SSR_HLS', isDirectMp4: false };
+    }
+    if (targetUrl.includes("workers.dev/ep/")) {
+      return { streamUrl: targetUrl, tier: 'WORKER_HLS', isDirectMp4: false };
+    }
+    if (targetUrl.includes("workers.dev/hx") || targetUrl.includes(".mp4")) {
+      return { streamUrl: targetUrl, tier: 'DIRECT_MP4', isDirectMp4: true };
+    }
+
+    const response = await fetchUpstreamWithRetry(
+      targetUrl,
+      {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          "Referer": "https://toonix.bond/",
+          "Origin": "https://toonix.bond"
+        }
+      },
+      { timeoutMs: 15000, maxRetries: 2, label: "Toonix Stream Page" }
+    );
+
+    const html = await response.text();
+
+    // Tier 1: Next.js SSR Master Manifest (/api/stream/s/<id>?t=...)
+    const ssrMatch = html.match(/\/api\/stream\/s\/[^\s"'<>\\]+/);
+    if (ssrMatch) {
+      const rawStream = ssrMatch[0].replace(/&amp;/g, "&");
+      const stream = rawStream.startsWith("http") ? rawStream : `https://toonix.bond${rawStream}`;
+      return { streamUrl: stream, tier: 'SSR_HLS', isDirectMp4: false };
+    }
+
+    // Tier 2: Cloudflare Edge Worker HLS Manifest (/ep/<epId>?t=...)
+    const workerEpMatch = html.match(/https?:\/\/[a-zA-Z0-9.-]+\.workers\.dev\/ep\/[^\s"'<>\\]+/);
+    if (workerEpMatch) {
+      const stream = workerEpMatch[0].replace(/&amp;/g, "&");
+      return { streamUrl: stream, tier: 'WORKER_HLS', isDirectMp4: false };
+    }
+
+    // Tier 3: Cloudflare FastCore Worker Direct MP4 (/hx?d=...)
+    const workerHxMatch = html.match(/https?:\/\/[a-zA-Z0-9.-]+\.workers\.dev\/hx\?[^\s"'<>\\]+/);
+    if (workerHxMatch) {
+      const stream = workerHxMatch[0].replace(/&amp;/g, "&");
+      return { streamUrl: stream, tier: 'DIRECT_MP4', isDirectMp4: true };
+    }
+
+    // Tier 3B: Hydrax API Endpoint (/api/hydrax/<id>?t=...) -> yields workers.dev/hx?d=
+    const hydraxMatch = html.match(/\/api\/hydrax\/[^\s"'<>\\]+/);
+    if (hydraxMatch) {
+      const hydraxRaw = hydraxMatch[0].replace(/&amp;/g, "&");
+      const hydraxUrl = hydraxRaw.startsWith("http") ? hydraxRaw : `https://toonix.bond${hydraxRaw}`;
+      try {
+        const hRes = await fetchUpstreamWithRetry(
+          hydraxUrl,
+          {
+            headers: {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+              "Referer": "https://toonix.bond/",
+              "Origin": "https://toonix.bond"
+            }
+          },
+          { timeoutMs: 10000, maxRetries: 2, label: "Toonix Hydrax API" }
+        );
+        if (hRes.ok) {
+          const hData = await hRes.json();
+          if (Array.isArray(hData.qualities) && hData.qualities.length > 0) {
+            const qLinks: Record<string, string> = {};
+            hData.qualities.forEach((q: any) => {
+              if (q.label && q.src) qLinks[q.label] = q.src;
+            });
+            const topStream = hData.qualities[0].src;
+            return {
+              streamUrl: topStream,
+              tier: 'DIRECT_MP4',
+              qualityLinks: qLinks,
+              isDirectMp4: true
+            };
+          }
+        }
+      } catch (err) {
+        console.warn(`[Toonix] Hydrax fetch failed:`, err);
+      }
+    }
+
+    throw new Error("Unable to locate Toonix stream manifest from page content");
+  }
+
   const handleExtractStream = async (req: any, res: any) => {
     try {
       const sourceUrl = (req.body?.url || req.query?.url) as string;
@@ -3785,6 +3903,87 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             success: false,
             error: rfResult.error || "RedFlix stream extraction failed",
             provider: "REDFLIX"
+          });
+          return;
+        }
+      }
+
+      // ====================================================================
+      // 🧪 DEDICATED TOONIX TRIPLE-ENGINE HYBRID FAST PATH (SSR HLS, Worker HLS, FastCore MP4)
+      // ====================================================================
+      if (isToonixUrl(trimmedUrl)) {
+        try {
+          const txResult = await extractToonixStream(trimmedUrl);
+          if (txResult && txResult.streamUrl) {
+            const ttlMs = 25 * 60 * 1000;
+            const expiresAt = now + ttlMs;
+            const host = req.get("host") || "localhost:3000";
+            const reqOrigin = String(req.headers.origin || "");
+            const isExternalCrossOrigin = Boolean(reqOrigin && !reqOrigin.includes(host) && host.includes("hf.space"));
+            const serverOrigin = isExternalCrossOrigin ? `https://${host}` : "";
+            const isDirectMp4 = txResult.isDirectMp4 || txResult.tier === 'DIRECT_MP4' || txResult.streamUrl.includes("/hx") || txResult.streamUrl.includes(".mp4");
+            const refParam = `&referer=${encodeURIComponent("https://toonix.bond/")}`;
+            const proxiedMaster = isDirectMp4
+              ? `${serverOrigin}/proxy/segment?url=${encodeURIComponent(txResult.streamUrl)}${refParam}`
+              : `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(txResult.streamUrl)}${refParam}`;
+
+            const permanentQualityLinks: Record<string, string> = {
+              "1080p": proxiedMaster,
+              "720p": proxiedMaster,
+              "480p": proxiedMaster
+            };
+            const dlQualities = [
+              { id: "1080p", label: "1080p Full HD", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: isDirectMp4 ? "mp4" : "m3u8" },
+              { id: "720p", label: "720p HD Ready", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: isDirectMp4 ? "mp4" : "m3u8" },
+              { id: "480p", label: "480p Standard", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: isDirectMp4 ? "mp4" : "m3u8" }
+            ];
+
+            streamExtractionCache.set(cacheKey, {
+              m3u8Url: proxiedMaster,
+              rawM3u8Url: txResult.streamUrl,
+              rawQualityLinks: permanentQualityLinks,
+              expiresAt,
+              cachedAt: now,
+              qualities: ["1080p", "720p", "480p"],
+              qualityLinks: permanentQualityLinks,
+              downloadQualities: dlQualities,
+              audioTracks: ["Japanese", "English"],
+              duration: 0,
+              isToonix: true,
+              isDirectVideo: isDirectMp4,
+              tier: txResult.tier
+            } as any);
+
+            res.status(200).json({
+              ok: true,
+              success: true,
+              url: proxiedMaster,
+              streamUrl: proxiedMaster,
+              m3u8Url: proxiedMaster,
+              rawM3u8Url: txResult.streamUrl,
+              rawUrl: trimmedUrl,
+              isToonix: true,
+              isDirectVideo: isDirectMp4,
+              isHls: !isDirectMp4,
+              tier: txResult.tier,
+              qualities: ["1080p", "720p", "480p"],
+              qualityLinks: permanentQualityLinks,
+              rawQualityLinks: permanentQualityLinks,
+              downloadQualities: dlQualities,
+              audioTracks: ["Japanese", "English"],
+              provider: "TOONIX",
+              cached: false,
+              expiresAt,
+              remainingSeconds: Math.round(ttlMs / 1000)
+            });
+            return;
+          }
+        } catch (err: any) {
+          res.status(200).json({
+            ok: false,
+            success: false,
+            error: err?.message || "Toonix stream extraction failed",
+            provider: "TOONIX"
           });
           return;
         }
@@ -4358,6 +4557,21 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     res.json({ ok: true, baseDomain: globalRedFlixBaseDomain });
   });
 
+  // 🧪 Toonix Dynamic Base Domain State API
+  app.get(["/api/toonix-domain", "/toonix-domain"], (_req: any, res: any) => {
+    res.json({ ok: true, success: true, baseDomain: globalToonixBaseDomain, domain: globalToonixBaseDomain });
+  });
+  app.post(["/api/toonix-domain", "/toonix-domain"], (req: any, res: any) => {
+    const newDomain = req.body?.baseDomain || req.body?.domain;
+    if (newDomain && typeof newDomain === "string" && newDomain.trim()) {
+      let clean = newDomain.trim();
+      if (!clean.startsWith("http://") && !clean.startsWith("https://")) clean = "https://" + clean;
+      globalToonixBaseDomain = clean.replace(/\/+$/, "");
+      console.log(`[Toonix Config] Updated base domain to: ${globalToonixBaseDomain}`);
+    }
+    res.json({ ok: true, success: true, baseDomain: globalToonixBaseDomain, domain: globalToonixBaseDomain });
+  });
+
   // ⚡ High-Performance Local Persistent Database Cache Endpoints (Zero Firebase Quota Burn)
   const dbCacheFilePath = path.join(process.cwd(), "public", "server_db_cache.json");
   let memoryDbCache: any = null;
@@ -4688,6 +4902,8 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             referer = "https://play.zephyrix.org/";
           } else if (h.includes("rousav.tech") || h.includes("vidbolt.xyz") || h.includes("vidbolt.st") || h.includes("redflix")) {
             referer = "https://vidbolt.st/";
+          } else if (h.includes("toonix") || h.includes("workers.dev") || h.includes("media.toonix.bond")) {
+            referer = "https://toonix.bond/";
           } else if (h.includes("megaplay") || h.includes("nexabloom") || h.includes("distantdaydreams") || h.includes("emeralddrift")) {
             referer = "https://megaplay.buzz/";
           } else {
@@ -4833,6 +5049,8 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             referer = "https://play.zephyrix.org/";
           } else if (h.includes("rousav.tech") || h.includes("vidbolt.xyz") || h.includes("vidbolt.st") || h.includes("redflix")) {
             referer = "https://vidbolt.st/";
+          } else if (h.includes("toonix") || h.includes("workers.dev") || h.includes("media.toonix.bond")) {
+            referer = "https://toonix.bond/";
           } else if (h.includes("megaplay") || h.includes("nexabloom") || h.includes("distantdaydreams") || h.includes("emeralddrift")) {
             referer = "https://megaplay.buzz/";
           } else {
@@ -4922,6 +5140,20 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       }
 
       res.status(upstream.status);
+      if ((targetUrl.includes("workers.dev/a/") || targetUrl.includes("media.toonix.bond/d?") || targetUrl.includes("workers.dev/hx") || targetUrl.includes(".mp4")) && upstream.body) {
+        const isMp4 = targetUrl.includes("/hx") || targetUrl.includes(".mp4");
+        res.setHeader("Content-Type", isMp4 ? "video/mp4" : "video/mp2t");
+        const { Readable } = await import("stream");
+        const nodeStream = Readable.fromWeb(upstream.body as any);
+        nodeStream.on("error", () => {
+          try { if (!res.writableEnded) res.end(); } catch {}
+        });
+        req.on("close", () => {
+          try { nodeStream.destroy(); } catch {}
+        });
+        return nodeStream.pipe(res);
+      }
+
       if (isVidBoltOrRedFlix) {
         const arrayBuf = await upstream.arrayBuffer();
         let buffer = Buffer.from(arrayBuf);

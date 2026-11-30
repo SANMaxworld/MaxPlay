@@ -17,7 +17,8 @@ export interface DownloadTask {
   videoUrl?: string;
   secondaryVideoUrl?: string;
   tertiaryVideoUrl?: string;
-  selectedServer?: 'server1' | 'server2' | 'server3';
+  quaternaryVideoUrl?: string;
+  selectedServer?: 'server1' | 'server2' | 'server3' | 'server4';
   status: 'queued' | 'downloading' | 'paused' | 'completed' | 'failed';
   bytesDownloaded: number;
   totalBytes: number;
@@ -191,7 +192,8 @@ class DownloadManagerService {
     videoUrl: string;
     secondaryVideoUrl?: string;
     tertiaryVideoUrl?: string;
-    selectedServer?: 'server1' | 'server2' | 'server3';
+    quaternaryVideoUrl?: string;
+    selectedServer?: 'server1' | 'server2' | 'server3' | 'server4';
     estimatedBytes?: number;
   }): DownloadTask {
     const storageKey = this.buildStorageKey(params);

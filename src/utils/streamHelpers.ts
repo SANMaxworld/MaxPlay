@@ -1,6 +1,6 @@
-export type ServerSelectionId = 'server1' | 'server2' | 'server3';
+export type ServerSelectionId = 'server1' | 'server2' | 'server3' | 'server4';
 
-export type StreamProviderKind = 'VOE' | 'BYSE' | 'STREAMTAPE' | 'DIRECT';
+export type StreamProviderKind = 'VOE' | 'BYSE' | 'STREAMTAPE' | 'TOONIX' | 'DIRECT';
 
 /**
  * Classifies a media source URL into one of MaxPlay's core provider pipelines.
@@ -9,6 +9,14 @@ export function classifyStreamProvider(rawUrl?: string | null): StreamProviderKi
   if (!rawUrl || typeof rawUrl !== 'string') return 'DIRECT';
   const lower = rawUrl.toLowerCase().trim();
   if (!lower) return 'DIRECT';
+
+  if (
+    lower.includes('toonix') ||
+    lower.includes('workers.dev') ||
+    lower.includes('media.toonix.bond')
+  ) {
+    return 'TOONIX';
+  }
 
   if (
     lower.includes('streamtape.') ||
@@ -72,7 +80,9 @@ export function isDirectProgressiveStreamUrl(rawUrl?: string | null): boolean {
     pathPart.endsWith('.webm') ||
     lower.includes('/get_video') ||
     lower.includes('tapecontent.net') ||
-    lower.includes('/api/stream-proxy')
+    lower.includes('/api/stream-proxy') ||
+    lower.includes('/hx?d=') ||
+    lower.includes('media.toonix.bond/d?')
   );
 }
 

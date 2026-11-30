@@ -33,9 +33,9 @@ interface SoloLevelingSelectorModalProps {
   onClose: () => void;
   triggerRef?: React.RefObject<HTMLElement | null>;
   type: 'language' | 'season' | 'quality' | 'server';
-  selectedServer?: 'server1' | 'server2' | 'server3';
-  availableServers?: ('server1' | 'server2' | 'server3')[];
-  onSelectServer?: (server: 'server1' | 'server2' | 'server3') => void;
+  selectedServer?: 'server1' | 'server2' | 'server3' | 'server4';
+  availableServers?: ('server1' | 'server2' | 'server3' | 'server4')[];
+  onSelectServer?: (server: 'server1' | 'server2' | 'server3' | 'server4') => void;
   isAnime?: boolean;
   // Language props
   languages?: string[];
@@ -278,6 +278,14 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                       description: 'Dedicated 16-Track HD Multi-Audio Stream',
                       pill: '03',
                     },
+                    {
+                      id: 'server4' as const,
+                      name: 'Server 4 (Toonix Hybrid)',
+                      icon: 'radio',
+                      badge: '🧪 Hybrid',
+                      description: 'Triple-Engine Hybrid (SSR, Worker HLS & MP4)',
+                      pill: '04',
+                    },
                   ];
 
                   const serverOptions = (availableServers && availableServers.length > 0)
@@ -288,6 +296,7 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                     const isSelected = selectedServer === srv.id;
                     const isGold = srv.id === 'server2';
                     const isRed = srv.id === 'server3';
+                    const isCyan = srv.id === 'server4';
 
                     return (
                       <div
@@ -302,6 +311,8 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                               ? 'bg-gradient-to-r from-[#F59E0B]/20 via-[#D97706]/15 to-transparent border-[#F59E0B] shadow-[0_0_15px_rgba(245,158,11,0.25)]'
                               : isRed
                               ? 'bg-gradient-to-r from-[#EF4444]/20 via-[#DC2626]/15 to-transparent border-[#EF4444] shadow-[0_0_15px_rgba(239,68,68,0.2)]'
+                              : isCyan
+                              ? 'bg-gradient-to-r from-[#0284C7]/20 via-[#0369A1]/15 to-transparent border-[#38BDF8] shadow-[0_0_15px_rgba(56,189,248,0.25)]'
                               : 'bg-gradient-to-r from-[#8B5CF6]/20 via-[#6366F1]/15 to-transparent border-[#8B5CF6] shadow-[0_0_15px_rgba(139,92,246,0.2)]'
                             : 'bg-[#181920] hover:bg-[#1e2029] border-white/10'
                         }`}
@@ -314,6 +325,8 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                                   ? 'bg-gradient-to-br from-[#F59E0B] to-[#D97706] text-black shadow'
                                   : isRed
                                   ? 'bg-gradient-to-br from-[#EF4444] to-[#B91C1C] text-white shadow'
+                                  : isCyan
+                                  ? 'bg-gradient-to-br from-[#0284C7] to-[#38BDF8] text-white shadow'
                                   : 'bg-gradient-to-br from-[#A855F7] to-[#6366F1] text-white shadow'
                                 : 'bg-white/5 text-zinc-400 border border-white/10'
                             }`}
@@ -322,6 +335,8 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                               <Globe className={`w-4 h-4 ${isSelected ? 'text-black' : 'text-amber-400'}`} />
                             ) : srv.icon === 'shield' ? (
                               <Shield className={`w-4 h-4 ${isSelected ? 'text-white' : 'text-red-400'}`} />
+                            ) : srv.icon === 'radio' ? (
+                              <Radio className={`w-4 h-4 ${isSelected ? 'text-white' : 'text-sky-400'}`} />
                             ) : (
                               <Zap className={`w-4 h-4 ${isSelected ? 'fill-current text-white' : 'text-purple-400'}`} />
                             )}
@@ -330,7 +345,7 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="font-bold text-sm text-white truncate flex items-center gap-1.5">
-                                {srv.icon === 'globe' ? '🌍' : srv.icon === 'shield' ? '🛡️' : '⚡'} {srv.name}
+                                {srv.icon === 'globe' ? '🌍' : srv.icon === 'shield' ? '🛡️' : srv.icon === 'radio' ? '🧪' : '⚡'} {srv.name}
                               </span>
                               {srv.badge ? (
                                 <span
@@ -338,6 +353,8 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                                     isSelected
                                       ? isGold
                                         ? 'bg-[#F59E0B]/25 text-amber-200 border border-[#F59E0B]/50'
+                                        : isCyan
+                                        ? 'bg-[#0284C7]/25 text-sky-200 border border-[#38BDF8]/50'
                                         : 'bg-[#8B5CF6]/25 text-purple-200 border border-[#8B5CF6]/50'
                                       : 'bg-white/5 text-zinc-400 border border-white/10'
                                   }`}
@@ -349,6 +366,8 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                                 <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded border ${
                                   isGold
                                     ? 'bg-[#F59E0B]/20 text-amber-300 border-amber-500/40'
+                                    : isCyan
+                                    ? 'bg-[#0284C7]/20 text-sky-300 border-sky-500/40'
                                     : 'bg-white/10 text-white/80 border-white/15'
                                 }`}>
                                   ACTIVE
@@ -367,6 +386,8 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                                   ? 'border-[#F59E0B] bg-[#F59E0B] text-black'
                                   : isRed
                                   ? 'border-[#EF4444] bg-[#EF4444] text-white'
+                                  : isCyan
+                                  ? 'border-[#38BDF8] bg-[#0284C7] text-white'
                                   : 'border-[#A855F7] bg-[#A855F7] text-white'
                                 : 'border-zinc-500 bg-transparent'
                             }`}

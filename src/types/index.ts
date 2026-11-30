@@ -85,6 +85,17 @@ export interface ContentItem {
   redflixDownloadQualities?: any[];
   tertiaryVideoUrl?: string;
   tertiaryServerUrl?: string;
+  // 🧪 NEW: Toonix Production Properties (Additive & Non-Breaking)
+  isToonix?: boolean;
+  toonixUrl?: string;
+  toonixBaseDomain?: string;
+  toonixTier?: 'SSR_HLS' | 'WORKER_HLS' | 'DIRECT_MP4';
+  toonixQualityLinks?: Record<string, string>;
+  toonixAudioTracks?: string[];
+  toonixDownloadQualities?: any[];
+  quaternaryVideoUrl?: string;
+  quaternaryServerUrl?: string;
+  quaternaryQualityLinks?: Record<string, string>;
   isSmartHls?: boolean;
   qualityLinks?: Record<string, string>;
   secondaryQualityLinks?: Record<string, string>;
@@ -141,6 +152,17 @@ export interface Episode {
   redflixDownloadQualities?: any[];
   tertiaryVideoUrl?: string;
   tertiaryServerUrl?: string;
+  // 🧪 NEW: Toonix Production Properties (Additive & Non-Breaking)
+  isToonix?: boolean;
+  toonixUrl?: string;
+  toonixBaseDomain?: string;
+  toonixTier?: 'SSR_HLS' | 'WORKER_HLS' | 'DIRECT_MP4';
+  toonixQualityLinks?: Record<string, string>;
+  toonixAudioTracks?: string[];
+  toonixDownloadQualities?: any[];
+  quaternaryVideoUrl?: string;
+  quaternaryServerUrl?: string;
+  quaternaryQualityLinks?: Record<string, string>;
   isSmartHls?: boolean;
   qualityLinks?: Record<string, string>;
   secondaryQualityLinks?: Record<string, string>;

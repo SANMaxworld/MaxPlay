@@ -1,4 +1,4 @@
-export type StreamServerId = 'server1' | 'server2' | 'server3';
+export type StreamServerId = 'server1' | 'server2' | 'server3' | 'server4';
 
 const INVALID_URL_PLACEHOLDERS = new Set([
   '',
@@ -103,6 +103,7 @@ export interface ServerLinkAvailability {
   server1: boolean;
   server2: boolean;
   server3: boolean;
+  server4?: boolean;
 }
 
 /**
@@ -117,10 +118,12 @@ export function resolveServerWhenMissingOrCorrupt(
   if (desiredServer === 'server1' && availability.server1) return 'server1';
   if (desiredServer === 'server2' && availability.server2) return 'server2';
   if (desiredServer === 'server3' && availability.server3) return 'server3';
+  if (desiredServer === 'server4' && availability.server4) return 'server4';
 
   if (availability.server1) return 'server1';
   if (availability.server2) return 'server2';
   if (availability.server3) return 'server3';
+  if (availability.server4) return 'server4';
 
   return desiredServer;
 }

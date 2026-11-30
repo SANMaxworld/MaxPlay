@@ -2005,6 +2005,70 @@
                 <div id="movie-redflix-status" style="display:none; margin-top:10px;"></div>
               </div>
 
+              <!-- 🧪 TOONIX TRIPLE-ENGINE HYBRID MODE TOGGLE BANNER -->
+              <div id="toonix-mode-box" style="background:linear-gradient(135deg, rgba(2,132,199,0.18), rgba(3,105,161,0.15)); border:1px solid rgba(56,189,248,0.45); border-radius:14px; padding:16px 20px; margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; box-shadow:0 4px 20px rgba(2,132,199,0.15);">
+                <div style="display:flex; align-items:center; gap:14px; flex:1; min-width:260px;">
+                  <div style="width:42px; height:42px; border-radius:10px; background:linear-gradient(135deg, #0284C7, #38BDF8); display:flex; align-items:center; justify-content:center; flex-shrink:0; box-shadow:0 0 15px rgba(56,189,248,0.5);">
+                    <span style="font-size:22px;">🧪</span>
+                  </div>
+                  <div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <span style="font-size:15px; font-weight:800; color:#fff; letter-spacing:0.3px;">🧪 Toonix Hybrid Engine Mode</span>
+                      <span id="toonix-mode-badge" style="font-size:10px; font-weight:800; text-transform:uppercase; padding:2px 8px; border-radius:10px; background:rgba(255,255,255,0.1); color:#aaa; letter-spacing:0.5px;">OFF</span>
+                    </div>
+                    <p style="font-size:12px; color:var(--text-secondary); margin:3px 0 0 0; line-height:1.4;">
+                      Triple-Engine Hybrid Engine for Anime & Cartoons. Supports Tier 1 SSR HLS, Tier 2 Edge Worker HLS, and Tier 3 FastCore MP4.
+                    </p>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:12px;">
+                  <span id="toonix-toggle-status-label" style="font-size:12px; font-weight:700; color:var(--text-tertiary);">Standard Server Mode</span>
+                  <label class="switch" style="position:relative; display:inline-block; width:50px; height:26px; margin:0; cursor:pointer;">
+                    <input type="checkbox" id="toonix-mode-toggle" onchange="toggleToonixMode(this.checked)" style="opacity:0; width:0; height:0;">
+                    <span class="slider round" style="position:absolute; cursor:pointer; top:0; left:0; right:0; bottom:0; background-color:#374151; transition:.3s; border-radius:26px;"></span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- 🧪 TOONIX BASE DOMAIN & SECURITY CONFIG -->
+              <div id="toonix-base-domain-box" style="display:none; background:rgba(2,132,199,0.1); border:1px solid rgba(56,189,248,0.35); border-radius:12px; padding:12px 18px; margin-bottom:18px; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:240px;">
+                  <i class="fa-solid fa-shield-halved" style="color:#38BDF8; font-size:18px;"></i>
+                  <div>
+                    <span style="font-size:13px; font-weight:800; color:#BAE6FD;">Toonix Base Domain (Dynamic Domain Security)</span>
+                    <p style="font-size:11px; color:var(--text-tertiary); margin:2px 0 0 0; line-height:1.4;">
+                      If Toonix changes domains, update this setting. Relative episode links (like <code>/watch/slug</code> or <code>/show/slug/1/1</code>) will auto-join against this domain!
+                    </p>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <input type="text" id="admin-toonix-base-domain" class="input-control" value="https://toonix.bond" placeholder="https://toonix.bond" style="font-family:monospace; font-size:12px; height:34px; width:220px; border-color:rgba(56,189,248,0.4);">
+                  <button type="button" class="btn-primary" onclick="saveAdminToonixBaseDomain()" style="height:34px; padding:0 12px; font-size:11px; font-weight:700; white-space:nowrap; display:inline-flex; align-items:center; gap:5px; background:linear-gradient(135deg, #0284C7, #38BDF8); border:none;">
+                    <i class="fa-solid fa-floppy-disk"></i> Save Domain
+                  </button>
+                </div>
+              </div>
+
+              <!-- 🧪 TOONIX SINGLE MOVIE STREAM CONTAINER -->
+              <div id="movie-toonix-container" style="display:none; background:rgba(2,132,199,0.08); border:1px solid rgba(56,189,248,0.45); border-radius:14px; padding:18px; margin-bottom:20px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                  <label class="form-label" style="font-size:12px; font-weight:800; color:#BAE6FD; margin:0; display:flex; align-items:center; gap:6px;">
+                    <span style="font-size:14px;">🧪</span> 🧪 Toonix Master Stream Link (Hybrid HLS / MP4)
+                    <span style="font-size:9px; background:rgba(2,132,199,0.3); color:#fff; border:1px solid rgba(56,189,248,0.6); padding:2px 8px; border-radius:4px; font-weight:800;">TRIPLE HYBRID</span>
+                  </label>
+                  <div style="display:flex; gap:8px;">
+                    <button type="button" id="btn-verify-movie-toonix" class="btn-primary" onclick="verifyToonixMovieMasterStream()" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg, #0284C7, #38BDF8); border:none;">
+                      <i class="fa-solid fa-play"></i> Verify Toonix
+                    </button>
+                    <button type="button" class="btn-secondary" onclick="clearMovieToonix()" title="Clear Toonix" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#38BDF8; border-color:rgba(56,189,248,0.35);">
+                      <i class="fa-solid fa-trash-can"></i> Clear
+                    </button>
+                  </div>
+                </div>
+                <input type="text" id="movie-toonix-url" class="input-control" placeholder="Paste Toonix Watch URL (e.g. https://toonix.bond/watch/... or /show/...)" style="font-family:monospace; font-size:12px; height:38px; border-color:rgba(56,189,248,0.4);">
+                <div id="movie-toonix-status" style="display:none; margin-top:10px;"></div>
+              </div>
+
               <!-- SMART HLS SINGLE MOVIE STREAM CONTAINER (ACTIVE WHEN TOGGLE IS ON AND MODE IS MOVIE) -->
               <div id="movie-hls-container" style="display:none; background:var(--bg-tertiary); border:1px solid rgba(168,85,247,0.3); border-radius:14px; padding:18px; margin-bottom:20px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
@@ -2362,6 +2426,18 @@
                       <span style="font-size:10px; font-family:monospace; color:#F87171;">Base: <span id="bulk-redflix-domain-badge">https://redflix.st</span></span>
                     </div>
                     <textarea id="bulk-redflix-links-input" class="input-control" rows="4" placeholder="https://img.rousav.tech/media/.../index.m3u8?api_key=...&#10;https://redflix.st/play?id=65942&type=tv&s=1&e=2&#10;or /play?id=65942&type=tv&s=1&e=1..." style="font-family:monospace; font-size:12px; width:100%; border-color:rgba(239,68,68,0.4); resize:vertical;"></textarea>
+                  </div>
+
+                  <!-- 🧪 CONTAINER 4: TOONIX BULK BOX (Visible when Toonix Mode is ON) -->
+                  <div id="bulk-box-toonix-wrapper" style="display:none; margin-bottom:12px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                      <label style="font-size:12px; font-weight:800; color:#BAE6FD; display:flex; align-items:center; gap:6px;">
+                        <span style="font-size:14px;">🧪</span> 🧪 Box 4: Toonix Season Links (Triple-Engine Hybrid)
+                        <span class="badge" style="background:rgba(2,132,199,0.25); color:#BAE6FD; font-size:9px; padding:2px 8px; border-radius:4px; font-weight:800; margin-left:6px;">HYBRID HLS / MP4</span>
+                      </label>
+                      <span style="font-size:10px; font-family:monospace; color:#38BDF8;">Base: <span id="bulk-toonix-domain-badge">https://toonix.bond</span></span>
+                    </div>
+                    <textarea id="bulk-toonix-links-input" class="input-control" rows="4" placeholder="https://toonix.bond/watch/death-note-relight-2-ls-successors&#10;/show/shin-chan/1/2&#10;https://toonix.bond/show/beyblade/1/1..." style="font-family:monospace; font-size:12px; width:100%; border-color:rgba(56,189,248,0.4); resize:vertical;"></textarea>
                   </div>
 
                   <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
@@ -6007,6 +6083,15 @@
         var unlistedTag = isUnlisted
           ? `<span style="background:rgba(245,158,11,0.18); color:#FBBF24; border:1px solid rgba(245,158,11,0.45); font-size:9px; font-weight:800; padding:2px 6px; border-radius:4px; margin-left:6px; vertical-align:middle;"><i class="fa-solid fa-eye-slash"></i> UNLISTED</span>`
           : '';
+        var engineTag = item.isAnimeSalt
+          ? `<span style="background:rgba(139,92,246,0.2); color:#C084FC; border:1px solid rgba(139,92,246,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">⚡ AnimeSalt</span>`
+          : item.isAnimeWorld
+          ? `<span style="background:rgba(6,182,212,0.2); color:#38BDF8; border:1px solid rgba(6,182,212,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">🌍 AnimeWorld</span>`
+          : item.isRedFlix
+          ? `<span style="background:rgba(239,68,68,0.2); color:#F87171; border:1px solid rgba(239,68,68,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">🔴 RedFlix</span>`
+          : item.isToonix
+          ? `<span style="background:rgba(2,132,199,0.2); color:#38BDF8; border:1px solid rgba(56,189,248,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">🧪 Toonix</span>`
+          : '';
         var toggleVisBtnText = isUnlisted ? '<i class="fa-solid fa-eye"></i> List' : '<i class="fa-solid fa-eye-slash"></i> Unlist';
         var toggleVisBtnStyle = isUnlisted
           ? 'height:32px; padding:0 10px; font-size:11px; color:#34D399; border-color:rgba(16,185,129,0.4);'
@@ -6029,7 +6114,7 @@
             <td style="display:flex; align-items:center; gap:12px;">
               <img src="${item.posterUrl}" onerror="this.src='https://via.placeholder.com/80x120'" style="width:40px; height:56px; border-radius:6px; object-fit:cover;">
               <div>
-                <div style="font-weight:700; font-size:13px;">${item.title || 'Untitled'}${unlistedTag}</div>
+                <div style="font-weight:700; font-size:13px;">${item.title || 'Untitled'}${engineTag}${unlistedTag}</div>
                 <div style="font-size:11px; color:var(--text-tertiary);">ID: ${id}</div>
               </div>
             </td>
@@ -6056,7 +6141,7 @@
               <span style="position:absolute; top:10px; right:10px; background:rgba(0,0,0,0.75); backdrop-filter:blur(4px); color:var(--accent-amber); font-size:11px; font-weight:700; padding:4px 8px; border-radius:8px; border:1px solid rgba(245,158,11,0.3);"><i class="fa-solid fa-star"></i> ${item.rating || '9.5'}</span>
             </div>
             <div style="padding:14px 14px 10px 14px; flex:1; display:flex; flex-direction:column; gap:6px;">
-              <div style="font-weight:700; font-size:15px; color:var(--text-primary); text-overflow:ellipsis; overflow:hidden; white-space:nowrap;" title="${item.title || 'Untitled'}">${item.title || 'Untitled'}</div>
+              <div style="font-weight:700; font-size:15px; color:var(--text-primary); text-overflow:ellipsis; overflow:hidden; white-space:nowrap;" title="${item.title || 'Untitled'}">${item.title || 'Untitled'}${engineTag}</div>
               <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--text-tertiary);">
                 <span><i class="fa-regular fa-calendar" style="margin-right:4px;"></i>${item.year || '2025'}</span>
                 <span style="font-size:10px; font-family:monospace;">ID: ${id}</span>
@@ -6578,6 +6663,11 @@
       if ((item.isRedFlix || item.redflixUrl) && item.type === 'movie') {
         const movieRedFlixInp = document.getElementById('movie-redflix-url');
         if (movieRedFlixInp) movieRedFlixInp.value = item.redflixUrl || item.tertiaryVideoUrl || '';
+      }
+      window.toggleToonixMode(Boolean(item.isToonix || item.toonixUrl || (firstSeriesEp && (firstSeriesEp.isToonix || firstSeriesEp.toonixUrl))));
+      if ((item.isToonix || item.toonixUrl) && item.type === 'movie') {
+        const movieToonixInp = document.getElementById('movie-toonix-url');
+        if (movieToonixInp) movieToonixInp.value = item.toonixUrl || item.quaternaryVideoUrl || '';
       }
 
       // Video Links / Episodes
@@ -7754,6 +7844,345 @@
       showToast(`Episode ${epIdx + 1} RedFlix stream cleared`);
     };
 
+    // ============================================================================
+    // 🧪 TOONIX TRIPLE-ENGINE HYBRID STATE & CONTROLLER (SSR HLS / Worker HLS / FastCore MP4)
+    // ============================================================================
+    window.isToonixMode = localStorage.getItem('maxplay_toonix_mode') === 'true';
+
+    window.toggleToonixMode = function(enabled) {
+      window.isToonixMode = !!enabled;
+      localStorage.setItem('maxplay_toonix_mode', window.isToonixMode ? 'true' : 'false');
+      const toggle = document.getElementById('toonix-mode-toggle');
+      if (toggle && toggle.checked !== window.isToonixMode) {
+        toggle.checked = window.isToonixMode;
+      }
+      const badge = document.getElementById('toonix-mode-badge');
+      const statusLabel = document.getElementById('toonix-toggle-status-label');
+      if (badge) {
+        badge.innerText = window.isToonixMode ? 'ACTIVE' : 'OFF';
+        badge.style.background = window.isToonixMode ? 'rgba(56,189,248,0.35)' : 'rgba(255,255,255,0.1)';
+        badge.style.color = window.isToonixMode ? '#BAE6FD' : '#aaa';
+      }
+      if (statusLabel) {
+        statusLabel.innerText = window.isToonixMode ? '🧪 Toonix Hybrid Engine Active' : 'Standard Server Mode';
+        statusLabel.style.color = window.isToonixMode ? '#38BDF8' : 'var(--text-tertiary)';
+      }
+
+      const domainBox = document.getElementById('toonix-base-domain-box');
+      if (domainBox) domainBox.style.display = window.isToonixMode ? 'flex' : 'none';
+
+      window.applyHlsModeVisibility();
+
+      if (window.currentUploadMode !== 'movie') {
+        window.renderEpisodesList();
+      }
+    };
+
+    window.getToonixBaseDomain = function() {
+      let saved = (localStorage.getItem('maxplay_toonix_base_domain') || 'https://toonix.bond').trim();
+      if (!saved) saved = 'https://toonix.bond';
+      return saved.replace(/\/+$/, '');
+    };
+
+    window.saveAdminToonixBaseDomain = async function() {
+      const inp = document.getElementById('admin-toonix-base-domain');
+      let val = inp ? inp.value.trim() : '';
+      if (!val) val = 'https://toonix.bond';
+      if (!val.startsWith('http://') && !val.startsWith('https://')) {
+        val = 'https://' + val;
+      }
+      val = val.replace(/\/+$/, '');
+      localStorage.setItem('maxplay_toonix_base_domain', val);
+      if (inp) inp.value = val;
+      try {
+        await fetch('/api/toonix-domain', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ baseDomain: val, domain: val })
+        });
+      } catch (_) {}
+      const badge = document.getElementById('bulk-toonix-domain-badge');
+      if (badge) badge.innerText = val;
+      showToast('Toonix Base Domain saved: ' + val);
+    };
+
+    window.resolveToonixUrl = function(rawPathOrUrl) {
+      if (!rawPathOrUrl || typeof rawPathOrUrl !== 'string') return '';
+      const trimmed = rawPathOrUrl.trim();
+      if (/^https?:\/\//i.test(trimmed)) {
+        return trimmed;
+      }
+      const base = window.getToonixBaseDomain();
+      const path = trimmed.startsWith('/') ? trimmed : '/' + trimmed;
+      return base + path;
+    };
+
+    window.verifyToonixMovieMasterStream = async function() {
+      const inp = document.getElementById('movie-toonix-url');
+      const statusEl = document.getElementById('movie-toonix-status');
+      const btn = document.getElementById('btn-verify-movie-toonix');
+      const rawInput = inp?.value.trim();
+      if (!rawInput) {
+        showToast('Please enter a Toonix watch URL first!');
+        return;
+      }
+      const rawUrl = window.resolveToonixUrl(rawInput);
+
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying...';
+      }
+      if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.innerHTML = '<span style="color:#38BDF8;"><i class="fa-solid fa-spinner fa-spin"></i> Resolving Toonix triple-engine stream (SSR HLS, Worker HLS & FastCore MP4)...</span>';
+      }
+
+      try {
+        let result = null;
+        let lastErr = '';
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (attempt > 0) {
+            if (statusEl) statusEl.innerHTML = `<span style="color:#FBBF24;"><i class="fa-solid fa-rotate-right fa-spin"></i> Retrying verification (attempt 2/2)...</span>`;
+            await new Promise(r => setTimeout(r, 900));
+          }
+          try {
+            result = await window.probeSingleQualityBoxSmart(rawUrl, '', 0);
+            if (result && result.ok) break;
+            lastErr = (result && result.error) || 'Stream extraction returned empty result';
+          } catch (probeErr) {
+            lastErr = (probeErr && probeErr.message) || 'Network or extractor error';
+          }
+        }
+
+        if (result && result.ok) {
+          const permanentUrl = (result && result.correctedUrl) ? result.correctedUrl : (result.rawUrl || rawUrl);
+          if (result && result.correctedUrl && inp && inp.value.trim() !== result.correctedUrl) {
+            inp.value = result.correctedUrl;
+          }
+          const qualities = (result.qualities && result.qualities.length > 0) ? result.qualities : ['1080p', '720p', '480p'];
+          const audioTracks = (result.audioTracks && result.audioTracks.length > 0) ? result.audioTracks : ["Japanese", "English"];
+          const qMap = {};
+          qualities.forEach(q => { qMap[q] = permanentUrl; });
+
+          window.extractedMovieToonixM3u8Url = result.m3u8Url || result.url || permanentUrl;
+          window.extractedMovieToonixQualities = qualities;
+          window.extractedMovieToonixQualityLinks = qMap;
+          window.extractedMovieToonixAudioTracks = audioTracks;
+
+          // If in pure Toonix mode, set primary movie fields
+          if (window.isToonixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode) {
+            window.extractedMovieM3u8Url = result.m3u8Url || result.url || permanentUrl;
+            window.extractedMovieQualities = qualities;
+            window.extractedMovieQualityLinks = qMap;
+            window.extractedMovieAudioTracks = audioTracks;
+          }
+
+          if (statusEl) {
+            statusEl.innerHTML = `
+              <div style="background:rgba(2,132,199,0.12); border:1px solid rgba(56,189,248,0.4); border-radius:8px; padding:10px 12px; margin-top:8px;">
+                <div style="color:#38BDF8; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between;">
+                  <span><i class="fa-solid fa-circle-check"></i> Toonix Hybrid Stream Verified Successfully!</span>
+                  <span style="font-size:9px; background:rgba(2,132,199,0.25); color:#BAE6FD; padding:1px 6px; border-radius:99px;">${result.tier || 'HYBRID'}</span>
+                </div>
+                <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5;">
+                  <b>Qualities:</b> ${qualities.join(', ')}<br/>
+                  <b>Audio Tracks:</b> ${audioTracks.join(', ')}<br/>
+                  <b>Master Stream:</b> <span style="font-family:monospace; color:#BAE6FD;">${window.extractedMovieToonixM3u8Url}</span>
+                </div>
+              </div>
+            `;
+          }
+          showToast('Toonix Hybrid Stream verified successfully!');
+        } else {
+          if (statusEl) {
+            const errMsg = lastErr || 'Could not resolve Toonix stream';
+            statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
+              ? window.renderAdminVerifyErrorHtml('Movie Toonix Verification Failed', errMsg, 'verifyToonixMovieMasterStream()')
+              : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Verification failed: ${errMsg}</span>`;
+          }
+        }
+      } catch (err) {
+        if (statusEl) {
+          const errMsg = (err && err.message) || 'Stream extraction network error';
+          statusEl.style.display = 'block';
+          statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
+            ? window.renderAdminVerifyErrorHtml('Movie Toonix Verification Error', errMsg, 'verifyToonixMovieMasterStream()')
+            : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Error: ${errMsg}</span>`;
+        }
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-play"></i> Verify Toonix';
+        }
+      }
+    };
+
+    window.clearMovieToonix = function() {
+      const inp = document.getElementById('movie-toonix-url');
+      if (inp) inp.value = '';
+      const statusEl = document.getElementById('movie-toonix-status');
+      if (statusEl) { statusEl.innerHTML = ''; statusEl.style.display = 'none'; }
+      window.extractedMovieToonixQualityLinks = {};
+      window.extractedMovieToonixQualities = [];
+      window.extractedMovieToonixAudioTracks = [];
+      showToast('Toonix movie stream cleared');
+    };
+
+    window.renderEpisodeToonixStatusHtml = function(ep, epIdx, epTxUrl, engineLabel) {
+      if (!ep) return '';
+      const langs = Array.isArray(ep.toonixAudioTracks) && ep.toonixAudioTracks.length > 0
+        ? ep.toonixAudioTracks
+        : (Array.isArray(ep.audioTracks) && ep.audioTracks.length > 0 ? ep.audioTracks : ["Japanese", "English"]);
+      const sourceUrl = epTxUrl || ep.quaternaryVideoUrl || ep.quaternaryServerUrl || ep.toonixUrl || '';
+      return `
+        <div style="background:rgba(2,132,199,0.12); border:1px solid rgba(56,189,248,0.4); border-radius:8px; padding:10px 12px; margin-top:8px;">
+          <div style="color:#38BDF8; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+            <span><i class="fa-solid fa-circle-check"></i> Toonix Stream Verified Successfully!</span>
+            ${engineLabel ? `<span style="font-size:9px; background:rgba(2,132,199,0.18); color:#38BDF8; padding:1px 6px; border-radius:99px;">${engineLabel}</span>` : ''}
+          </div>
+          <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5;">
+            <b>Audio Tracks (${langs.length}):</b> ${langs.join(', ')}<br/>
+            <b>Source Link:</b> <span style="font-family:monospace; color:#BAE6FD;">${sourceUrl}</span>
+          </div>
+        </div>
+      `;
+    };
+
+    window.verifyEpisodeToonix = async function(btn, epIdx) {
+      const card = btn ? btn.closest('.episode-card') : document.querySelectorAll('#season-episodes-list .episode-card')[epIdx];
+      if (!card) return false;
+      const effBtn = btn || card.querySelector('.btn-ep-verify-toonix') || { disabled: false, innerHTML: '' };
+      const inp = card.querySelector('.ep-toonix-input');
+      const statusEl = card.querySelector('.ep-toonix-status');
+      const rawInput = inp?.value.trim();
+      if (!rawInput) {
+        showToast(`Please enter Toonix watch URL for Episode ${epIdx + 1} first!`);
+        return false;
+      }
+      const rawUrl = typeof window.resolveToonixUrl === 'function' ? window.resolveToonixUrl(rawInput) : rawInput;
+
+      effBtn.disabled = true;
+      effBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying...';
+      if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.innerHTML = '<span style="color:#38BDF8;"><i class="fa-solid fa-spinner fa-spin"></i> Resolving Toonix stream...</span>';
+      }
+
+      const activeSeason = window.seasonsData[window.currentSeasonIdx];
+      const ep = activeSeason?.episodes?.[epIdx];
+      const cardDurSec = typeof window.parseDurationStringToSeconds === 'function'
+        ? window.parseDurationStringToSeconds(card.querySelector('.ep-input-dur')?.value || ep?.duration || 0, false)
+        : Number(ep?.duration || 0);
+
+      try {
+        let result = null;
+        let lastErr = '';
+
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (attempt > 0) {
+            if (statusEl) {
+              statusEl.innerHTML = `<span style="color:#FBBF24;"><i class="fa-solid fa-rotate-right fa-spin"></i> Retrying verification (attempt 2/2)...</span>`;
+            }
+            await new Promise(r => setTimeout(r, 900));
+          }
+          try {
+            result = await window.probeSingleQualityBoxSmart(rawUrl, '', cardDurSec);
+            if (result && result.ok) break;
+            lastErr = (result && result.error) || 'Stream extraction returned empty result';
+          } catch (probeErr) {
+            lastErr = (probeErr && probeErr.message) || 'Network or extractor error';
+          }
+        }
+
+        if (result && result.ok) {
+          if (!ep) return false;
+          delete ep._lastVerifyError;
+          const permanentUrl = (result && result.correctedUrl) ? result.correctedUrl : (result.rawUrl || rawUrl);
+          if (result && result.correctedUrl && inp && inp.value.trim() !== result.correctedUrl) {
+            inp.value = result.correctedUrl;
+          }
+          const rawQuals = result.qualities && result.qualities.length > 0 ? result.qualities : ['1080p', '720p', '480p'];
+          const qualities = Array.from(new Set(rawQuals)).sort((a, b) => (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0));
+          const audioTracks = result.audioTracks && result.audioTracks.length > 0
+            ? result.audioTracks
+            : ["Japanese", "English"];
+
+          const qMap = {};
+          qualities.forEach(q => { qMap[q] = permanentUrl; });
+
+          ep.isToonix = true;
+          ep.isSmartHls = true;
+          ep.quaternaryVideoUrl = permanentUrl;
+          ep.quaternaryServerUrl = permanentUrl;
+          ep.toonixUrl = permanentUrl;
+          ep.quaternaryQualityLinks = qMap;
+          ep.toonixQualityLinks = qMap;
+          ep.toonixAudioTracks = audioTracks;
+          if (result.tier) ep.toonixTier = result.tier;
+
+          // If Toonix alone is used without AnimeSalt, AnimeWorld or RedFlix, promote to primary
+          if (!ep.videoUrl && window.isToonixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode) {
+            ep.videoUrl = permanentUrl;
+            ep.qualities = qualities;
+            ep.qualityLinks = qMap;
+            ep.audioTracks = audioTracks;
+          }
+
+          if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.innerHTML = window.renderEpisodeToonixStatusHtml(ep, epIdx, permanentUrl, 'TOONIX');
+          }
+          showToast(`Episode ${epIdx + 1} Toonix stream verified successfully!`);
+          return true;
+        } else {
+          const errMsg = lastErr || 'Could not resolve Toonix stream';
+          if (ep) ep._lastVerifyError = errMsg;
+          if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
+              ? window.renderAdminVerifyErrorHtml('Toonix Verification Failed', errMsg, `verifyEpisodeToonix(this.closest('.episode-card')?.querySelector('.btn-ep-verify-toonix'), ${epIdx})`)
+              : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Verification failed: ${errMsg}</span>`;
+          }
+          return false;
+        }
+      } catch (err) {
+        const errMsg = (err && err.message) || 'Stream extraction network error';
+        if (ep) ep._lastVerifyError = errMsg;
+        if (statusEl) {
+          statusEl.style.display = 'block';
+          statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
+            ? window.renderAdminVerifyErrorHtml('Toonix Verification Error', errMsg, `verifyEpisodeToonix(this.closest('.episode-card')?.querySelector('.btn-ep-verify-toonix'), ${epIdx})`)
+            : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Error: ${errMsg}</span>`;
+        }
+        return false;
+      } finally {
+        effBtn.disabled = false;
+        effBtn.innerHTML = '<i class="fa-solid fa-play"></i> Verify Toonix';
+      }
+    };
+
+    window.clearEpisodeToonix = function(btn, epIdx) {
+      const card = btn ? btn.closest('.episode-card') : document.querySelectorAll('#season-episodes-list .episode-card')[epIdx];
+      const inp = card ? card.querySelector('.ep-toonix-input') : null;
+      if (inp) inp.value = '';
+      const statusEl = card ? card.querySelector('.ep-toonix-status') : null;
+      if (statusEl) { statusEl.innerHTML = ''; statusEl.style.display = 'none'; }
+      const activeSeason = window.seasonsData[window.currentSeasonIdx];
+      if (activeSeason?.episodes?.[epIdx]) {
+        delete activeSeason.episodes[epIdx].isToonix;
+        delete activeSeason.episodes[epIdx].toonixUrl;
+        delete activeSeason.episodes[epIdx].toonixBaseDomain;
+        delete activeSeason.episodes[epIdx].toonixTier;
+        delete activeSeason.episodes[epIdx].toonixQualityLinks;
+        delete activeSeason.episodes[epIdx].toonixAudioTracks;
+        delete activeSeason.episodes[epIdx].toonixDownloadQualities;
+        activeSeason.episodes[epIdx].quaternaryVideoUrl = '';
+        activeSeason.episodes[epIdx].quaternaryServerUrl = '';
+        activeSeason.episodes[epIdx].quaternaryQualityLinks = {};
+      }
+      showToast(`Episode ${epIdx + 1} Toonix stream cleared`);
+    };
+
     window.toggleSmartHlsMode = function(enabled) {
       window.isSmartHlsMode = !!enabled;
       const toggle = document.getElementById('hls-mode-toggle');
@@ -7787,29 +8216,33 @@
       const movieAnimeSalt = document.getElementById('movie-animesalt-container');
       const movieAnimeWorld = document.getElementById('movie-animeworld-container');
       const movieRedFlix = document.getElementById('movie-redflix-container');
+      const movieToonix = document.getElementById('movie-toonix-container');
       const seriesContainer = document.getElementById('series-episodes-container');
 
       if (window.currentUploadMode === 'movie') {
         if (seriesContainer) seriesContainer.style.display = 'none';
-        const isAnyEngine = window.isAnimeSaltMode || window.isAnimeWorldMode || window.isRedFlixMode;
+        const isAnyEngine = window.isAnimeSaltMode || window.isAnimeWorldMode || window.isRedFlixMode || window.isToonixMode;
         if (isAnyEngine) {
           if (movieNormal) movieNormal.style.display = 'none';
           if (movieHls) movieHls.style.display = 'none';
           if (movieAnimeSalt) movieAnimeSalt.style.display = window.isAnimeSaltMode ? 'block' : 'none';
           if (movieAnimeWorld) movieAnimeWorld.style.display = window.isAnimeWorldMode ? 'block' : 'none';
           if (movieRedFlix) movieRedFlix.style.display = window.isRedFlixMode ? 'block' : 'none';
+          if (movieToonix) movieToonix.style.display = window.isToonixMode ? 'block' : 'none';
         } else if (window.isSmartHlsMode) {
           if (movieNormal) movieNormal.style.display = 'none';
           if (movieHls) movieHls.style.display = 'block';
           if (movieAnimeSalt) movieAnimeSalt.style.display = 'none';
           if (movieAnimeWorld) movieAnimeWorld.style.display = 'none';
           if (movieRedFlix) movieRedFlix.style.display = 'none';
+          if (movieToonix) movieToonix.style.display = 'none';
         } else {
           if (movieNormal) movieNormal.style.display = 'block';
           if (movieHls) movieHls.style.display = 'none';
           if (movieAnimeSalt) movieAnimeSalt.style.display = 'none';
           if (movieAnimeWorld) movieAnimeWorld.style.display = 'none';
           if (movieRedFlix) movieRedFlix.style.display = 'none';
+          if (movieToonix) movieToonix.style.display = 'none';
         }
       } else {
         if (movieNormal) movieNormal.style.display = 'none';
@@ -7817,6 +8250,7 @@
         if (movieAnimeSalt) movieAnimeSalt.style.display = 'none';
         if (movieAnimeWorld) movieAnimeWorld.style.display = 'none';
         if (movieRedFlix) movieRedFlix.style.display = 'none';
+        if (movieToonix) movieToonix.style.display = 'none';
         if (seriesContainer) seriesContainer.style.display = 'block';
       }
 
@@ -7824,15 +8258,19 @@
       const bulkSaltWrapper = document.getElementById('bulk-box-animesalt-wrapper');
       const bulkWorldWrapper = document.getElementById('bulk-box-animeworld-wrapper');
       const bulkRedFlixWrapper = document.getElementById('bulk-box-redflix-wrapper');
+      const bulkToonixWrapper = document.getElementById('bulk-box-toonix-wrapper');
       
       if (bulkSaltWrapper) {
-        bulkSaltWrapper.style.display = (window.isAnimeSaltMode || (!window.isAnimeWorldMode && !window.isRedFlixMode)) ? 'block' : 'none';
+        bulkSaltWrapper.style.display = (window.isAnimeSaltMode || (!window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode)) ? 'block' : 'none';
       }
       if (bulkWorldWrapper) {
         bulkWorldWrapper.style.display = window.isAnimeWorldMode ? 'block' : 'none';
       }
       if (bulkRedFlixWrapper) {
         bulkRedFlixWrapper.style.display = window.isRedFlixMode ? 'block' : 'none';
+      }
+      if (bulkToonixWrapper) {
+        bulkToonixWrapper.style.display = window.isToonixMode ? 'block' : 'none';
       }
 
       // Update domain badges
@@ -7847,6 +8285,10 @@
       const redflixBadge = document.getElementById('bulk-redflix-domain-badge');
       if (redflixBadge && typeof window.getRedFlixBaseDomain === 'function') {
         redflixBadge.innerText = window.getRedFlixBaseDomain();
+      }
+      const toonixBadge = document.getElementById('bulk-toonix-domain-badge');
+      if (toonixBadge && typeof window.getToonixBaseDomain === 'function') {
+        toonixBadge.innerText = window.getToonixBaseDomain();
       }
     };
 
@@ -10596,6 +11038,7 @@
       const saltInput = document.getElementById('bulk-season-links-input');
       const worldInput = document.getElementById('bulk-animeworld-links-input');
       const redflixInput = document.getElementById('bulk-redflix-links-input') || document.getElementById('bulk-episodes-redflix');
+      const toonixInput = document.getElementById('bulk-toonix-links-input');
 
       const saltLines = (saltInput && saltInput.value)
         ? saltInput.value.split('\n').map(l => l.trim()).filter(l => l.length > 0)
@@ -10606,8 +11049,11 @@
       const redflixLines = (redflixInput && redflixInput.value && window.isRedFlixMode)
         ? redflixInput.value.split('\n').map(l => l.trim()).filter(l => l.length > 0)
         : [];
+      const toonixLines = (toonixInput && toonixInput.value && window.isToonixMode)
+        ? toonixInput.value.split('\n').map(l => l.trim()).filter(l => l.length > 0)
+        : [];
 
-      const totalLines = Math.max(saltLines.length, worldLines.length, redflixLines.length);
+      const totalLines = Math.max(saltLines.length, worldLines.length, redflixLines.length, toonixLines.length);
       if (totalLines === 0) {
         showToast('Please paste at least one episode link or path into the active bulk box!');
         return;
@@ -10620,10 +11066,12 @@
         const rawSalt = saltLines[i] || '';
         const rawWorld = worldLines[i] || '';
         const rawRedflix = redflixLines[i] || '';
+        const rawToonix = toonixLines[i] || '';
 
         const saltUrl = rawSalt ? (typeof window.resolveAnimeSaltUrl === 'function' ? window.resolveAnimeSaltUrl(rawSalt) : rawSalt) : '';
         const worldUrl = rawWorld ? (typeof window.resolveAnimeWorldUrl === 'function' ? window.resolveAnimeWorldUrl(rawWorld) : rawWorld) : '';
         const redflixUrl = rawRedflix ? (typeof window.resolveRedFlixUrl === 'function' ? window.resolveRedFlixUrl(rawRedflix) : rawRedflix) : '';
+        const toonixUrl = rawToonix ? (typeof window.resolveToonixUrl === 'function' ? window.resolveToonixUrl(rawToonix) : rawToonix) : '';
         const epNum = i + 1;
 
         let ep = activeSeason.episodes[i];
@@ -10686,10 +11134,31 @@
             ep.qualityLinks['1080p'] = redflixUrl;
           }
         }
+
+        // Apply Toonix if line provided or in pure Toonix mode
+        if (toonixUrl) {
+          ep.quaternaryVideoUrl = toonixUrl;
+          ep.quaternaryServerUrl = toonixUrl;
+          ep.toonixUrl = toonixUrl;
+          ep.isToonix = true;
+          ep.isSmartHls = true;
+          if (!ep.quaternaryQualityLinks) ep.quaternaryQualityLinks = {};
+          ep.quaternaryQualityLinks['1080p'] = toonixUrl;
+          ep.quaternaryQualityLinks['720p'] = toonixUrl;
+          ep.quaternaryQualityLinks['480p'] = toonixUrl;
+          ep.toonixAudioTracks = ["Japanese", "English"];
+
+          // If Toonix alone is used without AnimeSalt, AnimeWorld, or RedFlix, promote to primary
+          if (!saltUrl && !worldUrl && !redflixUrl && window.isToonixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode) {
+            ep.videoUrl = toonixUrl;
+            if (!ep.qualityLinks) ep.qualityLinks = {};
+            ep.qualityLinks['1080p'] = toonixUrl;
+          }
+        }
       }
 
       renderEpisodesList();
-      showToast(`Applied ${totalLines} episode links (Salt: ${saltLines.length}, World: ${worldLines.length}, RedFlix: ${redflixLines.length}) to ${activeSeason.seasonTitle || ('Season ' + (window.currentSeasonIdx + 1))}!`);
+      showToast(`Applied ${totalLines} episode links (Salt: ${saltLines.length}, World: ${worldLines.length}, RedFlix: ${redflixLines.length}, Toonix: ${toonixLines.length}) to ${activeSeason.seasonTitle || ('Season ' + (window.currentSeasonIdx + 1))}!`);
     };
 
     window.renderBulkVerifyErrorSummary = function(failedItems) {
@@ -10761,9 +11230,13 @@
         let worldSuccess = true;
         let redflixAttempted = false;
         let redflixSuccess = true;
+        let toonixAttempted = false;
+        let toonixSuccess = true;
 
         const redflixBtn = card.querySelector('.btn-ep-verify-redflix') || card.querySelector('button[onclick*="verifyEpisodeRedFlix"]');
         const redflixInp = card.querySelector('.ep-redflix-input');
+        const toonixBtn = card.querySelector('.btn-ep-verify-toonix') || card.querySelector('button[onclick*="verifyEpisodeToonix"]');
+        const toonixInp = card.querySelector('.ep-toonix-input');
 
         if (window.isAnimeSaltMode || (animeBtn && epInp)) {
           const hasUrl = Boolean(epInp && epInp.value.trim());
@@ -10798,8 +11271,19 @@
           }
         }
 
-        if (saltAttempted || worldAttempted || redflixAttempted) {
-          success = (saltAttempted ? saltSuccess : true) && (worldAttempted ? worldSuccess : true) && (redflixAttempted ? redflixSuccess : true);
+        if (window.isToonixMode || (toonixBtn && toonixInp)) {
+          const hasToonixUrl = Boolean(toonixInp && toonixInp.value.trim());
+          if (hasToonixUrl && toonixBtn && typeof window.verifyEpisodeToonix === 'function') {
+            attempted = true;
+            toonixAttempted = true;
+            if (statusLabelEl) statusLabelEl.innerText = `Episode ${epIdx + 1}: Verifying Toonix Hybrid stream...`;
+            toonixSuccess = Boolean(await window.verifyEpisodeToonix(toonixBtn, epIdx));
+            if (!toonixSuccess) reason = (reason ? reason + ' | ' : '') + (ep._lastVerifyError || 'Toonix extractor failed or timed out');
+          }
+        }
+
+        if (saltAttempted || worldAttempted || redflixAttempted || toonixAttempted) {
+          success = (saltAttempted ? saltSuccess : true) && (worldAttempted ? worldSuccess : true) && (redflixAttempted ? redflixSuccess : true) && (toonixAttempted ? toonixSuccess : true);
         } else {
           const hasS1 = Array.from(card.querySelectorAll('.ep-s1-q-input')).some(inp => {
             const row = inp.closest('.server-q-row');
@@ -11909,7 +12393,38 @@
           }
         }
 
-        if (!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && window.isSmartHlsMode) {
+        if (window.isToonixMode) {
+          const toonixInp = card.querySelector('.ep-toonix-input');
+          const rawVal = toonixInp ? window.sanitizeAdminStreamUrl(toonixInp.value) : (ep.quaternaryVideoUrl || ep.quaternaryServerUrl || ep.toonixUrl || '');
+          const txUrl = (rawVal && typeof window.resolveToonixUrl === 'function')
+            ? window.resolveToonixUrl(rawVal)
+            : rawVal;
+          if (toonixInp && toonixInp.value !== rawVal) toonixInp.value = rawVal;
+
+          if (txUrl) {
+            ep.isToonix = true;
+            ep.isSmartHls = true;
+            ep.quaternaryVideoUrl = txUrl;
+            ep.quaternaryServerUrl = txUrl;
+            ep.toonixUrl = txUrl;
+            const prevTxQuals = (ep.toonixQualityLinks && Object.keys(ep.toonixQualityLinks).length > 0)
+              ? Object.keys(ep.toonixQualityLinks)
+              : ['1080p', '720p', '480p'];
+            const nextTxQMap = {};
+            prevTxQuals.forEach(q => { nextTxQMap[q] = txUrl; });
+            ep.quaternaryQualityLinks = nextTxQMap;
+            ep.toonixQualityLinks = nextTxQMap;
+
+            // If Toonix alone is used without AnimeSalt, AnimeWorld or RedFlix, promote to primary fields
+            if (!ep.videoUrl && window.isToonixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode) {
+              ep.videoUrl = txUrl;
+              ep.qualityLinks = nextTxQMap;
+              if (hlsInp) hlsInp.value = txUrl;
+            }
+          }
+        }
+
+        if (!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && window.isSmartHlsMode) {
           const s1Links = {};
           card.querySelectorAll('.ep-s1-q-input').forEach(qInp => {
             const row = qInp.closest('.server-q-row');
@@ -12438,7 +12953,35 @@
               `;
             })() : ''}
 
-            ${(!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && window.isSmartHlsMode) ? (() => {
+            ${window.isToonixMode ? (() => {
+              const epTxUrl = ep.quaternaryVideoUrl || ep.quaternaryServerUrl || ep.toonixUrl || (ep.quaternaryQualityLinks && Object.values(ep.quaternaryQualityLinks)[0]) || '';
+              return `
+                <div class="form-group" style="background:rgba(2,132,199,0.08); padding:14px; border-radius:12px; border:1px solid rgba(56,189,248,0.45); margin-top:10px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                    <label class="form-label" style="font-size:12px; font-weight:800; color:#BAE6FD; margin:0; display:flex; align-items:center; gap:6px;">
+                      <span style="font-size:14px;">🧪</span> 🧪 Toonix Stream Link (Hybrid HLS / MP4)
+                      <span style="font-size:9px; background:rgba(2,132,199,0.25); color:#BAE6FD; border:1px solid rgba(56,189,248,0.6); padding:2px 8px; border-radius:4px; font-weight:800;">HYBRID</span>
+                    </label>
+                    <div style="display:flex; gap:8px;">
+                      <button type="button" class="btn-primary btn-ep-verify-toonix" onclick="verifyEpisodeToonix(this, ${epIdx})" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:#0284C7; border-color:#38BDF8;">
+                        <i class="fa-solid fa-play"></i> Verify Toonix
+                      </button>
+                      <button type="button" class="btn-secondary" onclick="clearEpisodeToonix(this, ${epIdx})" title="Clear Toonix" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#38BDF8; border-color:rgba(56,189,248,0.35);">
+                        <i class="fa-solid fa-trash-can"></i>
+                      </button>
+                    </div>
+                  </div>
+                  <input type="text" class="input-control ep-toonix-input" value="${epTxUrl}" placeholder="Paste Toonix watch URL or stream link..." onchange="syncEpisodesFromDOM()" style="font-family:monospace; font-size:12px; height:36px; border-color:rgba(56,189,248,0.4);">
+                  <div class="ep-toonix-status" style="${(ep.isToonix && ((ep.toonixDownloadQualities && ep.toonixDownloadQualities.length > 0) || (ep.toonixAudioTracks && ep.toonixAudioTracks.length > 0))) ? 'display:block;' : 'display:none;'} margin-top:8px;">
+                    ${(ep.isToonix && ((ep.toonixDownloadQualities && ep.toonixDownloadQualities.length > 0) || (ep.toonixAudioTracks && ep.toonixAudioTracks.length > 0)) && typeof window.renderEpisodeToonixStatusHtml === 'function')
+                      ? window.renderEpisodeToonixStatusHtml(ep, epIdx, epTxUrl, 'TOONIX')
+                      : ''}
+                  </div>
+                </div>
+              `;
+            })() : ''}
+
+            ${(!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && window.isSmartHlsMode) ? (() => {
               const s1Candidates = [
                 ep.qualityLinks,
                 ep.videoSources?.Default,
@@ -13357,6 +13900,43 @@
             }
           }
 
+          if (window.isToonixMode) {
+            const rawToonixMovieInput = window.sanitizeAdminStreamUrl(document.getElementById('movie-toonix-url')?.value || '');
+            const toonixMovieUrl = (rawToonixMovieInput && typeof window.resolveToonixUrl === 'function')
+              ? window.resolveToonixUrl(rawToonixMovieInput)
+              : rawToonixMovieInput;
+            if (toonixMovieUrl) {
+              rawDoc.toonixUrl = toonixMovieUrl;
+              rawDoc.quaternaryVideoUrl = toonixMovieUrl;
+              rawDoc.quaternaryServerUrl = toonixMovieUrl;
+              rawDoc.isToonix = true;
+              if (window.extractedMovieToonixQualityLinks && Object.keys(window.extractedMovieToonixQualityLinks).length > 0) {
+                const qMapPermanent = {};
+                Object.keys(window.extractedMovieToonixQualityLinks).forEach(q => {
+                  qMapPermanent[q] = toonixMovieUrl;
+                });
+                rawDoc.toonixQualityLinks = qMapPermanent;
+                rawDoc.quaternaryQualityLinks = qMapPermanent;
+              } else {
+                rawDoc.toonixQualityLinks = { '1080p': toonixMovieUrl, '720p': toonixMovieUrl, '480p': toonixMovieUrl };
+                rawDoc.quaternaryQualityLinks = { '1080p': toonixMovieUrl, '720p': toonixMovieUrl, '480p': toonixMovieUrl };
+              }
+              const verifiedToonixLangs = (window.extractedMovieToonixAudioTracks && window.extractedMovieToonixAudioTracks.length > 0)
+                ? window.extractedMovieToonixAudioTracks
+                : ["Japanese", "English"];
+              rawDoc.toonixAudioTracks = verifiedToonixLangs;
+              if (!rawDoc.videoUrl) {
+                rawDoc.videoUrl = toonixMovieUrl;
+                rawDoc.isSmartHls = !!window.isSmartHlsMode;
+                rawDoc.qualityLinks = rawDoc.toonixQualityLinks;
+                rawDoc.verifiedDownloadLanguages = verifiedToonixLangs;
+                rawDoc.downloadAudioTracks = verifiedToonixLangs;
+                rawDoc.audioTracks = verifiedToonixLangs;
+                rawDoc.videoLinks = [toonixMovieUrl];
+              }
+            }
+          }
+
           if (!window.isRedFlixMode) {
             // Box 2 (Streamtape, #movie-secondary-hls-url / .movie-s2-q-input) -> canonical Firestore tertiary* schema
             const movieStreamtapeUrl = window.sanitizeAdminStreamUrl(document.getElementById('movie-secondary-hls-url')?.value || '');
@@ -13457,6 +14037,23 @@
             rawDoc.redflixUrl = ep0.redflixUrl || ep0TerUrl;
             if (ep0.redflixQualityLinks) rawDoc.redflixQualityLinks = ep0.redflixQualityLinks;
             if (ep0.redflixAudioTracks) rawDoc.redflixAudioTracks = ep0.redflixAudioTracks;
+          }
+          const ep0QuatUrl = ep0?.quaternaryServerUrl || ep0?.quaternaryVideoUrl || '';
+          const ep0QuatLinks = ep0?.quaternaryServerQualityLinks || ep0?.quaternaryQualityLinks;
+          if (ep0QuatUrl) {
+            rawDoc.quaternaryVideoUrl = ep0QuatUrl;
+            rawDoc.quaternaryServerUrl = ep0QuatUrl;
+          }
+          if (ep0QuatLinks && Object.keys(ep0QuatLinks).length > 0) {
+            rawDoc.quaternaryQualityLinks = ep0QuatLinks;
+            rawDoc.quaternaryServerQualityLinks = ep0QuatLinks;
+          }
+          if (ep0?.isToonix || ep0?.toonixUrl) {
+            rawDoc.isToonix = true;
+            rawDoc.toonixUrl = ep0.toonixUrl || ep0QuatUrl;
+            if (ep0.toonixQualityLinks) rawDoc.toonixQualityLinks = ep0.toonixQualityLinks;
+            if (ep0.toonixAudioTracks) rawDoc.toonixAudioTracks = ep0.toonixAudioTracks;
+            if (ep0.toonixTier) rawDoc.toonixTier = ep0.toonixTier;
           }
           const ep0VerifiedLangs = (ep0?.verifiedDownloadLanguages && ep0.verifiedDownloadLanguages.length > 0)
             ? ep0.verifiedDownloadLanguages

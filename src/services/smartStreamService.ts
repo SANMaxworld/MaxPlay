@@ -71,6 +71,32 @@ export function isRedFlixStream(url?: string): boolean {
   return lower.includes("redflix.") || lower.includes("rousav.tech") || lower.includes("vidbolt.") || /(\/play\?id=\d+)/.test(lower);
 }
 
+export function getToonixBaseDomain(): string {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const saved = localStorage.getItem("maxplay_toonix_base_domain");
+      if (saved && saved.trim()) return saved.trim().replace(/\/+$/, "");
+    }
+  } catch {}
+  return "https://toonix.bond";
+}
+
+export function isToonixStream(url?: string): boolean {
+  if (!url) return false;
+  const lower = url.toLowerCase();
+  return (
+    lower.includes("toonix.") ||
+    lower.includes("workers.dev/ep/") ||
+    lower.includes("workers.dev/hx") ||
+    lower.includes("hlsfastcore") ||
+    lower.includes("hlsfastnet") ||
+    lower.includes("hlsfasthub") ||
+    lower.includes("hlsfastedge") ||
+    lower.includes("media.toonix.bond") ||
+    /(\/watch\/|\/show\/)/.test(lower)
+  );
+}
+
 export class SmartStreamService {
   /**
    * Detects if a URL is an extractable source (e.g. VOE or external streaming host)
@@ -111,7 +137,7 @@ export class SmartStreamService {
       return false;
     }
 
-    // Direct m3u8 streams that do NOT need extraction (unless from Referer-protected engines like RedFlix / VidBolt / AnimeSalt / AnimeWorld)
+    // Direct m3u8 streams that do NOT need extraction (unless from Referer-protected engines like RedFlix / VidBolt / AnimeSalt / AnimeWorld / Toonix)
     if (lower.includes(".m3u8")) {
       if (
         lower.includes("rousav.tech") ||
@@ -120,7 +146,10 @@ export class SmartStreamService {
         lower.includes("zephyrix") ||
         lower.includes("ravok") ||
         lower.includes("as-cdn") ||
-        lower.includes("zn-grid")
+        lower.includes("zn-grid") ||
+        lower.includes("toonix.") ||
+        lower.includes("workers.dev/ep/") ||
+        lower.includes("media.toonix.bond")
       ) {
         return true;
       }
@@ -174,6 +203,11 @@ export class SmartStreamService {
       lower.includes("vidbolt.st") ||
       lower.includes("vidbolt.xyz") ||
       /(\/play\?id=\d+)/.test(lower) ||
+      lower.includes("toonix.") ||
+      lower.includes("workers.dev/ep/") ||
+      lower.includes("workers.dev/hx") ||
+      lower.includes("media.toonix.bond") ||
+      /(\/watch\/|\/show\/)/.test(lower) ||
       /https?:\/\/[^\/]+\/(?:e|d|v|bkg)\/[a-z0-9_-]{6,}/i.test(lower)
     ) {
       return true;
@@ -307,6 +341,15 @@ export class SmartStreamService {
         trimmed.startsWith("play?")
       ) {
         let baseDomain = getRedFlixBaseDomain();
+        trimmed = `${baseDomain}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
+      } else if (
+        trimmed.startsWith("/watch/") ||
+        trimmed.startsWith("watch/") ||
+        trimmed.startsWith("/show/") ||
+        trimmed.startsWith("show/") ||
+        trimmed.startsWith("/api/stream/s/")
+      ) {
+        let baseDomain = getToonixBaseDomain();
         trimmed = `${baseDomain}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
       }
     }
@@ -651,6 +694,14 @@ export class SmartStreamService {
     ) {
       return "https://vidbolt.st/";
     }
+    if (
+      lower.includes("toonix.") ||
+      lower.includes("workers.dev") ||
+      lower.includes("media.toonix.bond") ||
+      lower.includes("hlsfast")
+    ) {
+      return "https://toonix.bond/";
+    }
     if (lower.includes("animesalt")) {
       const base = getAnimeSaltBaseDomain();
       return `${base}/`;
@@ -819,6 +870,7 @@ export class SmartStreamService {
         pickUrl(fallbackUrl, activeQualityLinks) ||
         pickUrl(targetObj?.secondaryVideoUrl || item?.secondaryVideoUrl, targetObj?.secondaryQualityLinks || item?.secondaryQualityLinks) ||
         pickUrl(targetObj?.tertiaryVideoUrl || item?.tertiaryVideoUrl, targetObj?.tertiaryQualityLinks || item?.tertiaryQualityLinks) ||
+        pickUrl(targetObj?.quaternaryVideoUrl || item?.quaternaryVideoUrl, targetObj?.quaternaryQualityLinks || item?.quaternaryQualityLinks) ||
         (this.isExtractableSource(fallbackUrl) ? fallbackUrl : "");
 
       if (candidate) {
@@ -1622,6 +1674,10 @@ export class SmartStreamService {
       lowerUrl.includes("vidbolt.st") ||
       lowerUrl.includes("vidbolt.xyz") ||
       /(\/play\?id=\d+)/.test(lowerUrl);
+    const isToonix =
+      lowerUrl.includes("toonix.") ||
+      lowerUrl.includes("workers.dev") ||
+      lowerUrl.includes("media.toonix.bond");
 
     // 1.1 Priority Tier (Android APK): Run high-speed Native Kotlin Scraper directly on device (Zero CORS)
     // for ALL servers (Server 1 VOE, Server 2 Streamtape, Server 3 Byse/Filemoon, and AnimeSalt).
@@ -1638,7 +1694,7 @@ export class SmartStreamService {
           new Promise<null>((resolve) => setTimeout(() => resolve(null), nativeTimeoutMs)),
         ]);
         if (nativeRes && nativeRes.ok && nativeRes.m3u8Url) {
-          const ttlMs = isStreamtape ? 30 * 60 * 1000 : (isAnimeSalt || isAnimeWorld || isRedFlix ? 25 * 60 * 1000 : 170 * 60 * 1000);
+          const ttlMs = isStreamtape ? 30 * 60 * 1000 : (isAnimeSalt || isAnimeWorld || isRedFlix || isToonix ? 25 * 60 * 1000 : 170 * 60 * 1000);
           const expiresAt = Date.now() + ttlMs;
           const refHeader = nativeRes.headers?.Referer || nativeRes.headers?.referer || this.resolveEmbedReferer(trimmed);
           this.registerStreamHostReferer(nativeRes.m3u8Url, refHeader);
@@ -1692,7 +1748,9 @@ export class SmartStreamService {
           isStreamtape ||
           result.isDirectVideo ||
           result.provider === "STREAMTAPE" ||
-          (result.m3u8Url && String(result.m3u8Url).includes("/api/stream-proxy"))
+          (result.provider === "TOONIX" && result.tier === "DIRECT_MP4") ||
+          (result.m3u8Url && String(result.m3u8Url).includes("/api/stream-proxy")) ||
+          (result.m3u8Url && String(result.m3u8Url).includes("/hx?d="))
         );
         // CRITICAL: For Streamtape / direct MP4 streams, ALWAYS use result.m3u8Url (/api/stream-proxy?url=...)
         // even inside the Kotlin Android APK so the playback IP matches the server extraction IP and Referer is attached!

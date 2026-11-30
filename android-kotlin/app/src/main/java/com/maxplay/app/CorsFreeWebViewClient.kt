@@ -587,6 +587,12 @@ class CorsFreeWebViewClient(
                     if (root.isNotEmpty()) {
                         hostRefererMap[root] = "https://vidbolt.st/"
                     }
+                } else if (host.contains("toonix") || host.contains("workers.dev") || host.contains("media.toonix.bond")) {
+                    hostRefererMap[host] = "https://toonix.bond/"
+                    hostRefererMap["toonix.bond"] = "https://toonix.bond/"
+                    if (root.isNotEmpty()) {
+                        hostRefererMap[root] = "https://toonix.bond/"
+                    }
                 }
                 if (userAgent.isNotBlank()) {
                     hostUserAgentMap[host] = userAgent
@@ -618,6 +624,9 @@ class CorsFreeWebViewClient(
             // ── AnimeSalt, Ravok & Megaplay CDN Mapping ──
             if (cleanHost.contains("rousav.tech") || cleanHost.contains("vidbolt.xyz") || cleanHost.contains("vidbolt.st") || cleanHost.contains("redflix")) {
                 return "https://vidbolt.st/"
+            }
+            if (cleanHost.contains("toonix") || cleanHost.contains("workers.dev") || cleanHost.contains("media.toonix.bond")) {
+                return "https://toonix.bond/"
             }
             if (cleanHost.contains("play.zephyrix.org") || cleanHost.contains("zephyrix.org") || cleanHost.contains("zn-grid") || cleanHost.contains("watchanimeworld")) {
                 return "https://play.zephyrix.org/"
