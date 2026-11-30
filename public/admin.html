@@ -7036,7 +7036,7 @@
         badge.style.color = window.isAnimeSaltMode ? '#E9D5FF' : '#aaa';
       }
       if (statusLabel) {
-        statusLabel.innerText = window.isAnimeSaltMode ? '⚡ AnimeSalt HLS Engine Active' : 'Standard Server Mode';
+        statusLabel.innerText = window.isAnimeSaltMode ? '⚡ Server 1 HLS Engine Active' : 'Standard Server Mode';
         statusLabel.style.color = window.isAnimeSaltMode ? '#C084FC' : 'var(--text-tertiary)';
       }
 
@@ -7258,7 +7258,7 @@
         badge.style.color = window.isAnimeWorldMode ? '#BAE6FD' : '#aaa';
       }
       if (statusLabel) {
-        statusLabel.innerText = window.isAnimeWorldMode ? '🌍 AnimeWorld HLS Engine Active' : 'Standard Server Mode';
+        statusLabel.innerText = window.isAnimeWorldMode ? '🌍 Server 2 HLS Engine Active' : 'Standard Server Mode';
         statusLabel.style.color = window.isAnimeWorldMode ? '#38BDF8' : 'var(--text-tertiary)';
       }
 
@@ -7472,7 +7472,7 @@
         badge.style.color = window.isRedFlixMode ? '#FCA5A5' : '#aaa';
       }
       if (statusLabel) {
-        statusLabel.innerText = window.isRedFlixMode ? '🔴 RedFlix HLS Engine Active' : 'Standard Server Mode';
+        statusLabel.innerText = window.isRedFlixMode ? '🔴 Server 3 HLS Engine Active' : 'Standard Server Mode';
         statusLabel.style.color = window.isRedFlixMode ? '#F87171' : 'var(--text-tertiary)';
       }
 
@@ -7605,9 +7605,9 @@
           showToast('Server 3 Master Stream verified successfully!');
         } else {
           if (statusEl) {
-            const errMsg = lastErr || 'Could not resolve RedFlix stream';
+            const errMsg = lastErr || 'Could not resolve Server 3 stream';
             statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
-              ? window.renderAdminVerifyErrorHtml('Movie RedFlix Verification Failed', errMsg, 'verifyRedFlixMovieMasterStream()')
+              ? window.renderAdminVerifyErrorHtml('Movie Server 3 Verification Failed', errMsg, 'verifyRedFlixMovieMasterStream()')
               : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Verification failed: ${errMsg}</span>`;
           }
         }
@@ -7616,13 +7616,13 @@
           const errMsg = (err && err.message) || 'Stream extraction network error';
           statusEl.style.display = 'block';
           statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
-            ? window.renderAdminVerifyErrorHtml('Movie RedFlix Verification Error', errMsg, 'verifyRedFlixMovieMasterStream()')
+            ? window.renderAdminVerifyErrorHtml('Movie Server 3 Verification Error', errMsg, 'verifyRedFlixMovieMasterStream()')
             : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Error: ${errMsg}</span>`;
         }
       } finally {
         if (btn) {
           btn.disabled = false;
-          btn.innerHTML = '<i class="fa-solid fa-play"></i> Verify RedFlix';
+          btn.innerHTML = '<i class="fa-solid fa-play"></i> Verify Server 3';
         }
       }
     };
