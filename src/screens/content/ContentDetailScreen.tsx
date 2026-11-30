@@ -2375,6 +2375,7 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
     }
 
     // --- 4. Server 4 Specific Languages (live tracks + manual videoSources only; no Verify metadata) ---
+    const s4List: string[] = [];
     const s4LiveTracks = [...s4DiscoveredAudioTracks];
     if (quaternaryServerUrl) {
       const cachedS4 = SmartStreamService.getCachedStreamMeta(quaternaryServerUrl);
