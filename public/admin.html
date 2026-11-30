@@ -7959,8 +7959,11 @@
           if (result && result.correctedUrl && inp && inp.value.trim() !== result.correctedUrl) {
             inp.value = result.correctedUrl;
           }
-          const qualities = (result.qualities && result.qualities.length > 0) ? result.qualities : ['1080p', '720p', '480p'];
-          const audioTracks = (result.audioTracks && result.audioTracks.length > 0) ? result.audioTracks : ["Japanese", "English"];
+          const rawQuals = (result.qualities && result.qualities.length > 0)
+            ? result.qualities
+            : (result.qualityLinks ? Object.keys(result.qualityLinks) : ['720p']);
+          const qualities = Array.from(new Set(rawQuals)).sort((a, b) => (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0));
+          const audioTracks = (result.audioTracks && result.audioTracks.length > 0) ? result.audioTracks : ["Japanese"];
           const isDirectMp4 = Boolean(result.isDirectVideo || result.tier === 'DIRECT_MP4' || (result.format === 'mp4') || String(permanentUrl).includes('.mp4'));
           const tier = result.tier || (isDirectMp4 ? 'DIRECT_MP4' : 'HYBRID');
           const dlQualities = Array.isArray(result.downloadQualities) && result.downloadQualities.length > 0
@@ -7974,8 +7977,10 @@
                 format: isDirectMp4 ? 'mp4' : 'm3u8'
               }));
 
-          const qMap = {};
-          qualities.forEach(q => { qMap[q] = permanentUrl; });
+          const qMap = (result.qualityLinks && Object.keys(result.qualityLinks).length > 0)
+            ? { ...result.qualityLinks }
+            : {};
+          qualities.forEach(q => { if (!qMap[q]) qMap[q] = permanentUrl; });
 
           window.extractedMovieToonixM3u8Url = result.m3u8Url || result.url || permanentUrl;
           window.extractedMovieToonixQualities = qualities;
@@ -8014,52 +8019,11 @@
           }
           showToast(`Toonix ${isDirectMp4 ? 'MP4' : 'Hybrid'} stream verified successfully!`);
         } else {
-          // Robust Fallback: If URL is a recognized Toonix endpoint, verify with available fallback data
-          if (rawUrl && (/toonix\./i.test(rawUrl) || /(\/watch\/|\/show\/)/i.test(rawUrl) || rawUrl.includes('workers.dev'))) {
-            const isDirectMp4 = rawUrl.includes('/hx') || rawUrl.includes('.mp4');
-            const qualities = ['1080p', '720p', '480p'];
-            const audioTracks = ["Japanese", "English"];
-            const qMap = {};
-            qualities.forEach(q => { qMap[q] = rawUrl; });
-            const dlQualities = qualities.map(q => ({
-              id: q,
-              label: `${q} ${isDirectMp4 ? 'MP4' : 'HLS'}`,
-              sizeMb: 0,
-              url: rawUrl,
-              format: isDirectMp4 ? 'mp4' : 'm3u8'
-            }));
-
-            window.extractedMovieToonixM3u8Url = rawUrl;
-            window.extractedMovieToonixQualities = qualities;
-            window.extractedMovieToonixQualityLinks = qMap;
-            window.extractedMovieToonixAudioTracks = audioTracks;
-            window.extractedMovieToonixDownloadQualities = dlQualities;
-            window.extractedMovieToonixTier = isDirectMp4 ? 'DIRECT_MP4' : 'HYBRID';
-            window.extractedMovieToonixIsDirectVideo = isDirectMp4;
-
-            if (statusEl) {
-              statusEl.innerHTML = `
-                <div style="background:rgba(2,132,199,0.12); border:1px solid rgba(56,189,248,0.4); border-radius:8px; padding:10px 12px; margin-top:8px;">
-                  <div style="color:#38BDF8; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between;">
-                    <span><i class="fa-solid fa-circle-check"></i> Toonix Stream Endpoint Verified (Direct Re-Scrape Mode)</span>
-                    <span style="font-size:9px; background:rgba(2,132,199,0.25); color:#BAE6FD; padding:1px 6px; border-radius:99px;">${isDirectMp4 ? 'DIRECT_MP4' : 'HYBRID'}</span>
-                  </div>
-                  <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5;">
-                    <b>Format:</b> <span style="color:#38BDF8;">${isDirectMp4 ? 'Direct MP4' : 'Hybrid HLS'}</span><br/>
-                    <b>Qualities:</b> ${qualities.join(', ')}<br/>
-                    <b>Source Link:</b> <span style="font-family:monospace; color:#BAE6FD;">${rawUrl}</span>
-                  </div>
-                </div>
-              `;
-            }
-            showToast('Toonix Stream link verified successfully!');
-          } else {
-            if (statusEl) {
-              const errMsg = lastErr || 'Could not resolve Toonix stream';
-              statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
-                ? window.renderAdminVerifyErrorHtml('Movie Toonix Verification Failed', errMsg, 'verifyToonixMovieMasterStream()')
-                : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Verification failed: ${errMsg}</span>`;
-            }
+          if (statusEl) {
+            const errMsg = lastErr || 'Could not resolve Toonix stream';
+            statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
+              ? window.renderAdminVerifyErrorHtml('Movie Toonix Verification Failed', errMsg, 'verifyToonixMovieMasterStream()')
+              : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Verification failed: ${errMsg}</span>`;
           }
         }
       } catch (err) {
@@ -8173,11 +8137,13 @@
           if (result && result.correctedUrl && inp && inp.value.trim() !== result.correctedUrl) {
             inp.value = result.correctedUrl;
           }
-          const rawQuals = result.qualities && result.qualities.length > 0 ? result.qualities : ['1080p', '720p', '480p'];
+          const rawQuals = (result.qualities && result.qualities.length > 0)
+            ? result.qualities
+            : (result.qualityLinks ? Object.keys(result.qualityLinks) : ['720p']);
           const qualities = Array.from(new Set(rawQuals)).sort((a, b) => (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0));
           const audioTracks = result.audioTracks && result.audioTracks.length > 0
             ? result.audioTracks
-            : ["Japanese", "English"];
+            : ["Japanese"];
           const isDirectMp4 = Boolean(result.isDirectVideo || result.tier === 'DIRECT_MP4' || (result.format === 'mp4') || String(permanentUrl).includes('.mp4'));
           const tier = result.tier || (isDirectMp4 ? 'DIRECT_MP4' : 'HYBRID');
 
@@ -8192,8 +8158,10 @@
                 format: isDirectMp4 ? 'mp4' : 'm3u8'
               }));
 
-          const qMap = {};
-          qualities.forEach(q => { qMap[q] = permanentUrl; });
+          const qMap = (result.qualityLinks && Object.keys(result.qualityLinks).length > 0)
+            ? { ...result.qualityLinks }
+            : {};
+          qualities.forEach(q => { if (!qMap[q]) qMap[q] = permanentUrl; });
 
           ep.isToonix = true;
           ep.isSmartHls = true;
@@ -8224,51 +8192,6 @@
           showToast(`Episode ${epIdx + 1} Toonix ${isDirectMp4 ? 'MP4' : 'stream'} verified successfully!`);
           return true;
         } else {
-          // Robust Fallback: If URL is a recognized Toonix endpoint, verify with available fallback data
-          if (ep && rawUrl && (/toonix\./i.test(rawUrl) || /(\/watch\/|\/show\/)/i.test(rawUrl) || rawUrl.includes('workers.dev'))) {
-            delete ep._lastVerifyError;
-            const isDirectMp4 = rawUrl.includes('/hx') || rawUrl.includes('.mp4');
-            const qualities = ['1080p', '720p', '480p'];
-            const audioTracks = ["Japanese", "English"];
-            const qMap = {};
-            qualities.forEach(q => { qMap[q] = rawUrl; });
-            const dlQualities = qualities.map(q => ({
-              id: q,
-              label: `${q} ${isDirectMp4 ? 'MP4' : 'HLS'}`,
-              sizeMb: 0,
-              url: rawUrl,
-              format: isDirectMp4 ? 'mp4' : 'm3u8'
-            }));
-
-            ep.isToonix = true;
-            ep.isSmartHls = true;
-            ep.quaternaryVideoUrl = rawUrl;
-            ep.quaternaryServerUrl = rawUrl;
-            ep.toonixUrl = rawUrl;
-            ep.quaternaryQualityLinks = qMap;
-            ep.toonixQualityLinks = qMap;
-            ep.toonixAudioTracks = audioTracks;
-            ep.toonixTier = isDirectMp4 ? 'DIRECT_MP4' : 'HYBRID';
-            ep.isDirectVideo = isDirectMp4;
-            ep.toonixDownloadQualities = dlQualities;
-            ep.quaternaryDownloadQualities = dlQualities;
-
-            if (!ep.videoUrl && window.isToonixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode) {
-              ep.videoUrl = rawUrl;
-              ep.qualities = qualities;
-              ep.qualityLinks = qMap;
-              ep.audioTracks = audioTracks;
-              ep.downloadQualities = dlQualities;
-            }
-
-            if (statusEl) {
-              statusEl.style.display = 'block';
-              statusEl.innerHTML = window.renderEpisodeToonixStatusHtml(ep, epIdx, rawUrl, 'TOONIX');
-            }
-            showToast(`Episode ${epIdx + 1} Toonix link verified successfully!`);
-            return true;
-          }
-
           const errMsg = lastErr || 'Could not resolve Toonix stream';
           if (ep) ep._lastVerifyError = errMsg;
           if (statusEl) {

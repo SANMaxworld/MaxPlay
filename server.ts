@@ -3927,60 +3927,180 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
               ? `${serverOrigin}/proxy/segment?url=${encodeURIComponent(txResult.streamUrl)}${refParam}`
               : `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(txResult.streamUrl)}${refParam}`;
 
-            // Fast size probe for direct MP4 via single-byte Range request
-            let directSizeBytes = 0;
-            let directSizeMb = 0;
-            if (isDirectMp4 && txResult.streamUrl) {
+            const permanentQualityLinks: Record<string, string> = {};
+            const dlQualities: Array<{
+              id: string;
+              label: string;
+              sizeMb: number;
+              sizeBytes: number;
+              url: string;
+              format: string;
+            }> = [];
+            let detectedAudioTracks: string[] = [];
+            let primarySizeBytes = 0;
+            let primarySizeMb = 0;
+
+            if (isDirectMp4) {
+              // --- SITUATION A: DIRECT PROGRESSIVE MP4 (Hydrax / Cloudflare Worker / Direct MP4) ---
+              const qualityEntries: Array<{ label: string; src: string }> = [];
+              if (txResult.qualityLinks && Object.keys(txResult.qualityLinks).length > 0) {
+                for (const [qLabel, qSrc] of Object.entries(txResult.qualityLinks)) {
+                  if (qSrc && typeof qSrc === "string") {
+                    qualityEntries.push({ label: qLabel, src: qSrc });
+                  }
+                }
+              }
+              if (qualityEntries.length === 0 && txResult.streamUrl) {
+                qualityEntries.push({ label: "720p", src: txResult.streamUrl });
+              }
+
+              // Fast parallel 1-byte Range probe for each discrete quality
+              await Promise.all(
+                qualityEntries.map(async ({ label, src }) => {
+                  let sizeBytes = 0;
+                  let sizeMb = 0;
+                  try {
+                    const probeResp = await fetch(src, {
+                      method: "GET",
+                      headers: {
+                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                        "Referer": "https://toonix.bond/",
+                        "Range": "bytes=0-0"
+                      },
+                      signal: AbortSignal.timeout(4500)
+                    });
+                    const cr = probeResp.headers.get("content-range") || "";
+                    const match = cr.match(/\/(\d+)\s*$/);
+                    if (match && match[1]) {
+                      sizeBytes = parseInt(match[1], 10) || 0;
+                    } else {
+                      sizeBytes = parseInt(probeResp.headers.get("content-length") || "0", 10) || 0;
+                    }
+                    if (sizeBytes > 0) {
+                      sizeMb = Math.max(1, Math.round(sizeBytes / (1024 * 1024)));
+                    }
+                  } catch (pErr) {
+                    console.warn(`[Toonix] Range probe note for ${label}:`, pErr);
+                  }
+
+                  const proxiedQualityUrl = `${serverOrigin}/proxy/segment?url=${encodeURIComponent(src)}${refParam}`;
+                  permanentQualityLinks[label] = proxiedQualityUrl;
+                  dlQualities.push({
+                    id: label,
+                    label: `${label} MP4`,
+                    sizeMb,
+                    sizeBytes,
+                    url: proxiedQualityUrl,
+                    format: "mp4"
+                  });
+
+                  if (src === txResult.streamUrl || !primarySizeBytes) {
+                    primarySizeBytes = sizeBytes;
+                    primarySizeMb = sizeMb;
+                  }
+                })
+              );
+
+              const parseH = (q: string) => parseInt(q.replace(/[^0-9]/g, ""), 10) || 0;
+              dlQualities.sort((a, b) => parseH(b.id) - parseH(a.id));
+            } else {
+              // --- SITUATION B: HLS MASTER STREAM (SSR HLS / Worker HLS / .m3u8) ---
+              let parsedVariants: Array<{ quality: string; height: number; bandwidth: number; avgBandwidth: number; url: string }> = [];
               try {
-                const probeResp = await fetch(txResult.streamUrl, {
-                  method: "GET",
+                const manifestResp = await fetch(txResult.streamUrl, {
                   headers: {
                     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-                    "Referer": "https://toonix.bond/",
-                    "Range": "bytes=0-0"
+                    "Referer": "https://toonix.bond/"
                   },
-                  signal: AbortSignal.timeout(4500)
+                  signal: AbortSignal.timeout(6000)
                 });
-                const cr = probeResp.headers.get("content-range") || "";
-                const match = cr.match(/\/(\d+)\s*$/);
-                if (match && match[1]) {
-                  directSizeBytes = parseInt(match[1], 10) || 0;
-                } else {
-                  directSizeBytes = parseInt(probeResp.headers.get("content-length") || "0", 10) || 0;
+                if (manifestResp.ok) {
+                  const manifestText = await manifestResp.text();
+                  const lines = manifestText.split("\n");
+                  for (let i = 0; i < lines.length; i++) {
+                    const line = lines[i].trim();
+                    if (line.startsWith("#EXT-X-STREAM-INF:")) {
+                      const resMatch = line.match(/RESOLUTION=(\d+)x(\d+)/i);
+                      const bwMatch = line.match(/BANDWIDTH=(\d+)/i);
+                      const avgBwMatch = line.match(/AVERAGE-BANDWIDTH=(\d+)/i);
+                      let nextUrl = "";
+                      for (let j = i + 1; j < lines.length; j++) {
+                        const nl = lines[j].trim();
+                        if (nl && !nl.startsWith("#")) {
+                          nextUrl = nl;
+                          break;
+                        }
+                      }
+                      const h = resMatch ? parseInt(resMatch[2], 10) : 720;
+                      const q = h >= 1080 ? "1080p" : h >= 720 ? "720p" : h >= 480 ? "480p" : h >= 360 ? "360p" : `${h}p`;
+                      const bw = bwMatch ? parseInt(bwMatch[1], 10) : 0;
+                      const avgBw = avgBwMatch ? parseInt(avgBwMatch[1], 10) : 0;
+                      const fullUrl = nextUrl.startsWith("http://") || nextUrl.startsWith("https://")
+                        ? nextUrl
+                        : new URL(nextUrl, txResult.streamUrl).href;
+                      parsedVariants.push({ quality: q, height: h, bandwidth: bw, avgBandwidth: avgBw, url: fullUrl });
+                    } else if (line.startsWith("#EXT-X-MEDIA:TYPE=AUDIO")) {
+                      const nameMatch = line.match(/NAME="([^"]+)"/i);
+                      const langMatch = line.match(/LANGUAGE="([^"]+)"/i);
+                      const trackName = (nameMatch && nameMatch[1]) || (langMatch && langMatch[1]);
+                      if (trackName && !detectedAudioTracks.includes(trackName)) {
+                        detectedAudioTracks.push(trackName);
+                      }
+                    }
+                  }
                 }
-                if (directSizeBytes > 0) {
-                  directSizeMb = Math.max(1, Math.round(directSizeBytes / (1024 * 1024)));
+              } catch (hlsErr) {
+                console.warn("[Toonix] HLS master playlist fetch note:", hlsErr);
+              }
+
+              if (parsedVariants.length > 0) {
+                // Deduplicate and sort descending by height
+                const seenQuals = new Set<string>();
+                const uniqueVariants: typeof parsedVariants = [];
+                for (const v of parsedVariants) {
+                  if (!seenQuals.has(v.quality)) {
+                    seenQuals.add(v.quality);
+                    uniqueVariants.push(v);
+                  }
                 }
-              } catch (pErr) {
-                console.warn("[Toonix] Direct MP4 size probe note:", pErr);
+                uniqueVariants.sort((a, b) => b.height - a.height);
+
+                for (const v of uniqueVariants) {
+                  const proxiedVariantUrl = `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(v.url)}${refParam}`;
+                  permanentQualityLinks[v.quality] = proxiedVariantUrl;
+                  const effectiveBw = v.avgBandwidth > 0 ? v.avgBandwidth : v.bandwidth;
+                  const durSec = requestedDuration > 0 ? requestedDuration : 1440;
+                  const estMb = effectiveBw > 0 ? Math.max(1, Math.round((effectiveBw * durSec) / (8 * 1024 * 1024))) : 0;
+                  const estBytes = effectiveBw > 0 ? Math.round((effectiveBw * durSec) / 8) : 0;
+                  dlQualities.push({
+                    id: v.quality,
+                    label: `${v.quality} HLS`,
+                    sizeMb: estMb,
+                    sizeBytes: estBytes,
+                    url: proxiedVariantUrl,
+                    format: "m3u8"
+                  });
+                  if (!primarySizeBytes) {
+                    primarySizeBytes = estBytes;
+                    primarySizeMb = estMb;
+                  }
+                }
+              } else {
+                const fallbackQ = "720p";
+                permanentQualityLinks[fallbackQ] = proxiedMaster;
+                dlQualities.push({
+                  id: fallbackQ,
+                  label: `${fallbackQ} HLS`,
+                  sizeMb: 0,
+                  sizeBytes: 0,
+                  url: proxiedMaster,
+                  format: "m3u8"
+                });
               }
             }
 
-            const permanentQualityLinks: Record<string, string> = {};
-            if (txResult.qualityLinks && Object.keys(txResult.qualityLinks).length > 0) {
-              for (const [qLabel, qSrc] of Object.entries(txResult.qualityLinks)) {
-                permanentQualityLinks[qLabel] = isDirectMp4
-                  ? `${serverOrigin}/proxy/segment?url=${encodeURIComponent(qSrc)}${refParam}`
-                  : `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(qSrc)}${refParam}`;
-              }
-            } else {
-              permanentQualityLinks["1080p"] = proxiedMaster;
-              permanentQualityLinks["720p"] = proxiedMaster;
-              permanentQualityLinks["480p"] = proxiedMaster;
-            }
-
-            const qualList = Object.keys(permanentQualityLinks).length > 0
-              ? Object.keys(permanentQualityLinks)
-              : ["1080p", "720p", "480p"];
-
-            const dlQualities = qualList.map(q => ({
-              id: q,
-              label: `${q} ${isDirectMp4 ? "MP4" : "HLS"}`,
-              sizeMb: directSizeMb,
-              sizeBytes: directSizeBytes,
-              url: permanentQualityLinks[q] || proxiedMaster,
-              format: isDirectMp4 ? "mp4" : "m3u8"
-            }));
+            const qualList = dlQualities.map(q => q.id);
+            const finalAudioTracks = detectedAudioTracks.length > 0 ? detectedAudioTracks : ["Japanese"];
 
             streamExtractionCache.set(cacheKey, {
               m3u8Url: proxiedMaster,
@@ -3991,13 +4111,13 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
               qualities: qualList,
               qualityLinks: permanentQualityLinks,
               downloadQualities: dlQualities,
-              audioTracks: ["Japanese", "English"],
-              duration: 0,
+              audioTracks: finalAudioTracks,
+              duration: requestedDuration || 0,
               isToonix: true,
               isDirectVideo: isDirectMp4,
               tier: txResult.tier,
-              sizeBytes: directSizeBytes,
-              sizeMb: directSizeMb,
+              sizeBytes: primarySizeBytes,
+              sizeMb: primarySizeMb,
               format: isDirectMp4 ? "mp4" : "m3u8"
             } as any);
 
@@ -4014,13 +4134,13 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
               isHls: !isDirectMp4,
               tier: txResult.tier,
               format: isDirectMp4 ? "mp4" : "m3u8",
-              sizeBytes: directSizeBytes,
-              sizeMb: directSizeMb,
+              sizeBytes: primarySizeBytes,
+              sizeMb: primarySizeMb,
               qualities: qualList,
               qualityLinks: permanentQualityLinks,
               rawQualityLinks: permanentQualityLinks,
               downloadQualities: dlQualities,
-              audioTracks: ["Japanese", "English"],
+              audioTracks: finalAudioTracks,
               provider: "TOONIX",
               cached: false,
               expiresAt,
