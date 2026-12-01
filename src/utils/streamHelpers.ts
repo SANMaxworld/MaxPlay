@@ -65,6 +65,21 @@ export function classifyStreamProvider(rawUrl?: string | null): StreamProviderKi
   return 'DIRECT';
 }
 
+export function isHlsManifestUrl(rawUrl?: string | null): boolean {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  const lower = rawUrl.toLowerCase().trim();
+  if (!lower) return false;
+  if (lower.includes('/hx?d=') || lower.includes('workers.dev/hx')) return false;
+  return (
+    lower.includes('.m3u8') ||
+    lower.includes('m3u8') ||
+    lower.includes('master.txt') ||
+    lower.includes('urlset') ||
+    lower.includes('/api/stream/s/') ||
+    lower.includes('workers.dev/ep/')
+  );
+}
+
 /**
  * Returns true if the resolved stream URL points to a progressive container (MP4/MKV/WebM or Streamtape get_video/tapecontent)
  * rather than an HLS manifest.
@@ -72,7 +87,7 @@ export function classifyStreamProvider(rawUrl?: string | null): StreamProviderKi
 export function isDirectProgressiveStreamUrl(rawUrl?: string | null): boolean {
   if (!rawUrl || typeof rawUrl !== 'string') return false;
   const lower = rawUrl.toLowerCase().trim();
-  if (!lower || lower.includes('.m3u8')) return false;
+  if (!lower || isHlsManifestUrl(lower)) return false;
   const pathPart = lower.split('?')[0];
   let decoded = lower;
   try { decoded = decodeURIComponent(lower); } catch {}
@@ -85,8 +100,7 @@ export function isDirectProgressiveStreamUrl(rawUrl?: string | null): boolean {
     lower.includes('/api/stream-proxy') ||
     lower.includes('/proxy/segment') ||
     lower.includes('/hx?d=') ||
-    decoded.includes('/hx?d=') ||
-    lower.includes('media.toonix.bond/d?')
+    decoded.includes('/hx?d=')
   );
 }
 

@@ -913,14 +913,22 @@ export class NativeBridgeService {
 
         // Step 3: Fast-parse Master HLS Playlist (skipping secondary sub-playlist duration fetch during startup, capped at 1.2s so playback starts immediately!)
         const fallbackMeta = {
-          qualities: ['1080p', '720p'],
-          qualityLinks: { '1080p': masterUrl, '720p': masterUrl },
-          downloadQualities: [
-            { id: '1080p', label: '1080p Full HD', sizeMb: 450, url: masterUrl, bandwidth: 2200000 },
-            { id: '720p', label: '720p HD', sizeMb: 240, url: masterUrl, bandwidth: 1100000 },
-          ],
-          audioTracks: Array.isArray(scrapeData.byseMeta?.audioTracks) ? scrapeData.byseMeta.audioTracks : [],
-          duration: requestedDurationSec || 1440,
+          qualities: Array.isArray(scrapeData.qualities) && scrapeData.qualities.length > 0
+            ? scrapeData.qualities
+            : ['1080p', '720p'],
+          qualityLinks: scrapeData.qualityLinks && Object.keys(scrapeData.qualityLinks).length > 0
+            ? scrapeData.qualityLinks
+            : { '1080p': masterUrl, '720p': masterUrl },
+          downloadQualities: Array.isArray(scrapeData.downloadQualities) && scrapeData.downloadQualities.length > 0
+            ? scrapeData.downloadQualities
+            : [
+                { id: '1080p', label: '1080p Full HD', sizeMb: 450, url: masterUrl, bandwidth: 2200000 },
+                { id: '720p', label: '720p HD', sizeMb: 240, url: masterUrl, bandwidth: 1100000 },
+              ],
+          audioTracks: Array.isArray(scrapeData.byseMeta?.audioTracks)
+            ? scrapeData.byseMeta.audioTracks
+            : (Array.isArray(scrapeData.audioTracks) ? scrapeData.audioTracks : []),
+          duration: scrapeData.duration || requestedDurationSec || 1440,
         };
 
         const lowerMaster = masterUrl.toLowerCase();
@@ -929,6 +937,8 @@ export class NativeBridgeService {
           isStreamtapeOrMp4 ||
           lowerMaster.includes('/get_video') ||
           lowerMaster.includes('tapecontent.net') ||
+          lowerMaster.includes('/hx?d=') ||
+          lowerMaster.includes('workers.dev/hx') ||
           lowerMaster.split('?')[0].endsWith('.mp4') ||
           lowerMaster.split('?')[0].endsWith('.mkv');
 

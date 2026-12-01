@@ -304,8 +304,9 @@ class MaxPlayNativeBridge(
                     val isDirectProgressive = stage1.optBoolean("isDirectVideo", false) ||
                         stage1.optString("provider", "").equals("STREAMTAPE", ignoreCase = true)
                     if (isDirectProgressive) {
+                        val isToonixDirect = stage1.optString("provider", "").equals("TOONIX", ignoreCase = true)
                         val enrichedDirect = JSONObject(stage1.toString()).apply {
-                            put("engine", "KOTLIN_STREAMTAPE")
+                            put("engine", if (isToonixDirect) "KOTLIN_TOONIX_MP4" else "KOTLIN_STREAMTAPE")
                             put("sourceUrl", cleanSource)
                             put("referer", ref)
                             val effectiveQ = qualityHint.ifBlank { optString("quality", "1080p") }
@@ -713,7 +714,7 @@ class MaxPlayNativeBridge(
         if (masterText.isBlank() || !masterText.contains("#EXTM3U")) {
             // If we already decrypted valid stream metadata from Byse API or extracted a valid .m3u8 URL,
             // do not fail verification just because the edge CDN node timed out during probing!
-            if (m3u8Url.isNotBlank() && (fallbackByseMeta != null || m3u8Url.contains(".m3u8"))) {
+            if (m3u8Url.isNotBlank() && (fallbackByseMeta != null || m3u8Url.contains(".m3u8") || m3u8Url.contains("/api/stream/s/") || m3u8Url.contains("workers.dev/ep/"))) {
                 val metaHeight = fallbackByseMeta?.optInt("height", 0) ?: 0
                 val metaBitrateKbps = fallbackByseMeta?.optInt("bitrateKbps", 0) ?: 0
                 val metaAudios = fallbackByseMeta?.optJSONArray("audioTracks") ?: org.json.JSONArray()

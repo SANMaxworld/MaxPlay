@@ -1920,7 +1920,7 @@ export class SmartStreamService {
     }
 
     // 3.6 If backend proxy failed or timed out on VOE / Server 1, try client-side VOE extractor
-    if (!isByseOrFilemoon && !isStreamtape) {
+    if (!isByseOrFilemoon && !isStreamtape && !isAnimeSalt && !isAnimeWorld && !isRedFlix && !isToonix) {
       const clientVoe = await this.extractVoeClientSide(trimmed);
       if (clientVoe.ok && clientVoe.m3u8Url) {
         const ttlMs = 170 * 60 * 1000;
@@ -2187,6 +2187,10 @@ export class SmartStreamService {
       lower.includes("/hls2/") ||
       lower.includes("master.txt") ||
       lower.includes(".urlset") ||
+      lower.includes("/api/stream/s/") ||
+      lower.includes("workers.dev/ep/") ||
+      lower.includes("workers.dev/hx") ||
+      lower.includes("media.toonix.bond/d?") ||
       /[?&](t|token|exp|expires|asn|sig|signature)=/i.test(lower)
     );
   }

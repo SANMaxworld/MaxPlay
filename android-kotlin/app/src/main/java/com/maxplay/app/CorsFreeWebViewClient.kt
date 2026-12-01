@@ -466,7 +466,8 @@ class CorsFreeWebViewClient(
         fun prefetchMasterPlaylistAsync(m3u8Url: String, refererUrl: String = "") {
             if (!m3u8Url.startsWith("http", ignoreCase = true)) return
             val lower = m3u8Url.lowercase()
-            if (!lower.contains(".m3u8") && !lower.contains("master.txt")) return
+            val isToonixPlaylist = lower.contains("/api/stream/s/") || lower.contains("workers.dev/ep/")
+            if (!lower.contains(".m3u8") && !lower.contains("master.txt") && !isToonixPlaylist) return
             val existing = prefetchedPlaylistCache[m3u8Url]
             if (existing != null && System.currentTimeMillis() - existing.cachedAtMs < 20_000L) return
 
@@ -677,6 +678,9 @@ class CorsFreeWebViewClient(
                 cleanHost.contains("vidbolt.xyz") ||
                 cleanHost.contains("vidbolt.st") ||
                 cleanHost.contains("redflix") ||
+                cleanHost.contains("toonix") ||
+                cleanHost.contains("workers.dev") ||
+                cleanHost.contains("hlsfast") ||
                 cleanHost.contains("animesalt.cx") ||
                 cleanHost.contains("sprintcdn") ||
                 cleanHost.contains("owphbf") ||
@@ -977,10 +981,16 @@ class CorsFreeWebViewClient(
                 lower.contains("/hls2/") ||
                 path.endsWith("init.mp4") ||
                 lower.contains("urlset")
+        val isToonixHlsOrSegment =
+            path.startsWith("/api/stream/s/") ||
+                (host.contains("workers.dev") && path.startsWith("/ep/")) ||
+                (host.contains("media.toonix") && path == "/d")
         val isDirectProgressiveMedia =
-            !isHlsFmp4Segment && (
+            !isHlsFmp4Segment && !isToonixHlsOrSegment && (
                 lower.contains("/get_video") ||
                     host.contains("tapecontent") ||
+                    (host.contains("workers.dev") && path.startsWith("/hx")) ||
+                    lower.contains("/hx?d=") ||
                     path.endsWith(".mp4") ||
                     path.endsWith(".mkv") ||
                     path.endsWith(".webm")
@@ -1000,6 +1010,7 @@ class CorsFreeWebViewClient(
         //    SprintCDN / Byse / Filemoon / Voe are NEVER skipped!)
         val isHlsOrSegment =
             isHlsFmp4Segment ||
+                isToonixHlsOrSegment ||
                 lower.contains(".m3u8") ||
                 path.endsWith(".ts") ||
                 path.endsWith(".m4s") ||
@@ -1094,6 +1105,8 @@ class CorsFreeWebViewClient(
                     pathOnly.endsWith("master.txt") ||
                     lowerUrl.contains(".m3u8?") ||
                     lowerUrl.contains("/m3/") ||
+                    pathOnly.startsWith("/api/stream/s/") ||
+                    (host.contains("workers.dev") && pathOnly.startsWith("/ep/")) ||
                     (host.contains("ravok.buzz") && pathOnly.startsWith("/hls/"))
 
             // 0ms Instant Hit from Master / Media Playlist Prefetch Cache!
@@ -1117,6 +1130,8 @@ class CorsFreeWebViewClient(
             val isDirectProgressiveMedia =
                 lowerUrl.contains("/get_video") ||
                     host.contains("tapecontent") ||
+                    (host.contains("workers.dev") && pathOnly.startsWith("/hx")) ||
+                    lowerUrl.contains("/hx?d=") ||
                     pathOnly.endsWith(".mp4") ||
                     pathOnly.endsWith(".mkv") ||
                     pathOnly.endsWith(".webm")
@@ -1282,7 +1297,10 @@ class CorsFreeWebViewClient(
                 }
                 ByteArrayInputStream(sanitizedBytes)
             } else {
-                val isRedFlixSegment = host.contains("vidbolt.xyz") || host.contains("rousav.tech") || lowerUrl.contains("/s/")
+                val isRedFlixSegment = !isLikelyPlaylist &&
+                    !host.contains("toonix") &&
+                    !host.contains("workers.dev") &&
+                    (host.contains("vidbolt.xyz") || host.contains("rousav.tech") || lowerUrl.contains("/s/"))
                 if (isRedFlixSegment && statusCode == 200) {
                     var bodyBytes = try { response.body?.bytes() ?: ByteArray(0) } finally { try { response.close() } catch (_: Exception) {} }
                     // Strip 64-byte fake PNG header on VidBolt / Rousav MPEG-TS chunks

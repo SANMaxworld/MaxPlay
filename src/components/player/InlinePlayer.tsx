@@ -154,13 +154,13 @@ interface InlinePlayerProps {
   onGlobalSeek?: (targetTime: number) => void;
   skipMarkers?: any;
   isSmartHls?: boolean;
-  selectedServer?: 'server1' | 'server2' | 'server3';
+  selectedServer?: 'server1' | 'server2' | 'server3' | 'server4';
   crossServerQualities?: string[];
   onDiscoveredAudioTracks?: (tracks: string[]) => void;
   onDiscoveredQualities?: (qualities: string[]) => void;
   onRequestCrossServerLanguageSwitch?: (lang: string) => void;
   userInitiatedPlayTrigger?: number;
-  onPlaybackErrorFallback?: (failedServer: 'server1' | 'server2' | 'server3', reason: string) => void;
+  onPlaybackErrorFallback?: (failedServer: 'server1' | 'server2' | 'server3' | 'server4', reason: string) => void;
 }
 
 export const InlinePlayer: React.FC<InlinePlayerProps> = ({
@@ -201,7 +201,7 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const prevStreamKeyRef = useRef<string | undefined>(streamKey);
-  const prevServerRef = useRef<'server1' | 'server2' | 'server3'>(selectedServer);
+  const prevServerRef = useRef<'server1' | 'server2' | 'server3' | 'server4'>(selectedServer);
   const userPausedRef = useRef<boolean>(false);
   const hasTriggeredInitialAutoPlayRef = useRef<boolean>(false);
 
@@ -905,7 +905,7 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
 
     const hls = hlsRef.current;
     const hasInPlaceHlsLevels = Boolean(
-      hls && isHlsStreamRef.current && hls.levels && hls.levels.length > 1 && !/\[(S1|S2|S3)\]/i.test(activeQuality)
+      hls && isHlsStreamRef.current && hls.levels && hls.levels.length > 1 && !/\[(S1|S2|S3|S4)\]/i.test(activeQuality)
     );
 
     if (isExternalQualitySwitch && hasStarted) {
@@ -1530,11 +1530,18 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
     }
 
     const lowerResolved = resolvedStreamUrl.toLowerCase();
+    const isDirectMp4Stream =
+      lowerResolved.includes('/hx?d=') ||
+      lowerResolved.includes('workers.dev/hx') ||
+      /\.(mp4|mkv|webm)(\?|$)/i.test(lowerResolved);
     const isHls =
-      lowerResolved.includes('.m3u8') ||
-      lowerResolved.includes('m3u8') ||
-      lowerResolved.includes('master.txt') ||
-      lowerResolved.includes('urlset');
+      !isDirectMp4Stream &&
+      (lowerResolved.includes('.m3u8') ||
+        lowerResolved.includes('m3u8') ||
+        lowerResolved.includes('master.txt') ||
+        lowerResolved.includes('urlset') ||
+        lowerResolved.includes('/api/stream/s/') ||
+        lowerResolved.includes('workers.dev/ep/'));
     isHlsStreamRef.current = isHls;
 
     if (isHls && Hls.isSupported()) {

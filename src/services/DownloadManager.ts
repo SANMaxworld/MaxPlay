@@ -410,7 +410,9 @@ class DownloadManagerService {
           resolvedM3u8Url &&
           (resolvedM3u8Url.includes('.m3u8') ||
             resolvedM3u8Url.includes('m3u8') ||
-            resolvedM3u8Url.includes('master.txt'))
+            resolvedM3u8Url.includes('master.txt') ||
+            resolvedM3u8Url.includes('/api/stream/s/') ||
+            resolvedM3u8Url.includes('workers.dev/ep/'))
         ) {
           const probed = await ClientHlsDownloader.probeMasterPlaylist(resolvedM3u8Url);
           if (probed && Array.isArray(probed.audioTracks) && probed.audioTracks.length > 0) {

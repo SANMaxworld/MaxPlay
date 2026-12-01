@@ -551,7 +551,7 @@ class InbuiltStreamScraper(
             }
 
             // Layer 1A-4: Explicit Toonix & Workers.dev domain match
-            if (host.contains("toonix") || host.contains("workers.dev") || host.contains("media.toonix.bond") || url.contains("/api/stream/s/")) {
+            if (host.contains("toonix") || host.contains("workers.dev") || host.contains("hlsfast") || host.contains("media.toonix.bond") || url.contains("/api/stream/s/")) {
                 return ProviderType.TOONIX
             }
 
@@ -1213,19 +1213,124 @@ class InbuiltStreamScraper(
      * PIPELINE 4: DEDICATED TOONIX HYBRID ENGINE (SSR HLS, Worker HLS, FastCore MP4)
      * =========================================================================
      */
+    private fun probeToonixDirectMp4SizeBytes(mp4Url: String, ref: String): Long {
+        return try {
+            val req = okhttp3.Request.Builder()
+                .url(mp4Url)
+                .header("User-Agent", DEFAULT_USER_AGENT)
+                .header("Referer", ref)
+                .header("Range", "bytes=0-0")
+                .build()
+            okHttpClient.newCall(req).execute().use { r ->
+                val cr = r.header("Content-Range") ?: ""
+                val m = Regex("""/(\d+)\s*$""").find(cr)
+                val fromCr = m?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+                if (fromCr > 0L) fromCr else (r.header("Content-Length")?.toLongOrNull() ?: 0L)
+            }
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    private fun buildToonixDirectMp4Response(
+        mp4Url: String,
+        ref: String,
+        method: String,
+        qualityEntries: List<Pair<String, String>> = emptyList()
+    ): JSONObject {
+        CorsFreeWebViewClient.registerStreamReferer(mp4Url, ref)
+        val entries = if (qualityEntries.isNotEmpty()) qualityEntries else listOf(Pair("1080p", mp4Url))
+        val qualitiesArr = org.json.JSONArray()
+        val qLinksObj = JSONObject()
+        val dlQualitiesArr = org.json.JSONArray()
+        var primaryBytes = 0L
+
+        for ((qLabel, qUrl) in entries) {
+            CorsFreeWebViewClient.registerStreamReferer(qUrl, ref)
+            qualitiesArr.put(qLabel)
+            qLinksObj.put(qLabel, qUrl)
+            val bytes = probeToonixDirectMp4SizeBytes(qUrl, ref)
+            if (primaryBytes == 0L && bytes > 0L) primaryBytes = bytes
+            val sizeMb = if (bytes > 0L) Math.max(1, Math.round(bytes.toDouble() / (1024.0 * 1024.0)).toInt()) else 0
+            dlQualitiesArr.put(JSONObject().apply {
+                put("id", qLabel)
+                put("label", "$qLabel MP4")
+                put("sizeMb", sizeMb)
+                put("sizeBytes", bytes)
+                put("url", qUrl)
+                put("resolvedUrl", qUrl)
+                put("mimeType", "video/mp4")
+            })
+        }
+
+        val primaryMb = if (primaryBytes > 0L) Math.max(1, Math.round(primaryBytes.toDouble() / (1024.0 * 1024.0)).toInt()) else 0
+        return JSONObject().apply {
+            put("ok", true)
+            put("m3u8Url", mp4Url)
+            put("directUrl", mp4Url)
+            put("streamUrl", mp4Url)
+            put("isDirectVideo", true)
+            put("mimeType", "video/mp4")
+            put("tier", "DIRECT_MP4")
+            put("provider", ProviderType.TOONIX.name)
+            put("method", method)
+            put("sizeBytes", primaryBytes)
+            put("sizeMb", primaryMb)
+            put("qualities", qualitiesArr)
+            put("qualityLinks", qLinksObj)
+            put("downloadQualities", dlQualitiesArr)
+            put("audioTracks", org.json.JSONArray())
+            put("headers", JSONObject().apply {
+                put("Referer", ref)
+                put("Origin", "https://toonix.bond")
+                put("User-Agent", DEFAULT_USER_AGENT)
+            })
+        }
+    }
+
+    private fun verifyToonixHlsManifest(streamUrl: String, ref: String): Boolean {
+        return try {
+            val req = okhttp3.Request.Builder()
+                .url(streamUrl)
+                .header("User-Agent", DEFAULT_USER_AGENT)
+                .header("Referer", ref)
+                .header("Origin", "https://toonix.bond")
+                .build()
+            okHttpClient.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) return false
+                val body = r.body?.string() ?: ""
+                body.contains("#EXTM3U")
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun decodeToonixEscapedUrl(raw: String): String {
+        return raw
+            .replace("\\u0026", "&")
+            .replace("\\u002F", "/")
+            .replace("&amp;", "&")
+            .trim()
+    }
+
     private fun scrapeToonixPipeline(sourceUrl: String, customHeaders: Map<String, String>): JSONObject {
         val normalizedUrl = sourceUrl.trim()
         val ref = "https://toonix.bond/"
 
         // Case 1: Direct SSR endpoint or Worker endpoint or Direct MP4
         if (normalizedUrl.contains("/api/stream/s/") && !normalizedUrl.contains("&v=") && (normalizedUrl.contains("?t=") || normalizedUrl.contains("&t="))) {
-            return buildSuccessResponse(normalizedUrl, ref, "toonix_direct_ssr", ProviderType.TOONIX)
+            return buildSuccessResponse(normalizedUrl, ref, "toonix_direct_ssr", ProviderType.TOONIX).apply {
+                put("tier", "SSR_HLS")
+            }
         }
         if (normalizedUrl.contains("workers.dev/ep/")) {
-            return buildSuccessResponse(normalizedUrl, ref, "toonix_worker_hls", ProviderType.TOONIX)
+            return buildSuccessResponse(normalizedUrl, ref, "toonix_worker_hls", ProviderType.TOONIX).apply {
+                put("tier", "WORKER_HLS")
+            }
         }
-        if (normalizedUrl.contains("workers.dev/hx") || normalizedUrl.endsWith(".mp4")) {
-            return buildSuccessResponse(normalizedUrl, ref, "toonix_direct_mp4", ProviderType.TOONIX)
+        if (normalizedUrl.contains("workers.dev/hx") || normalizedUrl.contains("/hx?d=") || normalizedUrl.split("?")[0].endsWith(".mp4", ignoreCase = true)) {
+            return buildToonixDirectMp4Response(normalizedUrl, ref, "toonix_direct_mp4")
         }
 
         // Case 2: Watch or Show page HTML scrape
@@ -1238,51 +1343,75 @@ class InbuiltStreamScraper(
                 .url(pageUrl)
                 .header("User-Agent", DEFAULT_USER_AGENT)
                 .header("Referer", "https://toonix.bond/")
+                .header("Origin", "https://toonix.bond")
                 .build()
-            val resp = okHttpClient.newCall(req).execute()
-            val html = resp.body?.string() ?: ""
-
-            // Tier 1: Next.js SSR Master Manifest (/api/stream/s/<id>?t=...)
-            val ssrMatch = Regex("""/api/stream/s/[^\s"'<>\\]+""").find(html)
-            if (ssrMatch != null) {
-                val cleanPath = ssrMatch.value.replace("&amp;", "&")
-                val stream = if (cleanPath.startsWith("http")) cleanPath else "https://toonix.bond$cleanPath"
-                return buildSuccessResponse(stream, ref, "toonix_ssr_match", ProviderType.TOONIX)
+            val html = okHttpClient.newCall(req).execute().use { resp ->
+                resp.body?.string() ?: ""
             }
 
-            // Tier 2: Cloudflare Edge Worker HLS Manifest (/ep/<epId>?t=...)
-            val workerEpMatch = Regex("""https?://[a-zA-Z0-9.-]+\.workers\.dev/ep/[^\s"'<>\\]+""").find(html)
-            if (workerEpMatch != null) {
-                val stream = workerEpMatch.value.replace("&amp;", "&")
-                return buildSuccessResponse(stream, ref, "toonix_worker_ep_match", ProviderType.TOONIX)
-            }
+            if (html.isNotBlank()) {
+                // Tier 1: Next.js SSR Master Manifest (/api/stream/s/<id>?t=...)
+                for (m in Regex("""/api/stream/s/[^\s"'<>]+""").findAll(html)) {
+                    val cleanPath = decodeToonixEscapedUrl(m.value)
+                    val stream = if (cleanPath.startsWith("http")) cleanPath else "https://toonix.bond$cleanPath"
+                    if (verifyToonixHlsManifest(stream, ref)) {
+                        return buildSuccessResponse(stream, ref, "toonix_ssr_match", ProviderType.TOONIX).apply {
+                            put("tier", "SSR_HLS")
+                        }
+                    }
+                }
 
-            // Tier 3: Cloudflare FastCore Worker Direct MP4 (/hx?d=...)
-            val workerHxMatch = Regex("""https?://[a-zA-Z0-9.-]+\.workers\.dev/hx\?[^\s"'<>\\]+""").find(html)
-            if (workerHxMatch != null) {
-                val stream = workerHxMatch.value.replace("&amp;", "&")
-                return buildSuccessResponse(stream, ref, "toonix_worker_hx_match", ProviderType.TOONIX)
-            }
+                // Tier 2: Cloudflare Edge Worker HLS Manifest (/ep/<epId>?t=...)
+                for (m in Regex("""https?://[a-zA-Z0-9.-]+\.workers\.dev/ep/[^\s"'<>]+""").findAll(html)) {
+                    val stream = decodeToonixEscapedUrl(m.value)
+                    if (verifyToonixHlsManifest(stream, ref)) {
+                        return buildSuccessResponse(stream, ref, "toonix_worker_ep_match", ProviderType.TOONIX).apply {
+                            put("tier", "WORKER_HLS")
+                        }
+                    }
+                }
 
-            // Tier 3B: Hydrax API Endpoint (/api/hydrax/<id>?t=...) -> yields workers.dev/hx?d=
-            val hydraxMatch = Regex("""/api/hydrax/[^\s"'<>\\]+""").find(html)
-            if (hydraxMatch != null) {
-                val cleanHPath = hydraxMatch.value.replace("&amp;", "&")
-                val hydraxUrl = if (cleanHPath.startsWith("http")) cleanHPath else "https://toonix.bond$cleanHPath"
-                val hReq = okhttp3.Request.Builder()
-                    .url(hydraxUrl)
-                    .header("User-Agent", DEFAULT_USER_AGENT)
-                    .header("Referer", "https://toonix.bond/")
-                    .build()
-                val hResp = okHttpClient.newCall(hReq).execute()
-                val hJsonStr = hResp.body?.string() ?: ""
-                val hObj = JSONObject(hJsonStr)
-                val quals = hObj.optJSONArray("qualities")
-                if (quals != null && quals.length() > 0) {
-                    val firstItem = quals.getJSONObject(0)
-                    val src = firstItem.optString("src")
-                    if (src.isNotBlank()) {
-                        return buildSuccessResponse(src, ref, "toonix_hydrax_match", ProviderType.TOONIX)
+                // Tier 3: Cloudflare FastCore Worker Direct MP4 (/hx?d=...)
+                val workerHxMatch = Regex("""https?://[a-zA-Z0-9.-]+\.workers\.dev/hx\?[^\s"'<>]+""").find(html)
+                if (workerHxMatch != null) {
+                    val stream = decodeToonixEscapedUrl(workerHxMatch.value)
+                    return buildToonixDirectMp4Response(stream, ref, "toonix_worker_hx_match")
+                }
+
+                // Tier 3B: Hydrax API Endpoint (/api/hydrax/<id>?t=...) -> yields workers.dev/hx?d=
+                val hydraxMatch = Regex("""/api/hydrax/[^\s"'<>]+""").find(html)
+                if (hydraxMatch != null) {
+                    val cleanHPath = decodeToonixEscapedUrl(hydraxMatch.value)
+                    val hydraxUrl = if (cleanHPath.startsWith("http")) cleanHPath else "https://toonix.bond$cleanHPath"
+                    val hReq = okhttp3.Request.Builder()
+                        .url(hydraxUrl)
+                        .header("User-Agent", DEFAULT_USER_AGENT)
+                        .header("Referer", "https://toonix.bond/")
+                        .header("Origin", "https://toonix.bond")
+                        .build()
+                    val hJsonStr = okHttpClient.newCall(hReq).execute().use { hResp ->
+                        if (hResp.isSuccessful) (hResp.body?.string() ?: "") else ""
+                    }
+                    if (hJsonStr.isNotBlank()) {
+                        val hObj = JSONObject(hJsonStr)
+                        val quals = hObj.optJSONArray("qualities")
+                        if (quals != null && quals.length() > 0) {
+                            val qEntries = mutableListOf<Pair<String, String>>()
+                            for (i in 0 until quals.length()) {
+                                val item = quals.optJSONObject(i) ?: continue
+                                val lbl = item.optString("label").trim().ifBlank { "720p" }
+                                val src = item.optString("src").trim()
+                                if (src.isNotBlank()) qEntries.add(Pair(lbl, src))
+                            }
+                            if (qEntries.isNotEmpty()) {
+                                return buildToonixDirectMp4Response(
+                                    qEntries[0].second,
+                                    ref,
+                                    "toonix_hydrax_match",
+                                    qEntries
+                                )
+                            }
+                        }
                     }
                 }
             }

@@ -648,7 +648,11 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
 
       const cachedM3u8 =
         SmartStreamService.getCachedStreamUrl(targetUrl) ||
-        (targetUrl.toLowerCase().includes('.m3u8') ? targetUrl : null);
+        (targetUrl.toLowerCase().includes('.m3u8') ||
+          targetUrl.toLowerCase().includes('/api/stream/s/') ||
+          targetUrl.toLowerCase().includes('workers.dev/ep/')
+          ? targetUrl
+          : null);
 
       if (cachedM3u8) {
         const directParsed = await ClientHlsDownloader.probeMasterPlaylist(cachedM3u8, requestedDur);
@@ -685,7 +689,12 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
 
       const resolved = await SmartStreamService.resolveStream(targetUrl, { forceRefresh: false });
       if (resolved && resolved.streamUrl && !resolved.isEmbed) {
-        if (resolved.streamUrl.toLowerCase().includes('.m3u8')) {
+        const lowerResUrl = resolved.streamUrl.toLowerCase();
+        const isResolvedHls =
+          lowerResUrl.includes('.m3u8') ||
+          lowerResUrl.includes('/api/stream/s/') ||
+          lowerResUrl.includes('workers.dev/ep/');
+        if (isResolvedHls) {
           const parsedAfterResolve = await ClientHlsDownloader.probeMasterPlaylist(
             resolved.streamUrl,
             requestedDur
