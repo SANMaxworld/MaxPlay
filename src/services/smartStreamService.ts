@@ -1688,7 +1688,7 @@ export class SmartStreamService {
         if (options.forceRefresh === true) {
           NativeBridgeService.clearStreamCachesOnNetworkSwitch();
         }
-        const nativeTimeoutMs = 10000;
+        const nativeTimeoutMs = 18000;
         const nativeRes = await Promise.race([
           NativeBridgeService.extractStreamNative(trimmed),
           new Promise<null>((resolve) => setTimeout(() => resolve(null), nativeTimeoutMs)),

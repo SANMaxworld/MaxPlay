@@ -714,7 +714,7 @@ class MaxPlayNativeBridge(
         if (masterText.isBlank() || !masterText.contains("#EXTM3U")) {
             // If we already decrypted valid stream metadata from Byse API or extracted a valid .m3u8 URL,
             // do not fail verification just because the edge CDN node timed out during probing!
-            if (m3u8Url.isNotBlank() && (fallbackByseMeta != null || m3u8Url.contains(".m3u8") || m3u8Url.contains("/api/stream/s/") || m3u8Url.contains("workers.dev/ep/"))) {
+            if (m3u8Url.isNotBlank() && (fallbackByseMeta != null || m3u8Url.contains(".m3u8") || m3u8Url.contains("/api/stream/s/") || m3u8Url.contains("workers.dev/ep/") || m3u8Url.contains("vidbolt.xyz/m/"))) {
                 val metaHeight = fallbackByseMeta?.optInt("height", 0) ?: 0
                 val metaBitrateKbps = fallbackByseMeta?.optInt("bitrateKbps", 0) ?: 0
                 val metaAudios = fallbackByseMeta?.optJSONArray("audioTracks") ?: org.json.JSONArray()

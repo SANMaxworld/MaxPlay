@@ -1138,15 +1138,41 @@ class InbuiltStreamScraper(
 
     /**
      * =========================================================================
-     * PIPELINE 0B: DEDICATED REDFLIX HLS ENGINE PIPELINE (16 Audio Tracks HD)
+     * PIPELINE 0B: DEDICATED REDFLIX HLS ENGINE PIPELINE (Multi-Audio + VidBolt API + Failover)
      * =========================================================================
      */
+    private fun verifyAndCacheHlsMaster(streamUrl: String, ref: String): ByteArray? {
+        return try {
+            val uri = android.net.Uri.parse(streamUrl)
+            val origin = "${uri.scheme ?: "https"}://${android.net.Uri.parse(ref).host ?: uri.host}"
+            val req = okhttp3.Request.Builder()
+                .url(streamUrl)
+                .header("User-Agent", DEFAULT_USER_AGENT)
+                .header("Accept", "*/*")
+                .header("Referer", ref)
+                .header("Origin", origin)
+                .build()
+            okHttpClient.newCall(req).execute().use { r ->
+                if (!r.isSuccessful) return null
+                val bytes = r.body?.bytes() ?: return null
+                val text = String(bytes, Charsets.UTF_8)
+                if (!text.contains("#EXTM3U")) return null
+                CorsFreeWebViewClient.putPrefetchedPlaylist(streamUrl, bytes, r.request.url.toString(), ref)
+                bytes
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun scrapeRedFlixPipeline(sourceUrl: String, customHeaders: Map<String, String>): JSONObject {
         val normalizedUrl = sourceUrl.trim()
         val ref = "https://vidbolt.st/"
 
-        // Case 1: Already index.m3u8 master
-        if (normalizedUrl.contains("rousav.tech") && normalizedUrl.contains("index.m3u8")) {
+        // Case 1: Already index.m3u8 master or VidBolt proxy master
+        if ((normalizedUrl.contains("rousav.tech") && normalizedUrl.contains("index.m3u8")) ||
+            normalizedUrl.contains("proxy.vidbolt.xyz/m/")
+        ) {
             return buildSuccessResponse(normalizedUrl, ref, "redflix_direct_master", ProviderType.REDFLIX)
         }
 
@@ -1158,48 +1184,177 @@ class InbuiltStreamScraper(
             return buildSuccessResponse(masterUrl, ref, "redflix_derived_master", ProviderType.REDFLIX)
         }
 
-        // Case 3: HTTP Watch Page Scrape
-        try {
-            var pageUrl = normalizedUrl
-            if (pageUrl.startsWith("/")) {
-                pageUrl = "https://redflix.st$pageUrl"
-            }
-            val req = okhttp3.Request.Builder()
-                .url(pageUrl)
-                .header("User-Agent", DEFAULT_USER_AGENT)
-                .header("Referer", "https://redflix.st/")
-                .build()
-            val resp = okHttpClient.newCall(req).execute()
-            val html = resp.body?.string() ?: ""
+        // Case 3: Parse TMDB ID / season / episode from URL and/or RedFlix HTML, then resolve via VidBolt API
+        var tmdbId = ""
+        var mediaType = ""
+        var season = "1"
+        var episode = "1"
 
-            val directHash = Regex("""media/([a-zA-Z0-9]+)/index\.m3u8\?api_key=([a-zA-Z0-9]+)""").find(html)
-            if (directHash != null) {
-                val masterUrl = "https://img.rousav.tech/media/${directHash.groupValues[1]}/index.m3u8?api_key=${directHash.groupValues[2]}"
-                return buildSuccessResponse(masterUrl, ref, "redflix_watch_direct", ProviderType.REDFLIX)
-            }
+        Regex("""[?&]id=([0-9]+)""").find(normalizedUrl)?.let { tmdbId = it.groupValues[1] }
+        Regex("""[?&]type=([a-zA-Z]+)""").find(normalizedUrl)?.let { mediaType = it.groupValues[1].lowercase() }
+        val sMatchUrl = Regex("""[?&](?:s|season)=([0-9]+)""").find(normalizedUrl)
+        if (sMatchUrl != null) season = sMatchUrl.groupValues[1]
+        val eMatchUrl = Regex("""[?&](?:e|episode)=([0-9]+)""").find(normalizedUrl)
+        if (eMatchUrl != null) episode = eMatchUrl.groupValues[1]
 
-            val iframeMatch = Regex("""src=["'](https?://[^"']*vidbolt[^"']*)["']""", RegexOption.IGNORE_CASE).find(html)
-            if (iframeMatch != null) {
-                val embedUrl = iframeMatch.groupValues[1]
-                val embedReq = okhttp3.Request.Builder()
-                    .url(embedUrl)
+        Regex("""/tv/([0-9]+)(?:/([0-9]+))?(?:/([0-9]+))?""").find(normalizedUrl)?.let { m ->
+            tmdbId = m.groupValues[1]
+            mediaType = "tv"
+            if (m.groupValues[2].isNotBlank()) season = m.groupValues[2]
+            if (m.groupValues[3].isNotBlank()) episode = m.groupValues[3]
+        }
+        Regex("""/movie/([0-9]+)""").find(normalizedUrl)?.let { m ->
+            tmdbId = m.groupValues[1]
+            mediaType = "movie"
+        }
+
+        // Fetch RedFlix page if TMDB ID missing OR if direct hash/embed exists on page
+        if (tmdbId.isBlank() || normalizedUrl.contains("redflix", ignoreCase = true)) {
+            try {
+                var pageUrl = normalizedUrl
+                if (pageUrl.startsWith("/")) {
+                    pageUrl = "https://redflix.st$pageUrl"
+                }
+                val req = okhttp3.Request.Builder()
+                    .url(pageUrl)
                     .header("User-Agent", DEFAULT_USER_AGENT)
                     .header("Referer", "https://redflix.st/")
                     .build()
-                val embedResp = okHttpClient.newCall(embedReq).execute()
-                val embedHtml = embedResp.body?.string() ?: ""
-                val m3u8Match = Regex("""(https?://[^"'\s]+\.m3u8[^"'\s]*)""", RegexOption.IGNORE_CASE).find(embedHtml)
-                if (m3u8Match != null) {
-                    var stream = m3u8Match.groupValues[1]
-                    val hMatch = Regex("""media/([a-zA-Z0-9]+)""").find(stream)
-                    val kMatch = Regex("""[?&]api_key=([^&]+)""").find(stream)
-                    if (hMatch != null && kMatch != null) {
-                        stream = "https://img.rousav.tech/media/${hMatch.groupValues[1]}/index.m3u8?api_key=${kMatch.groupValues[1]}"
+                val html = okHttpClient.newCall(req).execute().use { it.body?.string() ?: "" }
+
+                if (html.isNotBlank()) {
+                    val directHash = Regex("""media/([a-zA-Z0-9]+)/index\.m3u8\?api_key=([a-zA-Z0-9]+)""").find(html)
+                    if (directHash != null) {
+                        val masterUrl = "https://img.rousav.tech/media/${directHash.groupValues[1]}/index.m3u8?api_key=${directHash.groupValues[2]}"
+                        return buildSuccessResponse(masterUrl, ref, "redflix_watch_direct", ProviderType.REDFLIX)
                     }
-                    return buildSuccessResponse(stream, ref, "redflix_embed_stream", ProviderType.REDFLIX)
+
+                    if (tmdbId.isBlank()) {
+                        Regex(""""urlSegment"\s*:\s*"([0-9]+)"""").find(html)?.let { tmdbId = it.groupValues[1] }
+                            ?: Regex(""""id"\s*:\s*"?([0-9]+)"?""").find(html)?.let { tmdbId = it.groupValues[1] }
+                    }
+                    if (mediaType.isBlank()) {
+                        Regex(""""type"\s*:\s*"([a-zA-Z]+)"""").find(html)?.let { mediaType = it.groupValues[1].lowercase() }
+                    }
+                    if (sMatchUrl == null && season == "1") {
+                        Regex(""""initialSeason"\s*:\s*"([0-9]+)"""").find(html)?.let { season = it.groupValues[1] }
+                    }
+                    if (eMatchUrl == null && episode == "1") {
+                        Regex(""""initialEpisode"\s*:\s*"([0-9]+)"""").find(html)?.let { episode = it.groupValues[1] }
+                    }
+
+                    val iframeMatch = Regex("""src=["'](https?://[^"']*vidbolt[^"']*)["']""", RegexOption.IGNORE_CASE).find(html)
+                    if (iframeMatch != null) {
+                        val embedUrl = iframeMatch.groupValues[1]
+                        val embedReq = okhttp3.Request.Builder()
+                            .url(embedUrl)
+                            .header("User-Agent", DEFAULT_USER_AGENT)
+                            .header("Referer", "https://redflix.st/")
+                            .build()
+                        val embedHtml = okHttpClient.newCall(embedReq).execute().use { it.body?.string() ?: "" }
+                        val m3u8Match = Regex("""(https?://[^"'\s]+\.m3u8[^"'\s]*)""", RegexOption.IGNORE_CASE).find(embedHtml)
+                        if (m3u8Match != null) {
+                            var stream = m3u8Match.groupValues[1]
+                            val hMatch = Regex("""media/([a-zA-Z0-9]+)""").find(stream)
+                            val kMatch = Regex("""[?&]api_key=([^&]+)""").find(stream)
+                            if (hMatch != null && kMatch != null) {
+                                stream = "https://img.rousav.tech/media/${hMatch.groupValues[1]}/index.m3u8?api_key=${kMatch.groupValues[1]}"
+                            }
+                            return buildSuccessResponse(stream, ref, "redflix_embed_stream", ProviderType.REDFLIX)
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+
+        // Dynamic VidBolt /api/resolve resolution — prioritize true multi-audio HLS servers FIRST (orion, luna, vega, default),
+        // falling back cleanly to callisto, quasar, quantum, dracula so audio + video ALWAYS work reliably!
+        if (tmdbId.isNotBlank()) {
+            val vidboltBase = "https://vidbolt.st"
+            val servers = listOf("orion", "luna", "vega", "", "callisto", "quasar", "quantum", "dracula")
+            val typesToTry = when (mediaType) {
+                "tv" -> listOf("tv", "movie")
+                "movie" -> listOf("movie", "tv")
+                else -> listOf("movie", "tv")
+            }
+            var fallbackMp4Url = ""
+
+            for (t in typesToTry) {
+                for (srv in servers) {
+                    val query = buildString {
+                        append("type=$t&id=$tmdbId")
+                        if (t == "tv") append("&season=$season&episode=$episode")
+                        if (srv.isNotEmpty()) append("&prefer=${java.net.URLEncoder.encode(srv, "UTF-8")}")
+                    }
+                    try {
+                        val apiReq = okhttp3.Request.Builder()
+                            .url("$vidboltBase/api/resolve?$query")
+                            .header("User-Agent", DEFAULT_USER_AGENT)
+                            .header("Referer", "https://vidbolt.st/")
+                            .header("Origin", "https://vidbolt.st")
+                            .header("Accept", "application/json, */*")
+                            .build()
+                        val jsonText = okHttpClient.newCall(apiReq).execute().use { resp ->
+                            if (resp.isSuccessful) (resp.body?.string() ?: "") else ""
+                        }
+                        if (jsonText.isBlank()) continue
+                        val root = JSONObject(jsonText)
+                        val sources = root.optJSONObject("stream")?.optJSONArray("sources") ?: continue
+                        if (sources.length() == 0) continue
+                        val firstSrc = sources.optJSONObject(0) ?: continue
+                        var stream = firstSrc.optString("url", "").trim()
+                        if (stream.isBlank()) continue
+                        val inlineMaster = firstSrc.optString("master", "")
+                        val kind = firstSrc.optString("kind", "").lowercase()
+                        val isHls = kind == "hls" ||
+                            stream.contains(".m3u8", ignoreCase = true) ||
+                            stream.contains("vidbolt.xyz", ignoreCase = true) ||
+                            stream.contains("rousav.tech", ignoreCase = true)
+
+                        if (isHls) {
+                            val hMatch = Regex("""media/([a-zA-Z0-9]+)""").find(stream)
+                            val kMatch = Regex("""[?&]api_key=([^&]+)""").find(stream)
+                            if (hMatch != null && kMatch != null) {
+                                stream = "https://img.rousav.tech/media/${hMatch.groupValues[1]}/index.m3u8?api_key=${kMatch.groupValues[1]}"
+                            }
+                            if (inlineMaster.contains("#EXTM3U")) {
+                                CorsFreeWebViewClient.putPrefetchedPlaylist(
+                                    stream,
+                                    inlineMaster.toByteArray(Charsets.UTF_8),
+                                    stream,
+                                    ref
+                                )
+                            } else {
+                                val verified = verifyAndCacheHlsMaster(stream, ref)
+                                if (verified == null) continue
+                            }
+                            return buildSuccessResponse(stream, ref, "redflix_vidbolt_${srv.ifEmpty { "default" }}", ProviderType.REDFLIX)
+                        } else if (fallbackMp4Url.isBlank()) {
+                            fallbackMp4Url = stream
+                        }
+                    } catch (_: Exception) {}
                 }
             }
-        } catch (_: Exception) {}
+
+            if (fallbackMp4Url.isNotBlank()) {
+                CorsFreeWebViewClient.registerStreamReferer(fallbackMp4Url, ref)
+                return JSONObject().apply {
+                    put("ok", true)
+                    put("m3u8Url", fallbackMp4Url)
+                    put("directUrl", fallbackMp4Url)
+                    put("streamUrl", fallbackMp4Url)
+                    put("isDirectVideo", true)
+                    put("mimeType", "video/mp4")
+                    put("provider", ProviderType.REDFLIX.name)
+                    put("method", "redflix_vidbolt_mp4")
+                    put("headers", JSONObject().apply {
+                        put("Referer", ref)
+                        put("Origin", "https://vidbolt.st")
+                        put("User-Agent", DEFAULT_USER_AGENT)
+                    })
+                }
+            }
+        }
 
         return JSONObject().apply {
             put("ok", false)
@@ -1293,13 +1448,64 @@ class InbuiltStreamScraper(
             val req = okhttp3.Request.Builder()
                 .url(streamUrl)
                 .header("User-Agent", DEFAULT_USER_AGENT)
+                .header("Accept", "*/*")
                 .header("Referer", ref)
                 .header("Origin", "https://toonix.bond")
                 .build()
             okHttpClient.newCall(req).execute().use { r ->
                 if (!r.isSuccessful) return false
-                val body = r.body?.string() ?: ""
-                body.contains("#EXTM3U")
+                val masterBytes = r.body?.bytes() ?: return false
+                val masterText = String(masterBytes, Charsets.UTF_8)
+                if (!masterText.contains("#EXTM3U")) return false
+
+                val finalMasterUrl = r.request.url.toString()
+                CorsFreeWebViewClient.putPrefetchedPlaylist(streamUrl, masterBytes, finalMasterUrl, ref)
+
+                val lines = masterText.lines().map { it.trim() }
+                var mediaPlaylistUrl = ""
+                var mediaText = ""
+
+                if (masterText.contains("#EXTINF:")) {
+                    mediaPlaylistUrl = finalMasterUrl
+                    mediaText = masterText
+                } else {
+                    val firstSubRel = lines.firstOrNull { it.isNotEmpty() && !it.startsWith("#") } ?: return false
+                    mediaPlaylistUrl = resolveUrl(firstSubRel, finalMasterUrl)
+                    val subReq = okhttp3.Request.Builder()
+                        .url(mediaPlaylistUrl)
+                        .header("User-Agent", DEFAULT_USER_AGENT)
+                        .header("Accept", "*/*")
+                        .header("Referer", ref)
+                        .header("Origin", "https://toonix.bond")
+                        .build()
+                    val subBytes = okHttpClient.newCall(subReq).execute().use { sr ->
+                        if (!sr.isSuccessful) return false
+                        mediaPlaylistUrl = sr.request.url.toString()
+                        sr.body?.bytes() ?: return false
+                    }
+                    mediaText = String(subBytes, Charsets.UTF_8)
+                    if (!mediaText.contains("#EXTM3U") || !mediaText.contains("#EXTINF:")) return false
+                    CorsFreeWebViewClient.putPrefetchedPlaylist(mediaPlaylistUrl, subBytes, mediaPlaylistUrl, ref)
+                }
+
+                // Verify at least the first media segment actually responds cleanly (prevents infinite buffering on dead CDNs!)
+                val firstSegRel = mediaText.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() && !it.startsWith("#") }
+                if (!firstSegRel.isNullOrBlank()) {
+                    val segUrl = resolveUrl(firstSegRel, mediaPlaylistUrl)
+                    val segReq = okhttp3.Request.Builder()
+                        .url(segUrl)
+                        .header("User-Agent", DEFAULT_USER_AGENT)
+                        .header("Accept", "*/*")
+                        .header("Referer", ref)
+                        .header("Origin", "https://toonix.bond")
+                        .header("Range", "bytes=0-15")
+                        .build()
+                    val segOk = okHttpClient.newCall(segReq).execute().use { segResp ->
+                        segResp.isSuccessful
+                    }
+                    if (!segOk) return false
+                }
+                true
             }
         } catch (_: Exception) {
             false
@@ -1310,8 +1516,10 @@ class InbuiltStreamScraper(
         return raw
             .replace("\\u0026", "&")
             .replace("\\u002F", "/")
+            .replace("\\/", "/")
             .replace("&amp;", "&")
             .trim()
+            .trimEnd('\\', '"', '\'', ',', ')', ']')
     }
 
     private fun scrapeToonixPipeline(sourceUrl: String, customHeaders: Map<String, String>): JSONObject {
@@ -1342,6 +1550,7 @@ class InbuiltStreamScraper(
             val req = okhttp3.Request.Builder()
                 .url(pageUrl)
                 .header("User-Agent", DEFAULT_USER_AGENT)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 .header("Referer", "https://toonix.bond/")
                 .header("Origin", "https://toonix.bond")
                 .build()
@@ -1350,11 +1559,14 @@ class InbuiltStreamScraper(
             }
 
             if (html.isNotBlank()) {
+                val seenCandidates = HashSet<String>()
+
                 // Tier 1: Next.js SSR Master Manifest (/api/stream/s/<id>?t=...)
-                for (m in Regex("""/api/stream/s/[^\s"'<>]+""").findAll(html)) {
+                for (m in Regex("""/api/stream/s/[^\s"'<>\\`]+""").findAll(html)) {
                     val cleanPath = decodeToonixEscapedUrl(m.value)
+                    if (cleanPath.isBlank()) continue
                     val stream = if (cleanPath.startsWith("http")) cleanPath else "https://toonix.bond$cleanPath"
-                    if (verifyToonixHlsManifest(stream, ref)) {
+                    if (seenCandidates.add(stream) && verifyToonixHlsManifest(stream, ref)) {
                         return buildSuccessResponse(stream, ref, "toonix_ssr_match", ProviderType.TOONIX).apply {
                             put("tier", "SSR_HLS")
                         }
@@ -1362,9 +1574,9 @@ class InbuiltStreamScraper(
                 }
 
                 // Tier 2: Cloudflare Edge Worker HLS Manifest (/ep/<epId>?t=...)
-                for (m in Regex("""https?://[a-zA-Z0-9.-]+\.workers\.dev/ep/[^\s"'<>]+""").findAll(html)) {
+                for (m in Regex("""https?://[a-zA-Z0-9.-]+\.workers\.dev/ep/[^\s"'<>\\`]+""").findAll(html)) {
                     val stream = decodeToonixEscapedUrl(m.value)
-                    if (verifyToonixHlsManifest(stream, ref)) {
+                    if (seenCandidates.add(stream) && verifyToonixHlsManifest(stream, ref)) {
                         return buildSuccessResponse(stream, ref, "toonix_worker_ep_match", ProviderType.TOONIX).apply {
                             put("tier", "WORKER_HLS")
                         }
@@ -1372,20 +1584,23 @@ class InbuiltStreamScraper(
                 }
 
                 // Tier 3: Cloudflare FastCore Worker Direct MP4 (/hx?d=...)
-                val workerHxMatch = Regex("""https?://[a-zA-Z0-9.-]+\.workers\.dev/hx\?[^\s"'<>]+""").find(html)
+                val workerHxMatch = Regex("""https?://[a-zA-Z0-9.-]+\.workers\.dev/hx\?[^\s"'<>\\`]+""").find(html)
                 if (workerHxMatch != null) {
                     val stream = decodeToonixEscapedUrl(workerHxMatch.value)
-                    return buildToonixDirectMp4Response(stream, ref, "toonix_worker_hx_match")
+                    if (probeToonixDirectMp4SizeBytes(stream, ref) > 0L) {
+                        return buildToonixDirectMp4Response(stream, ref, "toonix_worker_hx_match")
+                    }
                 }
 
-                // Tier 3B: Hydrax API Endpoint (/api/hydrax/<id>?t=...) -> yields workers.dev/hx?d=
-                val hydraxMatch = Regex("""/api/hydrax/[^\s"'<>]+""").find(html)
+                // Tier 3B: Hydrax API Endpoint (/api/hydrax/<id>?t=...) -> yields workers.dev/hx?d= with hosts failover
+                val hydraxMatch = Regex("""/api/hydrax/[^\s"'<>\\`]+""").find(html)
                 if (hydraxMatch != null) {
                     val cleanHPath = decodeToonixEscapedUrl(hydraxMatch.value)
                     val hydraxUrl = if (cleanHPath.startsWith("http")) cleanHPath else "https://toonix.bond$cleanHPath"
                     val hReq = okhttp3.Request.Builder()
                         .url(hydraxUrl)
                         .header("User-Agent", DEFAULT_USER_AGENT)
+                        .header("Accept", "application/json, */*")
                         .header("Referer", "https://toonix.bond/")
                         .header("Origin", "https://toonix.bond")
                         .build()
@@ -1395,13 +1610,38 @@ class InbuiltStreamScraper(
                     if (hJsonStr.isNotBlank()) {
                         val hObj = JSONObject(hJsonStr)
                         val quals = hObj.optJSONArray("qualities")
+                        val altHosts = mutableListOf<String>()
+                        val hostsArr = hObj.optJSONArray("hosts")
+                        if (hostsArr != null) {
+                            for (hi in 0 until hostsArr.length()) {
+                                val hStr = hostsArr.optString(hi, "").trim().trimEnd('/')
+                                if (hStr.startsWith("http")) altHosts.add(hStr)
+                            }
+                        }
                         if (quals != null && quals.length() > 0) {
                             val qEntries = mutableListOf<Pair<String, String>>()
                             for (i in 0 until quals.length()) {
                                 val item = quals.optJSONObject(i) ?: continue
                                 val lbl = item.optString("label").trim().ifBlank { "720p" }
-                                val src = item.optString("src").trim()
-                                if (src.isNotBlank()) qEntries.add(Pair(lbl, src))
+                                var src = item.optString("src").trim()
+                                if (src.isNotBlank()) {
+                                    if (probeToonixDirectMp4SizeBytes(src, ref) <= 0L && altHosts.isNotEmpty()) {
+                                        val pathAndQuery = try {
+                                            val u = java.net.URI(src)
+                                            (u.rawPath ?: "") + (if (u.rawQuery != null) "?${u.rawQuery}" else "")
+                                        } catch (_: Exception) { "" }
+                                        if (pathAndQuery.isNotBlank()) {
+                                            for (ah in altHosts) {
+                                                val altCandidate = "$ah$pathAndQuery"
+                                                if (probeToonixDirectMp4SizeBytes(altCandidate, ref) > 0L) {
+                                                    src = altCandidate
+                                                    break
+                                                }
+                                            }
+                                        }
+                                    }
+                                    qEntries.add(Pair(lbl, src))
+                                }
                             }
                             if (qEntries.isNotEmpty()) {
                                 return buildToonixDirectMp4Response(
@@ -2381,26 +2621,10 @@ class InbuiltStreamScraper(
         // Prefetch master .m3u8 immediately on background thread so hls.js gets 0ms master playlist + hot CDN TLS!
         CorsFreeWebViewClient.prefetchMasterPlaylistAsync(m3u8Url, effectiveReferer)
 
-        val defaultQualities = if (isAnimeWorld) org.json.JSONArray().apply {
-            put("720p"); put("480p"); put("360p"); put("240p")
-        } else if (isAnimeSalt) org.json.JSONArray().apply {
-            put("1080p"); put("720p"); put("480p"); put("360p"); put("240p")
-        } else org.json.JSONArray().apply {
-            put("1080p"); put("720p"); put("480p")
-        }
-        val defaultAudios = if (isAnimeWorld) org.json.JSONArray().apply {
-            put("Japanese"); put("English"); put("Hindi"); put("Telugu"); put("Tamil")
-        } else org.json.JSONArray()
+        val defaultQualities = org.json.JSONArray()
+        val defaultAudios = org.json.JSONArray()
 
-        val qLinks = JSONObject().apply {
-            if (!isAnimeWorld) put("1080p", m3u8Url)
-            put("720p", m3u8Url)
-            put("480p", m3u8Url)
-            if (isAnimeSalt || isAnimeWorld) {
-                put("360p", m3u8Url)
-                put("240p", m3u8Url)
-            }
-        }
+        val qLinks = JSONObject()
 
         val durSec = if (isAnimeSalt || isAnimeWorld) 9295L else 5400L
         val bandwidths = listOf(
@@ -2837,8 +3061,14 @@ class InbuiltStreamScraper(
 
     private fun isValidM3u8Candidate(url: String): Boolean {
         val lower = url.lowercase()
-        if (!lower.contains(".m3u8")) return false
         if (lower.contains("jwpltx") || lower.contains("ping.gif") || lower.contains("vast")) return false
+        val isHlsOrToonix =
+            lower.contains(".m3u8") ||
+                lower.contains("/api/stream/s/") ||
+                lower.contains("workers.dev/ep/") ||
+                lower.contains("workers.dev/hx?") ||
+                lower.contains("vidbolt.xyz/m/")
+        if (!isHlsOrToonix) return false
         return lower.startsWith("http://") || lower.startsWith("https://")
     }
 
@@ -3170,14 +3400,63 @@ class InbuiltStreamScraper(
                                 return WebResourceResponse("text/plain", "UTF-8", null)
                             }
 
+                            // 0B. Toonix SSR / Worker HLS / Hydrax MP4 Interception in Headless Sniffer
+                            if (lower.contains("/api/stream/s/") && !lower.contains("&v=") ||
+                                lower.contains("workers.dev/ep/") ||
+                                (lower.contains("workers.dev/hx") && lower.contains("?d="))
+                            ) {
+                                val reqReferer = "https://toonix.bond/"
+                                mainHandler.removeCallbacks(timeoutRunnable)
+                                mainHandler.post {
+                                    CorsFreeWebViewClient.registerStreamReferer(reqUrl, reqReferer)
+                                    if (lower.contains("/hx?d=") || lower.contains("workers.dev/hx")) {
+                                        if (isResolved.compareAndSet(false, true)) {
+                                            cleanupWebView()
+                                            onResult(buildToonixDirectMp4Response(reqUrl, reqReferer, "toonix_sniffer_mp4"))
+                                        }
+                                    } else {
+                                        finishWithM3u8(reqUrl, reqReferer, "toonix_sniffer_interceptor")
+                                    }
+                                }
+                                return WebResourceResponse("text/plain", "UTF-8", null)
+                            }
+
+                            // 0C. VidBolt / RedFlix Proxy Master Playlist Interception
+                            if (lower.contains("vidbolt.xyz/m/") && (lower.contains("?f=.m3u8") || detectedProvider == ProviderType.REDFLIX)) {
+                                val reqReferer = "https://vidbolt.st/"
+                                mainHandler.removeCallbacks(timeoutRunnable)
+                                mainHandler.post {
+                                    CorsFreeWebViewClient.registerStreamReferer(reqUrl, reqReferer)
+                                    finishWithM3u8(reqUrl, reqReferer, "redflix_vidbolt_interceptor")
+                                }
+                                return WebResourceResponse("text/plain", "UTF-8", null)
+                            }
+
                             // 1. Direct .m3u8 network request interception across main & child iframes
                             if (lower.contains(".m3u8") && !lower.contains("jwpltx") && !lower.contains("ping.gif")) {
+                                // Never prematurely resolve a RedFlix/Rousav video-only or audio-only child playlist!
+                                val isRousavChild = lower.contains("rousav.tech") && !lower.contains("index.m3u8") &&
+                                    (lower.contains("video_") || lower.contains("track_") || lower.contains("subtitles_") || lower.contains("tiles.m3u8"))
+                                if (isRousavChild) {
+                                    val hm = Regex("""media/([a-zA-Z0-9]+)""").find(reqUrl)
+                                    val km = Regex("""[?&]api_key=([^&]+)""").find(reqUrl)
+                                    if (hm != null && km != null) {
+                                        val masterUrl = "https://img.rousav.tech/media/${hm.groupValues[1]}/index.m3u8?api_key=${km.groupValues[1]}"
+                                        mainHandler.removeCallbacks(timeoutRunnable)
+                                        mainHandler.post { finishWithM3u8(masterUrl, "https://vidbolt.st/", "redflix_derived_sniffer") }
+                                    }
+                                    return super.shouldInterceptRequest(view, request)
+                                }
                                 val reqReferer = if (lower.contains("zephyrix") || lower.contains("zn-grid") || lower.contains("watchanimeworld")) {
                                     "https://play.zephyrix.org/"
                                 } else if (lower.contains("ravok.buzz") || lower.contains("as-cdn")) {
                                     "https://ravok.buzz/"
                                 } else if (lower.contains("animesalt")) {
                                     "https://animesalt.cx/"
+                                } else if (lower.contains("rousav.tech") || lower.contains("vidbolt")) {
+                                    "https://vidbolt.st/"
+                                } else if (lower.contains("toonix") || lower.contains("workers.dev")) {
+                                    "https://toonix.bond/"
                                 } else {
                                     request.requestHeaders?.get("Referer") ?: currentSniffPageUrl
                                 }
@@ -3330,13 +3609,28 @@ class InbuiltStreamScraper(
 
                                     function findM3u8(str) {
                                         if (!str || typeof str !== 'string') return null;
-                                        var clean = str.replace(/\\\//g, '/');
+                                        var clean = str.replace(/\\\//g, '/').replace(/\\u0026/g, '&').replace(/\\u002F/g, '/');
                                         var re = /https?:\/\/[^\s"'<>\\`]+?\.m3u8[^\s"'<>\\`]*/gi;
                                         var m, best = null;
                                         while ((m = re.exec(clean)) !== null) {
                                             var c = m[0];
                                             if (c.indexOf('jwpltx') === -1 && c.indexOf('ping.gif') === -1) {
-                                                if (!best || c.indexOf('master') !== -1) best = c;
+                                                if (c.indexOf('rousav.tech') !== -1 && c.indexOf('index.m3u8') === -1) {
+                                                    var rm = /media\/([a-zA-Z0-9]+)/.exec(c);
+                                                    var km = /[?&]api_key=([^&]+)/.exec(c);
+                                                    if (rm && km) {
+                                                        return 'https://img.rousav.tech/media/' + rm[1] + '/index.m3u8?api_key=' + km[1];
+                                                    }
+                                                    continue;
+                                                }
+                                                if (!best || c.indexOf('master') !== -1 || c.indexOf('index') !== -1) best = c;
+                                            }
+                                        }
+                                        if (!best) {
+                                            var tRe = /(?:https?:\/\/[^\s"'<>\\`]+)?(?:\/api\/stream\/s\/|https?:\/\/[a-zA-Z0-9.-]+\.workers\.dev\/ep\/)[^\s"'<>\\`]+/i;
+                                            var tm = tRe.exec(clean);
+                                            if (tm && tm[0] && tm[0].indexOf('&v=') === -1) {
+                                                return tm[0].indexOf('http') === 0 ? tm[0] : (window.location.origin + tm[0]);
                                             }
                                         }
                                         return best;
@@ -3400,12 +3694,25 @@ class InbuiltStreamScraper(
                                                 }
                                             }
 
-                                            // Check Performance Resource Timing entries (.m3u8 or mu=)
+                                            // Check Performance Resource Timing entries (.m3u8, Toonix SSR/Worker, or mu=)
                                             if (win.performance && typeof win.performance.getEntriesByType === 'function') {
                                                 var entries = win.performance.getEntriesByType('resource') || [];
                                                 for (var r = 0; r < entries.length; r++) {
                                                     var name = entries[r].name || '';
-                                                    if (name.indexOf('.m3u8') !== -1 && name.indexOf('jwpltx') === -1) return name;
+                                                    if ((name.indexOf('/api/stream/s/') !== -1 && name.indexOf('&v=') === -1) ||
+                                                        name.indexOf('workers.dev/ep/') !== -1 ||
+                                                        name.indexOf('vidbolt.xyz/m/') !== -1) {
+                                                        return name;
+                                                    }
+                                                    if (name.indexOf('.m3u8') !== -1 && name.indexOf('jwpltx') === -1) {
+                                                        if (name.indexOf('rousav.tech') !== -1 && name.indexOf('index.m3u8') === -1) {
+                                                            var rhm = /media\/([a-zA-Z0-9]+)/.exec(name);
+                                                            var rkm = /[?&]api_key=([^&]+)/.exec(name);
+                                                            if (rhm && rkm) return 'https://img.rousav.tech/media/' + rhm[1] + '/index.m3u8?api_key=' + rkm[1];
+                                                            continue;
+                                                        }
+                                                        return name;
+                                                    }
                                                     if (name.indexOf('mu=') !== -1) {
                                                         try {
                                                             var mu = new URL(name).searchParams.get('mu');
@@ -3476,7 +3783,7 @@ class InbuiltStreamScraper(
                                     val obj = JSONObject(unquoted)
                                     val type = obj.optString("type")
                                     val url = obj.optString("url")
-                                    if (type == "m3u8" && url.contains(".m3u8")) {
+                                    if (type == "m3u8" && isValidM3u8Candidate(url)) {
                                         mainHandler.removeCallbacks(timeoutRunnable)
                                         finishWithM3u8(url, currentSniffPageUrl)
                                         return@evaluateJavascript

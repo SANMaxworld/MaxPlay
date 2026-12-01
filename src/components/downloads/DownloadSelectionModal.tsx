@@ -650,7 +650,8 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
         SmartStreamService.getCachedStreamUrl(targetUrl) ||
         (targetUrl.toLowerCase().includes('.m3u8') ||
           targetUrl.toLowerCase().includes('/api/stream/s/') ||
-          targetUrl.toLowerCase().includes('workers.dev/ep/')
+          targetUrl.toLowerCase().includes('workers.dev/ep/') ||
+          targetUrl.toLowerCase().includes('vidbolt.xyz/m/')
           ? targetUrl
           : null);
 
@@ -693,7 +694,8 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
         const isResolvedHls =
           lowerResUrl.includes('.m3u8') ||
           lowerResUrl.includes('/api/stream/s/') ||
-          lowerResUrl.includes('workers.dev/ep/');
+          lowerResUrl.includes('workers.dev/ep/') ||
+          lowerResUrl.includes('vidbolt.xyz/m/');
         if (isResolvedHls) {
           const parsedAfterResolve = await ClientHlsDownloader.probeMasterPlaylist(
             resolved.streamUrl,

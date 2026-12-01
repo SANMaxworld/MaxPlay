@@ -913,12 +913,10 @@ export class NativeBridgeService {
 
         // Step 3: Fast-parse Master HLS Playlist (skipping secondary sub-playlist duration fetch during startup, capped at 1.2s so playback starts immediately!)
         const fallbackMeta = {
-          qualities: Array.isArray(scrapeData.qualities) && scrapeData.qualities.length > 0
-            ? scrapeData.qualities
-            : ['1080p', '720p'],
+          qualities: Array.isArray(scrapeData.qualities) ? scrapeData.qualities : [],
           qualityLinks: scrapeData.qualityLinks && Object.keys(scrapeData.qualityLinks).length > 0
             ? scrapeData.qualityLinks
-            : { '1080p': masterUrl, '720p': masterUrl },
+            : {},
           downloadQualities: Array.isArray(scrapeData.downloadQualities) && scrapeData.downloadQualities.length > 0
             ? scrapeData.downloadQualities
             : [

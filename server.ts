@@ -3393,11 +3393,11 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
         } catch (_) {}
       }
 
-      // Query VidBolt dynamic resolver with failover across servers and media types
+      // Query VidBolt dynamic resolver prioritizing multi-audio HLS servers (orion, luna, vega, default) first,
+      // then failover servers (callisto, quasar, quantum, dracula)
       if (tmdbId) {
         const vidboltBase = "https://vidbolt.st";
-        // Prioritize servers that deliver full HLS master playlists (quantum, luna, vega, orion)
-        const servers = ["quantum", "luna", "vega", "orion", "", "callisto", "dracula", "quasar"];
+        const servers = ["orion", "luna", "vega", "", "callisto", "quasar", "quantum", "dracula"];
         const typesToTry = mediaType === "tv" ? ["tv", "movie"] : mediaType === "movie" ? ["movie", "tv"] : ["tv", "movie"];
         let fallbackMp4Url = "";
 
@@ -5296,11 +5296,13 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
           const fullUrl = joinHlsUrl(line, targetUrl);
           const lowerFull = fullUrl.toLowerCase();
           const pathBeforeQuery = lowerFull.split("?")[0];
+          const isVidBoltProxyPlaylist = lowerFull.includes("vidbolt.xyz/m/");
           if (
             expectVariantStreamUrl ||
             pathBeforeQuery.endsWith(".m3u8") ||
             pathBeforeQuery.endsWith("master.txt") ||
-            pathBeforeQuery.includes("/m3/")
+            pathBeforeQuery.includes("/m3/") ||
+            isVidBoltProxyPlaylist
           ) {
             expectVariantStreamUrl = false;
             rewrittenLines.push(`${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(fullUrl)}${refParam}`);

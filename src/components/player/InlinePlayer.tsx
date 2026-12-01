@@ -254,9 +254,10 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
     executeAutoPlay();
   }, [userInitiatedPlayTrigger, executeAutoPlay]);
 
+  const prevAutoPlayServerRef = useRef(selectedServer);
   useEffect(() => {
-    if (selectedServer !== prevServerRef.current) {
-      prevServerRef.current = selectedServer;
+    if (selectedServer !== prevAutoPlayServerRef.current) {
+      prevAutoPlayServerRef.current = selectedServer;
       userPausedRef.current = false;
       wasPlayingBeforeSwitchRef.current = true;
       hasTriggeredInitialAutoPlayRef.current = false;
@@ -330,6 +331,7 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
   const [isResolvingStream, setIsResolvingStream] = useState<boolean>(false);
   const [hlsQualities, setHlsQualities] = useState<string[]>([]);
   const [hlsAudioTracks, setHlsAudioTracks] = useState<{ id: number; name: string; lang: string }[]>([]);
+  const [runtimeDirectQualityLinks, setRuntimeDirectQualityLinks] = useState<Record<string, string>>({});
   const [actualQuality, setActualQuality] = useState<string>('');
   const isHlsStreamRef = useRef<boolean>(false);
   const streamRetryAttemptedRef = useRef<boolean>(false);
@@ -694,22 +696,24 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
     });
   }, [activeMenu, isLocked]);
 
-  // Derive available languages for current videoSources, dynamic HLS audio tracks, or passed content languages
+  // Derive available languages ONLY from live HLS audio tracks, genuinely distinct multi-URL videoSources, or discovered server tracks
   const availableLanguages = useMemo(() => {
     const list: string[] = [];
     const addLang = (raw?: string) => {
       if (!raw || typeof raw !== 'string') return;
       const clean = raw.trim();
+      const lowerClean = clean.toLowerCase();
       if (
         !clean ||
-        clean.toLowerCase() === 'default' ||
-        clean.toLowerCase() === 'default audio' ||
+        lowerClean === 'default' ||
+        lowerClean === 'default audio' ||
+        lowerClean === 'original' ||
         isQualityLabelKey(clean)
       ) {
         return;
       }
       const normalized = ClientHlsDownloader.normalizeLanguageLabel(clean, clean) || clean;
-      if (!normalized || isQualityLabelKey(normalized)) return;
+      if (!normalized || isQualityLabelKey(normalized) || normalized.toLowerCase() === 'original') return;
       if (!list.some((existing) => existing.toLowerCase() === normalized.toLowerCase())) {
         list.push(normalized);
       }
@@ -720,31 +724,46 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
       hlsAudioTracks.forEach((t) => addLang(t.name));
     }
 
-    // 2. Multi-language videoSources (only valid language keys, never quality keys)
+    // 2. Multi-language videoSources (ONLY when distinct URLs > 1; never surface admin metadata pointing to the same URL)
     if (videoSources && typeof videoSources === 'object') {
+      const langEntries: { key: string }[] = [];
+      const distinctSourceUrls = new Set<string>();
       Object.keys(videoSources).forEach((k) => {
         if (isQualityLabelKey(k)) return;
         const val = videoSources[k];
+        let hasUrl = false;
         if (typeof val === 'string' && val.trim().length > 0) {
-          addLang(k);
-        } else if (val && typeof val === 'object' && Object.keys(val).length > 0) {
-          addLang(k);
+          distinctSourceUrls.add(SmartStreamService.sanitizeStreamUrl(val.trim()));
+          hasUrl = true;
+        } else if (val && typeof val === 'object') {
+          Object.values(val).forEach((u) => {
+            if (typeof u === 'string' && u.trim().length > 0) {
+              distinctSourceUrls.add(SmartStreamService.sanitizeStreamUrl(u.trim()));
+              hasUrl = true;
+            }
+          });
+        }
+        if (hasUrl) {
+          langEntries.push({ key: k });
         }
       });
+      if (distinctSourceUrls.size > 1) {
+        langEntries.forEach((entry) => addLang(entry.key));
+      }
     }
 
-    // 3. Known content languages from props (e.g. ['Hindi', 'English', 'Japanese'])
+    // 3. Discovered/manual tracks passed cleanly from ContentDetailScreen
     if (propAvailableLanguages && Array.isArray(propAvailableLanguages) && propAvailableLanguages.length > 0) {
       propAvailableLanguages.forEach((l) => addLang(l));
     }
 
-    return list;
+    return list.length > 0 ? list : ['Original'];
   }, [videoSources, hlsAudioTracks, propAvailableLanguages]);
 
   // Keep currentLanguage in sync with activeLanguage prop and immediately switch live HLS audio track when changed from Details Screen!
   useEffect(() => {
     let targetLang = currentLanguage;
-    const cleanActiveLang = (activeLanguage || '').replace(/\s*\[(S1|S2|S3)\]/i, '').trim();
+    const cleanActiveLang = (activeLanguage || '').replace(/\s*\[(S1|S2|S3|S4)\]/i, '').trim();
     if (cleanActiveLang) {
       const matched =
         availableLanguages.find((l) => l.toLowerCase() === cleanActiveLang.toLowerCase()) ||
@@ -940,8 +959,26 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
     }
   }, [activeQuality, hasStarted, isPlaying, triggerQualitySwitchBanner]);
 
-  // Derive available qualities based on Admin multi-quality server links AND dynamic HLS levels
-  // Strictly filters out any language names so languages NEVER leak into the Quality Box!
+  const countDistinctQualityUrls = useCallback((map?: Record<string, string> | null): number => {
+    if (!map || typeof map !== 'object') return 0;
+    const distinct = new Set<string>();
+    Object.entries(map).forEach(([k, v]) => {
+      const cleanK = k.trim();
+      if (
+        cleanK.toLowerCase() !== 'default' &&
+        cleanK.toLowerCase() !== 'auto' &&
+        isQualityLabelKey(cleanK) &&
+        typeof v === 'string' &&
+        v.trim().length > 0
+      ) {
+        distinct.add(SmartStreamService.sanitizeStreamUrl(v.trim()));
+      }
+    });
+    return distinct.size;
+  }, []);
+
+  // Derive available qualities strictly from live HLS levels or genuinely distinct multi-URL links
+  // Never surface admin-verified single-URL metadata or invent hardcoded qualities!
   const availableQualities = useMemo(() => {
     let links: Record<string, string> | null = null;
 
@@ -972,20 +1009,25 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
     }
 
     const combinedSet = new Set<string>();
-    if (links && typeof links === 'object') {
-      Object.keys(links).forEach((q) => {
+    const addDistinctMapQualities = (map?: Record<string, string> | null) => {
+      if (countDistinctQualityUrls(map) <= 1 || !map) return;
+      Object.keys(map).forEach((q) => {
         const cleanQ = q.trim();
         if (
           cleanQ.toLowerCase() !== 'default' &&
           cleanQ.toLowerCase() !== 'auto' &&
           isQualityLabelKey(cleanQ) &&
-          links![q] &&
-          String(links![q]).trim().length > 0
+          map[q] &&
+          String(map[q]).trim().length > 0
         ) {
           combinedSet.add(cleanQ);
         }
       });
-    }
+    };
+
+    addDistinctMapQualities(links);
+    addDistinctMapQualities(runtimeDirectQualityLinks);
+
     if (hlsQualities.length > 0) {
       hlsQualities.forEach((q) => {
         const cleanQ = q.trim();
@@ -998,13 +1040,23 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
     if (combinedSet.size > 0 || (crossServerQualities && crossServerQualities.length > 0)) {
       const sortedCurrent = Array.from(combinedSet).sort((a, b) => (parseInt(b) || 0) - (parseInt(a) || 0));
       const crossList = (crossServerQualities || []).filter(
-        (cq) => cq && /\[(S1|S2|S3)\]/i.test(cq)
+        (cq) => cq && /\[(S1|S2|S3|S4)\]/i.test(cq)
       );
       return ['auto', ...sortedCurrent, ...crossList];
     }
 
-    return ['auto', '1080p', '720p', '480p', '360p', '240p'];
-  }, [videoSources, qualityLinks, currentLanguage, availableLanguages, hlsQualities, crossServerQualities, selectedServer]);
+    return ['auto'];
+  }, [
+    videoSources,
+    qualityLinks,
+    runtimeDirectQualityLinks,
+    currentLanguage,
+    availableLanguages,
+    hlsQualities,
+    crossServerQualities,
+    selectedServer,
+    countDistinctQualityUrls,
+  ]);
 
   // Pick the optimal video URL based on active server qualityLinks, language, and quality
   const activeVideoUrl = useMemo(() => {
@@ -1236,10 +1288,27 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
       setIsLoading(true);
       setHlsQualities([]);
       setHlsAudioTracks([]);
+      setRuntimeDirectQualityLinks({});
+      onDiscoveredQualities?.([]);
+      onDiscoveredAudioTracks?.([]);
       setEmbedFallbackUrl('');
       setPlaybackError(null);
     }
-  }, [selectedServer, currentTime, isPlaying, hasStarted]);
+  }, [selectedServer, currentTime, isPlaying, hasStarted, onDiscoveredQualities, onDiscoveredAudioTracks]);
+
+  // Support quality switching on non-HLS direct MP4 streams with genuinely distinct per-quality URLs
+  useEffect(() => {
+    if (isHlsStreamRef.current) return;
+    if (countDistinctQualityUrls(runtimeDirectQualityLinks) <= 1) return;
+    const chosen = SmartStreamService.selectSourceUrlForQuality(
+      resolvedStreamUrl,
+      runtimeDirectQualityLinks,
+      currentQuality || activeQuality || 'auto'
+    );
+    if (chosen.chosenUrl && chosen.chosenUrl !== resolvedStreamUrl) {
+      setResolvedStreamUrl(SmartStreamService.sanitizeStreamUrl(chosen.chosenUrl));
+    }
+  }, [activeQuality, currentQuality, runtimeDirectQualityLinks, resolvedStreamUrl, countDistinctQualityUrls]);
 
   // Resolve Smart Stream URL (VOE / external hosters via backend proxy with 3-hour cache)
   useEffect(() => {
@@ -1283,6 +1352,7 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
     let isMounted = true;
     setIsResolvingStream(true);
     setIsLoading(true);
+    setRuntimeDirectQualityLinks({});
 
     if (isManualRetry) {
       SmartStreamService.clearClientCache(activeVideoUrl);
@@ -1313,7 +1383,45 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
           setIsLoading(false);
           setPlaybackError('Extractor returned an embed fallback on this server (stream host may be temporarily busy or rate-limited). Tap Retry to re-extract.');
         } else {
-          setResolvedStreamUrl(finalRes.streamUrl);
+          const resolvedUrl = finalRes.streamUrl;
+          let targetPlayableUrl = resolvedUrl;
+          const lowerRes = resolvedUrl.toLowerCase();
+          const isDirectMp4Res =
+            lowerRes.includes('/hx?d=') ||
+            lowerRes.includes('workers.dev/hx') ||
+            /\.(mp4|mkv|webm)(\?|$)/i.test(lowerRes);
+          const isHlsRes =
+            !isDirectMp4Res &&
+            (lowerRes.includes('.m3u8') ||
+              lowerRes.includes('m3u8') ||
+              lowerRes.includes('master.txt') ||
+              lowerRes.includes('urlset') ||
+              lowerRes.includes('/api/stream/s/') ||
+              lowerRes.includes('workers.dev/ep/') ||
+              lowerRes.includes('vidbolt.xyz/m/'));
+          if (!isHlsRes) {
+            const cachedMeta = SmartStreamService.getCachedStreamMeta(activeVideoUrl);
+            const qLinks = cachedMeta?.qualityLinks;
+            if (countDistinctQualityUrls(qLinks) > 1 && qLinks) {
+              setRuntimeDirectQualityLinks(qLinks);
+              const distinctQualLabels = Object.keys(qLinks)
+                .map((q) => q.trim())
+                .filter((q) => q.toLowerCase() !== 'auto' && isQualityLabelKey(q))
+                .sort((a, b) => (parseInt(b) || 0) - (parseInt(a) || 0));
+              if (distinctQualLabels.length > 0) {
+                onDiscoveredQualities?.(distinctQualLabels);
+              }
+              const matchedDirect = SmartStreamService.selectSourceUrlForQuality(
+                resolvedUrl,
+                qLinks,
+                currentQuality || activeQuality || 'auto'
+              );
+              if (matchedDirect.chosenUrl) {
+                targetPlayableUrl = SmartStreamService.sanitizeStreamUrl(matchedDirect.chosenUrl);
+              }
+            }
+          }
+          setResolvedStreamUrl(targetPlayableUrl);
           setEmbedFallbackUrl('');
         }
         setIsResolvingStream(false);
@@ -1471,6 +1579,11 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
         setIsPlaying(true);
       }
       isSwitchingSourceRef.current = false;
+      setHlsQualities([]);
+      setHlsAudioTracks([]);
+      setRuntimeDirectQualityLinks({});
+      onDiscoveredQualities?.([]);
+      onDiscoveredAudioTracks?.([]);
       setPlaybackError(null);
       networkStruggleCountRef.current = 0;
       setCurrentTime(initialTime);
@@ -1541,7 +1654,8 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
         lowerResolved.includes('master.txt') ||
         lowerResolved.includes('urlset') ||
         lowerResolved.includes('/api/stream/s/') ||
-        lowerResolved.includes('workers.dev/ep/'));
+        lowerResolved.includes('workers.dev/ep/') ||
+        lowerResolved.includes('vidbolt.xyz/m/'));
     isHlsStreamRef.current = isHls;
 
     if (isHls && Hls.isSupported()) {
@@ -1606,6 +1720,9 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
             if (onDiscoveredQualities) {
               onDiscoveredQualities(uniqueQualities);
             }
+          } else {
+            setHlsQualities([]);
+            onDiscoveredQualities?.([]);
           }
 
           // Immediately lock onto the user's targeted/selected quality level!
@@ -1618,6 +1735,9 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
               hls.startLevel = targetLevelIdx;
             }
           }
+        } else {
+          setHlsQualities([]);
+          onDiscoveredQualities?.([]);
         }
 
         // 2. Auto-detect audio tracks from HLS
@@ -1649,6 +1769,11 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
                 hls.audioTrack = matchIdx;
               }
             }
+          }
+        } else {
+          setHlsAudioTracks([]);
+          if (onDiscoveredAudioTracks) {
+            onDiscoveredAudioTracks([]);
           }
         }
 
@@ -1943,6 +2068,9 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
       });
     } else {
       // Native HTML5 playback (used for Server 3 Streamtape progressive MP4 & direct MP4/MKV streams)
+      setHlsQualities([]);
+      setHlsAudioTracks([]);
+      onDiscoveredAudioTracks?.([]);
       let cancelled = false;
       let stallTimer: ReturnType<typeof setTimeout> | null = null;
       let nativeStallRetried = false;

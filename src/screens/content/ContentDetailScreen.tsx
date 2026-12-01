@@ -2287,14 +2287,6 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
 
     // --- 1. Server 1 Specific Languages ---
     const s1LiveTracks = [...s1DiscoveredAudioTracks];
-    if (primaryServerUrl) {
-      const cachedS1 = SmartStreamService.getCachedStreamMeta(primaryServerUrl);
-      if (cachedS1 && Array.isArray(cachedS1.audioTracks)) {
-        cachedS1.audioTracks.forEach((l) => {
-          if (!s1LiveTracks.includes(l)) s1LiveTracks.push(l);
-        });
-      }
-    }
     if (selectedServer === 'server1' && discoveredAudioTracks.length > 0) {
       discoveredAudioTracks.forEach((l) => {
         if (!s1LiveTracks.includes(l)) s1LiveTracks.push(l);
@@ -2302,8 +2294,8 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
     }
     s1LiveTracks.forEach((l) => addLangTo(s1List, l));
 
-    // Only accept manual per-language videoSources when entries map to distinct streams
-    // (never treat Admin Verify single-source track dumps copied into videoSources as streaming tracks)
+    // Only accept manual per-language entries when entries map to DIFFERENT stream URLs
+    // (never treat Admin Verify metadata copied across keys as streaming audio tracks)
     const addDistinctManualVideoSources = (vsObj: any, target: string[]) => {
       if (!vsObj || typeof vsObj !== 'object') return;
       const entries = Object.entries(vsObj).filter(([k]) => k && k.toLowerCase() !== 'default');
@@ -2318,7 +2310,7 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
           });
         }
       });
-      if (urlSet.size > 1 || !(content as any)?.isAnimeSalt) {
+      if (urlSet.size > 1) {
         entries.forEach(([l]) => addLangTo(target, l));
       }
     };
@@ -2333,16 +2325,8 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       addDistinctManualVideoSources(content.videoSources, s1List);
     }
 
-    // --- 2. Server 2 Specific Languages (live tracks + manual videoSources only; no Verify metadata) ---
+    // --- 2. Server 2 Specific Languages (live player tracks + distinct manual videoSources ONLY) ---
     const s2LiveTracks = [...s2DiscoveredAudioTracks];
-    if (secondaryServerUrl) {
-      const cachedS2 = SmartStreamService.getCachedStreamMeta(secondaryServerUrl);
-      if (cachedS2 && Array.isArray(cachedS2.audioTracks)) {
-        cachedS2.audioTracks.forEach((l) => {
-          if (!s2LiveTracks.includes(l)) s2LiveTracks.push(l);
-        });
-      }
-    }
     if (selectedServer === 'server2' && discoveredAudioTracks.length > 0) {
       discoveredAudioTracks.forEach((l) => {
         if (!s2LiveTracks.includes(l)) s2LiveTracks.push(l);
@@ -2353,23 +2337,9 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       addDistinctManualVideoSources(secondaryVideoSources, s2List);
     }
 
-    // --- 3. Server 3 Specific Languages (live tracks + metadata + manual videoSources) ---
+    // --- 3. Server 3 Specific Languages (live player tracks + distinct manual videoSources ONLY; NEVER Admin Verify fields!) ---
     const s3List: string[] = [];
     const s3LiveTracks = [...s3DiscoveredAudioTracks];
-    const s3MetaTracks = (content as any)?.tertiaryAudioTracks || (content as any)?.redflixAudioTracks || (currentEpisode as any)?.tertiaryAudioTracks || (currentEpisode as any)?.redflixAudioTracks;
-    if (Array.isArray(s3MetaTracks)) {
-      s3MetaTracks.forEach((l: any) => {
-        if (!s3LiveTracks.includes(l)) s3LiveTracks.push(l);
-      });
-    }
-    if (tertiaryServerUrl) {
-      const cachedS3 = SmartStreamService.getCachedStreamMeta(tertiaryServerUrl);
-      if (cachedS3 && Array.isArray(cachedS3.audioTracks)) {
-        cachedS3.audioTracks.forEach((l) => {
-          if (!s3LiveTracks.includes(l)) s3LiveTracks.push(l);
-        });
-      }
-    }
     if (selectedServer === 'server3' && discoveredAudioTracks.length > 0) {
       discoveredAudioTracks.forEach((l) => {
         if (!s3LiveTracks.includes(l)) s3LiveTracks.push(l);
@@ -2380,23 +2350,9 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       addDistinctManualVideoSources(tertiaryVideoSources, s3List);
     }
 
-    // --- 4. Server 4 Specific Languages (live tracks + metadata + manual videoSources) ---
+    // --- 4. Server 4 Specific Languages (live player tracks + distinct manual videoSources ONLY; NEVER Admin Verify fields!) ---
     const s4List: string[] = [];
     const s4LiveTracks = [...s4DiscoveredAudioTracks];
-    const s4MetaTracks = (content as any)?.quaternaryAudioTracks || (content as any)?.toonixAudioTracks || (currentEpisode as any)?.quaternaryAudioTracks || (currentEpisode as any)?.toonixAudioTracks;
-    if (Array.isArray(s4MetaTracks)) {
-      s4MetaTracks.forEach((l: any) => {
-        if (!s4LiveTracks.includes(l)) s4LiveTracks.push(l);
-      });
-    }
-    if (quaternaryServerUrl) {
-      const cachedS4 = SmartStreamService.getCachedStreamMeta(quaternaryServerUrl);
-      if (cachedS4 && Array.isArray(cachedS4.audioTracks)) {
-        cachedS4.audioTracks.forEach((l) => {
-          if (!s4LiveTracks.includes(l)) s4LiveTracks.push(l);
-        });
-      }
-    }
     if (selectedServer === 'server4' && discoveredAudioTracks.length > 0) {
       discoveredAudioTracks.forEach((l) => {
         if (!s4LiveTracks.includes(l)) s4LiveTracks.push(l);
@@ -2520,16 +2476,6 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       }
     };
 
-    const currentActiveServerUrl =
-      selectedServer === 'server4'
-        ? quaternaryServerUrl
-        : selectedServer === 'server3'
-        ? tertiaryServerUrl
-        : selectedServer === 'server2'
-        ? secondaryServerUrl
-        : primaryServerUrl;
-
-    const cachedActiveMeta = currentActiveServerUrl ? SmartStreamService.getCachedStreamMeta(currentActiveServerUrl) : null;
     const activeDiscoveredTracks =
       selectedServer === 'server4'
         ? s4DiscoveredAudioTracks
@@ -2544,8 +2490,6 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
         ? discoveredAudioTracks
         : activeDiscoveredTracks.length > 0
         ? activeDiscoveredTracks
-        : Array.isArray(cachedActiveMeta?.audioTracks) && cachedActiveMeta!.audioTracks.length > 0
-        ? cachedActiveMeta!.audioTracks
         : [];
 
     const activeServerSpecific =
@@ -2561,15 +2505,10 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       liveTracks.forEach(pushUniqueLang);
     } else if (activeServerSpecific.length > 0) {
       activeServerSpecific.forEach(pushUniqueLang);
-    } else {
-      const fallback = (content as any)?.languages || (content as any)?.availableLanguages || [content.language || 'Hindi'];
-      if (Array.isArray(fallback)) {
-        fallback.forEach(pushUniqueLang);
-      }
     }
 
     return deduplicated.length > 0 ? deduplicated : ['Original'];
-  }, [s1SpecificLanguages, s2SpecificLanguages, s3SpecificLanguages, s4SpecificLanguages, s1DiscoveredAudioTracks, s2DiscoveredAudioTracks, s3DiscoveredAudioTracks, s4DiscoveredAudioTracks, discoveredAudioTracks, primaryServerUrl, secondaryServerUrl, tertiaryServerUrl, quaternaryServerUrl, selectedServer, content]);
+  }, [s1SpecificLanguages, s2SpecificLanguages, s3SpecificLanguages, s4SpecificLanguages, s1DiscoveredAudioTracks, s2DiscoveredAudioTracks, s3DiscoveredAudioTracks, s4DiscoveredAudioTracks, discoveredAudioTracks, selectedServer]);
 
   // Robust In-Memory Language Resolution (Strictly derived without circular state setter effects)
   const effectiveActiveLanguage = useMemo(() => {
@@ -2579,7 +2518,7 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       );
       if (matchInCurrent) return matchInCurrent;
     }
-    return currentServerLanguages[0] || 'Hindi';
+    return currentServerLanguages[0] || 'Original';
   }, [activeLanguage, currentServerLanguages]);
 
   // In-Place Audio Language Selection Handler:
@@ -2619,52 +2558,10 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
     (quaternaryServerQualityLinks ? Object.values(quaternaryServerQualityLinks).find((v) => typeof v === 'string' && v.trim()) : '') ||
     '';
 
-  // Read cached stream metadata synchronously without spawning background network probes or competing with active video startup
-  useEffect(() => {
-    const applyCachedMeta = (targetUrl: string, srv: 'server1' | 'server2' | 'server3' | 'server4') => {
-      if (!targetUrl) return;
-      const meta = SmartStreamService.getCachedStreamMeta(targetUrl);
-      if (!meta) return;
-      const setSrvQualities =
-        srv === 'server4'
-          ? setS4DiscoveredQualities
-          : srv === 'server3'
-          ? setS3DiscoveredQualities
-          : srv === 'server2'
-          ? setS2DiscoveredQualities
-          : setS1DiscoveredQualities;
-      const setSrvAudios =
-        srv === 'server4'
-          ? setS4DiscoveredAudioTracks
-          : srv === 'server3'
-          ? setS3DiscoveredAudioTracks
-          : srv === 'server2'
-          ? setS2DiscoveredAudioTracks
-          : setS1DiscoveredAudioTracks;
-      if (Array.isArray(meta.audioTracks) && meta.audioTracks.length > 0) {
-        setSrvAudios((prev) => {
-          const next = Array.from(new Set([...prev, ...meta.audioTracks!]));
-          return next.length !== prev.length ? next : prev;
-        });
-      }
-      if (Array.isArray(meta.qualities) && meta.qualities.length > 0) {
-        setSrvQualities((prev) => {
-          const next = Array.from(new Set([...prev, ...meta.qualities!]));
-          return next.length !== prev.length ? next : prev;
-        });
-      }
-    };
-
-    if (s1ProbeTargetUrl) applyCachedMeta(s1ProbeTargetUrl, 'server1');
-    if (s2ProbeTargetUrl) applyCachedMeta(s2ProbeTargetUrl, 'server2');
-    if (s3ProbeTargetUrl) applyCachedMeta(s3ProbeTargetUrl, 'server3');
-    if (s4ProbeTargetUrl) applyCachedMeta(s4ProbeTargetUrl, 'server4');
-  }, [s1ProbeTargetUrl, s2ProbeTargetUrl, s3ProbeTargetUrl, s4ProbeTargetUrl]);
-
   // Strictly isolate qualities per selected server — no cross-server badges ([S1]/[S2]/[S3])
   const crossServerQualities: string[] = useMemo(() => [], []);
 
-  // Derive streaming qualities strictly from live player manifest discovery or explicit multi-file quality links (never Admin Verify data)
+  // Derive streaming qualities strictly from live player manifest discovery or explicit multi-file quality links (never Admin Verify metadata)
   const availableDetailQualities = useMemo(() => {
     const qSet = new Set<string>();
     const addQual = (q?: string) => {
@@ -2676,41 +2573,25 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       }
     };
 
-    // 1. Live discovered HLS qualities from the active playing stream (highest truth for streaming UI)
+    // 1. Live discovered qualities from the active playing stream (HLS levels or live distinct MP4 variants)
     if (discoveredQualities.length > 0) {
       discoveredQualities.forEach(addQual);
     }
 
-    // 2. Cached live stream metadata for the active server
-    const activeTargetUrl =
-      selectedServer === 'server4' && quaternaryServerUrl
-        ? quaternaryServerUrl
-        : selectedServer === 'server3' && tertiaryServerUrl
-        ? tertiaryServerUrl
-        : selectedServer === 'server2' && secondaryServerUrl
-        ? secondaryServerUrl
-        : primaryServerUrl;
-    if (activeTargetUrl) {
-      const cachedMeta = SmartStreamService.getCachedStreamMeta(activeTargetUrl);
-      if (cachedMeta && Array.isArray((cachedMeta as any).qualities)) {
-        (cachedMeta as any).qualities.forEach(addQual);
-      }
-    }
-
-    // 3. Explicit per-quality links ONLY when multiple distinct quality URLs exist (or single manual link when not single-source verified dump)
+    // 2. Explicit per-quality links ONLY when multiple distinct video URLs exist manually (never single-URL Admin Verify dumps)
     if (playerQualityLinks && typeof playerQualityLinks === 'object') {
       const validEntries = Object.entries(playerQualityLinks).filter(
         ([, v]) => v && typeof v === 'string' && v.trim().length > 0
       );
       const distinctUrls = new Set(validEntries.map(([, v]) => String(v).trim())).size;
-      if (distinctUrls > 1 || (validEntries.length === 1 && !(content as any)?.isAnimeSalt && !(currentEpisode as any)?.isAnimeSalt)) {
+      if (distinctUrls > 1) {
         validEntries.forEach(([k]) => addQual(k));
       }
     }
 
     const sorted = Array.from(qSet).sort((a, b) => (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0));
     return ['auto', ...sorted];
-  }, [playerQualityLinks, discoveredQualities, selectedServer, primaryServerUrl, secondaryServerUrl, tertiaryServerUrl, quaternaryServerUrl, content, currentEpisode]);
+  }, [playerQualityLinks, discoveredQualities]);
 
   // Resolve all parts for the current media (episode or movie)
   const allCurrentParts = useMemo(() => {
@@ -3763,8 +3644,8 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
           {/* Selected Quality */}
           <span className="text-[#7c808b] shrink-0 uppercase">
             {activeQuality && activeQuality !== 'auto'
-              ? activeQuality.replace(/\s*\[(S1|S2|S3)\]/i, '').toUpperCase()
-              : (discoveredQualities[0] || displayQualityTag || '720P').replace(/\s*\[(S1|S2|S3)\]/i, '').toUpperCase()}
+              ? activeQuality.replace(/\s*\[(S1|S2|S3|S4)\]/i, '').toUpperCase()
+              : (discoveredQualities[0] || 'AUTO').replace(/\s*\[(S1|S2|S3|S4)\]/i, '').toUpperCase()}
           </span>
 
           <span className="text-[#3a3d46] shrink-0">|</span>
@@ -4057,8 +3938,8 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
                     >
                       <span className="truncate max-w-[90px]">
                         {activeQuality === 'auto'
-                          ? (discoveredQualities[0] ? discoveredQualities[0].toUpperCase() : '720P')
-                          : activeQuality.replace(/\s*\[(S1|S2|S3)\]/i, '').toUpperCase()}
+                          ? (discoveredQualities[0] ? discoveredQualities[0].toUpperCase() : 'AUTO')
+                          : activeQuality.replace(/\s*\[(S1|S2|S3|S4)\]/i, '').toUpperCase()}
                       </span>
                       <ChevronDown className={`w-4 h-4 text-[#8e929b] transition-transform duration-150 shrink-0 ${isQualityModalOpen ? 'rotate-180 text-white' : ''}`} />
                     </button>

@@ -196,6 +196,33 @@ class CorsFreeWebViewClient(
         private data class PrefetchedPlaylist(val bytes: ByteArray, val finalUrl: String, val cachedAtMs: Long)
         private val prefetchedPlaylistCache = java.util.concurrent.ConcurrentHashMap<String, PrefetchedPlaylist>()
 
+        fun putPrefetchedPlaylist(url: String, bytes: ByteArray, finalUrl: String = url, refererUrl: String = "") {
+            if (url.isBlank() || bytes.isEmpty() || bytes.size >= 2 * 1024 * 1024) return
+            prefetchedPlaylistCache[url] = PrefetchedPlaylist(bytes, finalUrl, System.currentTimeMillis())
+            if (finalUrl != url) {
+                prefetchedPlaylistCache[finalUrl] = PrefetchedPlaylist(bytes, finalUrl, System.currentTimeMillis())
+            }
+            if (refererUrl.isNotBlank()) {
+                registerStreamReferer(url, refererUrl)
+                registerStreamReferer(finalUrl, refererUrl)
+            }
+        }
+
+        private fun stripFakePngTsHeaderIfNeeded(urlLower: String, hostLower: String, bytes: ByteArray): ByteArray {
+            val isVidBoltOrRousavSeg = !hostLower.contains("toonix") &&
+                !hostLower.contains("workers.dev") &&
+                (hostLower.contains("vidbolt.xyz") || hostLower.contains("rousav.tech") || urlLower.contains("/s/"))
+            if (isVidBoltOrRousavSeg &&
+                bytes.size > 64 &&
+                bytes[0] == 0x89.toByte() &&
+                bytes[1] == 0x50.toByte() &&
+                bytes[64] == 0x47.toByte()
+            ) {
+                return bytes.copyOfRange(64, bytes.size)
+            }
+            return bytes
+        }
+
         // Bounded 36MB RAM Ring-Buffer for look-ahead HLS segments (Server 1 VOE — untouched!)
         private data class CachedSegment(val bytes: ByteArray, val mimeType: String, val cachedAtMs: Long)
         private val segmentCache = java.util.concurrent.ConcurrentHashMap<String, CachedSegment>()
@@ -349,7 +376,9 @@ class CorsFreeWebViewClient(
                                         baos.write(buf, 0, n)
                                     }
                                     if (!overflow && total > 0) {
-                                        val segObj = CachedSegment(baos.toByteArray(), mime, System.currentTimeMillis())
+                                        val cleanBytes = stripFakePngTsHeaderIfNeeded(segUrl.lowercase(), host, baos.toByteArray())
+                                        val cleanMime = if (cleanBytes.isNotEmpty() && cleanBytes[0] == 0x47.toByte()) "video/mp2t" else mime
+                                        val segObj = CachedSegment(cleanBytes, cleanMime, System.currentTimeMillis())
                                         putSegmentInCache(segUrl, segObj)
                                         result = segObj
                                     }
@@ -467,7 +496,8 @@ class CorsFreeWebViewClient(
             if (!m3u8Url.startsWith("http", ignoreCase = true)) return
             val lower = m3u8Url.lowercase()
             val isToonixPlaylist = lower.contains("/api/stream/s/") || lower.contains("workers.dev/ep/")
-            if (!lower.contains(".m3u8") && !lower.contains("master.txt") && !isToonixPlaylist) return
+            val isVidBoltPlaylist = lower.contains("vidbolt.xyz/m/")
+            if (!lower.contains(".m3u8") && !lower.contains("master.txt") && !isToonixPlaylist && !isVidBoltPlaylist) return
             val existing = prefetchedPlaylistCache[m3u8Url]
             if (existing != null && System.currentTimeMillis() - existing.cachedAtMs < 20_000L) return
 
@@ -1002,6 +1032,11 @@ class CorsFreeWebViewClient(
                 registerStreamReferer(reqUrl, tapeRef)
                 return proxyExternalUrlWithOkHttp(reqUrl, request, tapeRef, null)
             }
+            if ((host.contains("workers.dev") && path.startsWith("/hx")) || lower.contains("/hx?d=")) {
+                val toonixRef = resolveRefererForHost(host, uri.scheme ?: "https").ifBlank { "https://toonix.bond/" }
+                registerStreamReferer(reqUrl, toonixRef)
+                return proxyExternalUrlWithOkHttp(reqUrl, request, toonixRef, null)
+            }
             return null
         }
 
@@ -1105,6 +1140,7 @@ class CorsFreeWebViewClient(
                     pathOnly.endsWith("master.txt") ||
                     lowerUrl.contains(".m3u8?") ||
                     lowerUrl.contains("/m3/") ||
+                    (host.contains("vidbolt.xyz") && pathOnly.startsWith("/m/")) ||
                     pathOnly.startsWith("/api/stream/s/") ||
                     (host.contains("workers.dev") && pathOnly.startsWith("/ep/")) ||
                     (host.contains("ravok.buzz") && pathOnly.startsWith("/hls/"))
@@ -1183,7 +1219,8 @@ class CorsFreeWebViewClient(
                 }
             }
 
-            if (isDirectProgressiveMedia) {
+            val isStreamtapeCdn = host.contains("tapecontent") || host.contains("streamta") || host.contains("strtape") || host.contains("shavetape") || host.contains("strcloud")
+            if (isDirectProgressiveMedia && isStreamtapeCdn) {
                 activeProgressiveCall.getAndSet(null)?.let { prevCall ->
                     try { prevCall.cancel() } catch (_: Exception) {}
                 }
@@ -1208,7 +1245,7 @@ class CorsFreeWebViewClient(
                     b.head()
                 }
                 val call = streamCdnHttpClient.newCall(b.build())
-                if (isDirectProgressiveMedia) {
+                if (isDirectProgressiveMedia && isStreamtapeCdn) {
                     activeProgressiveCall.set(call)
                 }
                 return call.execute()
@@ -1216,7 +1253,6 @@ class CorsFreeWebViewClient(
 
             // Streamtape CDN strictly prefers Referer-only without Origin (Mode 1).
             // Sending Origin to tapecontent.net triggers 403 Forbidden and concurrent token throttle!
-            val isStreamtapeCdn = host.contains("tapecontent") || host.contains("streamta") || host.contains("strtape") || host.contains("shavetape") || host.contains("strcloud")
             val defaultMode = if (isStreamtapeCdn) 1 else 0
             val learnedMode = hostHeaderModeCache[host] ?: defaultMode
             var usedMode = learnedMode
@@ -1302,14 +1338,8 @@ class CorsFreeWebViewClient(
                     !host.contains("workers.dev") &&
                     (host.contains("vidbolt.xyz") || host.contains("rousav.tech") || lowerUrl.contains("/s/"))
                 if (isRedFlixSegment && statusCode == 200) {
-                    var bodyBytes = try { response.body?.bytes() ?: ByteArray(0) } finally { try { response.close() } catch (_: Exception) {} }
-                    // Strip 64-byte fake PNG header on VidBolt / Rousav MPEG-TS chunks
-                    if (bodyBytes.size > 64 &&
-                        bodyBytes[0] == 0x89.toByte() &&
-                        bodyBytes[1] == 0x50.toByte() &&
-                        bodyBytes[64] == 0x47.toByte()) {
-                        bodyBytes = bodyBytes.copyOfRange(64, bodyBytes.size) // Expose 0x47 sync byte
-                    }
+                    val rawBytes = try { response.body?.bytes() ?: ByteArray(0) } finally { try { response.close() } catch (_: Exception) {} }
+                    val bodyBytes = stripFakePngTsHeaderIfNeeded(lowerUrl, host, rawBytes)
                     responseHeaders["Content-Length"] = bodyBytes.size.toString()
                     mimeType = "video/mp2t"
                     responseHeaders["Content-Type"] = "video/mp2t"
