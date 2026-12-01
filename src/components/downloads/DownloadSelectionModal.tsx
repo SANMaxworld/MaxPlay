@@ -28,11 +28,12 @@ interface DownloadSelectionModalProps {
   content: ContentItem;
   initialSeasonIndex?: number;
   initialEpisodeIndex?: number;
-  selectedServer?: 'server1' | 'server2' | 'server3' | 'server4';
+  selectedServer?: 'server1' | 'server2' | 'server3' | 'server4' | 'server5';
   activePrimaryUrl?: string;
   activeSecondaryUrl?: string;
   activeTertiaryUrl?: string;
   activeQuaternaryUrl?: string;
+  activeQuinaryUrl?: string;
   activeStreamDuration?: number;
   onClose: () => void;
   onSuccessToast?: (msg: string) => void;
@@ -47,7 +48,7 @@ interface QualityOptionItem {
   bandwidth: number;
   url: string;
   isLive: boolean;
-  serverSource: 'server1' | 'server2' | 'server3' | 'server4';
+  serverSource: 'server1' | 'server2' | 'server3' | 'server4' | 'server5';
 }
 
 interface EpisodeResolvedPlan {
@@ -57,12 +58,13 @@ interface EpisodeResolvedPlan {
   epId: string;
   requestedQuality: string;
   resolvedQuality: string;
-  resolvedServer: 'server1' | 'server2' | 'server3' | 'server4';
+  resolvedServer: 'server1' | 'server2' | 'server3' | 'server4' | 'server5';
   language: string;
   targetUrl: string;
   backupUrl?: string;
   thirdBackupUrl?: string;
   quaternaryBackupUrl?: string;
+  quinaryBackupUrl?: string;
   sizeMb: number;
   status: 'exact' | 'cross_server_exact' | 'fallback_quality' | 'unavailable';
   isFallbackQuality: boolean;
@@ -129,6 +131,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
   activeSecondaryUrl = '',
   activeTertiaryUrl = '',
   activeQuaternaryUrl = '',
+  activeQuinaryUrl = '',
   activeStreamDuration = 0,
   onClose,
   onSuccessToast,
@@ -293,7 +296,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
   const [showSummaryReview, setShowSummaryReview] = useState<boolean>(false);
 
   // In-modal server selector
-  const [modalServer, setModalServer] = useState<'server1' | 'server2' | 'server3' | 'server4'>(selectedServer || 'server1');
+  const [modalServer, setModalServer] = useState<'server1' | 'server2' | 'server3' | 'server4' | 'server5'>(selectedServer || 'server1');
 
   useEffect(() => {
     setModalServer(selectedServer || 'server1');
@@ -331,7 +334,8 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
   type ExtractedServerMeta = {
     audioTracks?: string[];
     qualities?: string[];
-    downloadQualities?: Array<{ id: string; label: string; sizeMb: number; url?: string; bandwidth?: number }>;
+    downloadQualities?: Array<{ id: string; label: string; sizeMb: number; url?: string; language?: string; format?: string; hevc?: boolean; bandwidth?: number }>;
+    videoSources?: Record<string, Record<string, string>>;
     duration?: number;
     isLiveProbed?: boolean;
   };
@@ -340,6 +344,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
   const [server2Meta, setServer2Meta] = useState<ExtractedServerMeta | null>(null);
   const [server3Meta, setServer3Meta] = useState<ExtractedServerMeta | null>(null);
   const [server4Meta, setServer4Meta] = useState<ExtractedServerMeta | null>(null);
+  const [server5Meta, setServer5Meta] = useState<ExtractedServerMeta | null>(null);
   const [isProbing, setIsProbing] = useState<boolean>(false);
   const [probeError, setProbeError] = useState<string | null>(null);
   const [probeRetryTick, setProbeRetryTick] = useState<number>(0);
@@ -347,6 +352,15 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
   const isQualityKey = (val: string): boolean => {
     if (!val || typeof val !== 'string') return false;
     return /^(\d{3,4}p|4k|2k|8k|hd|fhd|uhd|sd|auto)$/i.test(val.trim());
+  };
+
+  const extractCleanQualityId = (rawId?: string, rawLabel?: string): string => {
+    const cleanId = String(rawId || '').trim();
+    if (isQualityKey(cleanId) && cleanId.toLowerCase() !== 'auto') return cleanId;
+    const text = `${cleanId} ${String(rawLabel || '')}`;
+    const m = text.match(/\b(2160p|1440p|1080p|720p|480p|360p|240p|4k|2k|8k)\b/i);
+    if (m && m[1]) return m[1].toLowerCase() === '2160p' ? '4K' : m[1].toLowerCase();
+    return '';
   };
 
   // Sanitize a qualityLinks dictionary
@@ -375,7 +389,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
   const extractUrlsFromItem = (
     ep: any | null,
     useActivePlayerFallback: boolean
-  ): { primaryUrl: string; secondaryUrl: string; tertiaryUrl: string; quaternaryUrl: string } => {
+  ): { primaryUrl: string; secondaryUrl: string; tertiaryUrl: string; quaternaryUrl: string; quinaryUrl: string } => {
     const firstFromDict = (dict: any): string => {
       if (!dict || typeof dict !== 'object') return '';
       for (const k of ['1080p', '720p', '480p', '360p', ...Object.keys(dict)]) {
@@ -402,6 +416,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     let sUrl = '';
     let tUrl = '';
     let qUrl = '';
+    let qiUrl = '';
 
     if (ep) {
       // Strictly inspect THIS episode only — never fall back to root content!
@@ -467,6 +482,27 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
         epPart0?.quaternaryVideoUrl ||
         epPart0?.quaternaryUrl ||
         epPart0?.toonixUrl ||
+        '';
+
+      qiUrl =
+        firstFromDict(ep.quinaryServerQualityLinks) ||
+        firstFromDict(ep.quinaryQualityLinks) ||
+        firstFromDict(ep.ghostflixQualityLinks) ||
+        ep.quinaryServerUrl ||
+        ep.quinaryVideoUrl ||
+        ep.quinaryUrl ||
+        ep.ghostflixUrl ||
+        firstFromSources(ep.quinaryVideoSources) ||
+        firstFromSources(ep.ghostflixVideoSources) ||
+        firstFromDict(epPart0?.quinaryServerQualityLinks) ||
+        firstFromDict(epPart0?.quinaryQualityLinks) ||
+        firstFromDict(epPart0?.ghostflixQualityLinks) ||
+        epPart0?.quinaryServerUrl ||
+        epPart0?.quinaryVideoUrl ||
+        epPart0?.quinaryUrl ||
+        epPart0?.ghostflixUrl ||
+        firstFromSources(epPart0?.quinaryVideoSources) ||
+        firstFromSources(epPart0?.ghostflixVideoSources) ||
         '';
     } else {
       // Movie: inspect content-level fields
@@ -563,11 +599,40 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
         (content as any).toonixUrl ||
         '';
 
+      qiUrl =
+        firstFromDict((content as any).quinaryServerQualityLinks) ||
+        firstFromDict((content as any).quinaryQualityLinks) ||
+        firstFromDict((content as any).ghostflixQualityLinks) ||
+        firstFromDict(contentPart0?.quinaryServerQualityLinks) ||
+        firstFromDict(contentPart0?.quinaryQualityLinks) ||
+        firstFromDict(contentPart0?.ghostflixQualityLinks) ||
+        firstFromDict(moviePart0?.quinaryServerQualityLinks) ||
+        firstFromDict(moviePart0?.quinaryQualityLinks) ||
+        firstFromDict(moviePart0?.ghostflixQualityLinks) ||
+        contentPart0?.quinaryServerUrl ||
+        contentPart0?.quinaryVideoUrl ||
+        contentPart0?.quinaryUrl ||
+        contentPart0?.ghostflixUrl ||
+        moviePart0?.quinaryServerUrl ||
+        moviePart0?.quinaryVideoUrl ||
+        moviePart0?.quinaryUrl ||
+        moviePart0?.ghostflixUrl ||
+        (content as any).quinaryServerUrl ||
+        (content as any).quinaryVideoUrl ||
+        (content as any).quinaryUrl ||
+        (content as any).ghostflixUrl ||
+        firstFromSources((content as any).quinaryVideoSources) ||
+        firstFromSources((content as any).ghostflixVideoSources) ||
+        firstFromSources(contentPart0?.quinaryVideoSources) ||
+        firstFromSources(moviePart0?.quinaryVideoSources) ||
+        '';
+
       if (useActivePlayerFallback) {
         if (!pUrl && activePrimaryUrl) pUrl = activePrimaryUrl;
         if (!sUrl && activeSecondaryUrl) sUrl = activeSecondaryUrl;
         if (!tUrl && activeTertiaryUrl) tUrl = activeTertiaryUrl;
         if (!qUrl && activeQuaternaryUrl) qUrl = activeQuaternaryUrl;
+        if (!qiUrl && activeQuinaryUrl) qiUrl = activeQuinaryUrl;
       }
     }
 
@@ -576,39 +641,44 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
       secondaryUrl: SmartStreamService.sanitizeStreamUrl(sUrl),
       tertiaryUrl: SmartStreamService.sanitizeStreamUrl(tUrl),
       quaternaryUrl: SmartStreamService.sanitizeStreamUrl(qUrl),
+      quinaryUrl: SmartStreamService.sanitizeStreamUrl(qiUrl),
     };
   };
 
   // Determine available server URLs across Movie or Season Episodes
-  const { primaryUrl, secondaryUrl, tertiaryUrl, quaternaryUrl, hasServer1, hasServer2, hasServer3, hasServer4 } = useMemo(() => {
+  const { primaryUrl, secondaryUrl, tertiaryUrl, quaternaryUrl, quinaryUrl, hasServer1, hasServer2, hasServer3, hasServer4, hasServer5 } = useMemo(() => {
     if (isMovie) {
-      const { primaryUrl: pUrl, secondaryUrl: sUrl, tertiaryUrl: tUrl, quaternaryUrl: qUrl } = extractUrlsFromItem(null, true);
+      const { primaryUrl: pUrl, secondaryUrl: sUrl, tertiaryUrl: tUrl, quaternaryUrl: qUrl, quinaryUrl: qiUrl } = extractUrlsFromItem(null, true);
       return {
         primaryUrl: pUrl,
         secondaryUrl: sUrl,
         tertiaryUrl: tUrl,
         quaternaryUrl: qUrl,
+        quinaryUrl: qiUrl,
         hasServer1: Boolean(pUrl && pUrl.length > 0),
         hasServer2: Boolean(sUrl && sUrl.length > 0),
         hasServer3: Boolean(tUrl && tUrl.length > 0),
         hasServer4: Boolean(qUrl && qUrl.length > 0),
+        hasServer5: Boolean(qiUrl && qiUrl.length > 0),
       };
     }
 
     const activeEp = currentEpisodes[focusedEpisodeIdx] || currentEpisodes[0] || null;
-    const { primaryUrl: fPUrl, secondaryUrl: fSUrl, tertiaryUrl: fTUrl, quaternaryUrl: fQUrl } = extractUrlsFromItem(activeEp, false);
+    const { primaryUrl: fPUrl, secondaryUrl: fSUrl, tertiaryUrl: fTUrl, quaternaryUrl: fQUrl, quinaryUrl: fQiUrl } = extractUrlsFromItem(activeEp, false);
 
     let anyS1 = Boolean(fPUrl);
     let anyS2 = Boolean(fSUrl);
     let anyS3 = Boolean(fTUrl);
     let anyS4 = Boolean(fQUrl);
+    let anyS5 = Boolean(fQiUrl);
     for (const ep of currentEpisodes) {
-      if (anyS1 && anyS2 && anyS3 && anyS4) break;
+      if (anyS1 && anyS2 && anyS3 && anyS4 && anyS5) break;
       const u = extractUrlsFromItem(ep, false);
       if (u.primaryUrl) anyS1 = true;
       if (u.secondaryUrl) anyS2 = true;
       if (u.tertiaryUrl) anyS3 = true;
       if (u.quaternaryUrl) anyS4 = true;
+      if (u.quinaryUrl) anyS5 = true;
     }
 
     return {
@@ -616,12 +686,14 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
       secondaryUrl: fSUrl,
       tertiaryUrl: fTUrl,
       quaternaryUrl: fQUrl,
+      quinaryUrl: fQiUrl,
       hasServer1: anyS1,
       hasServer2: anyS2,
       hasServer3: anyS3,
       hasServer4: anyS4,
+      hasServer5: anyS5,
     };
-  }, [isMovie, currentEpisodes, focusedEpisodeIdx, content, activePrimaryUrl, activeSecondaryUrl, activeTertiaryUrl, activeQuaternaryUrl]);
+  }, [isMovie, currentEpisodes, focusedEpisodeIdx, content, activePrimaryUrl, activeSecondaryUrl, activeTertiaryUrl, activeQuaternaryUrl, activeQuinaryUrl]);
 
   // Helper to probe a single server URL (0ms if cached in SmartStreamService)
   const probeSingleServerUrl = async (
@@ -651,7 +723,8 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
         (targetUrl.toLowerCase().includes('.m3u8') ||
           targetUrl.toLowerCase().includes('/api/stream/s/') ||
           targetUrl.toLowerCase().includes('workers.dev/ep/') ||
-          targetUrl.toLowerCase().includes('vidbolt.xyz/m/')
+          targetUrl.toLowerCase().includes('vidbolt.xyz/m/') ||
+          targetUrl.toLowerCase().includes('stream.vidbolt.xyz/v/')
           ? targetUrl
           : null);
 
@@ -695,7 +768,8 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           lowerResUrl.includes('.m3u8') ||
           lowerResUrl.includes('/api/stream/s/') ||
           lowerResUrl.includes('workers.dev/ep/') ||
-          lowerResUrl.includes('vidbolt.xyz/m/');
+          lowerResUrl.includes('vidbolt.xyz/m/') ||
+          lowerResUrl.includes('stream.vidbolt.xyz/v/');
         if (isResolvedHls) {
           const parsedAfterResolve = await ClientHlsDownloader.probeMasterPlaylist(
             resolved.streamUrl,
@@ -720,6 +794,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
               audioTracks: directMeta.audioTracks,
               qualities: directMeta.qualities,
               downloadQualities: directMeta.downloadQualities,
+              videoSources: directMeta.videoSources,
               duration: directMeta.duration || requestedDur,
               isLiveProbed: true,
             };
@@ -750,6 +825,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     setServer2Meta(null);
     setServer3Meta(null);
     setServer4Meta(null);
+    setServer5Meta(null);
     setProbeError(null);
 
     const contentPart0 =
@@ -798,6 +874,17 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
         contentPart0?.toonixDownloadQualities ||
         moviePart0?.quaternaryDownloadQualities ||
         moviePart0?.toonixDownloadQualities;
+    const existingS5Dl = isSeries
+      ? (activeEp as any)?.quinaryDownloadQualities ||
+        (activeEp as any)?.ghostflixDownloadQualities ||
+        epPart0?.quinaryDownloadQualities ||
+        epPart0?.ghostflixDownloadQualities
+      : (content as any)?.quinaryDownloadQualities ||
+        (content as any)?.ghostflixDownloadQualities ||
+        contentPart0?.quinaryDownloadQualities ||
+        contentPart0?.ghostflixDownloadQualities ||
+        moviePart0?.quinaryDownloadQualities ||
+        moviePart0?.ghostflixDownloadQualities;
 
     const existingS1Audios = isSeries
       ? (activeEp as any)?.verifiedDownloadLanguages ||
@@ -832,11 +919,23 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
         contentPart0?.toonixAudioTracks ||
         moviePart0?.quaternaryAudioTracks ||
         moviePart0?.toonixAudioTracks;
+    const existingS5Audios = isSeries
+      ? (activeEp as any)?.quinaryAudioTracks ||
+        (activeEp as any)?.ghostflixAudioTracks ||
+        epPart0?.quinaryAudioTracks ||
+        epPart0?.ghostflixAudioTracks
+      : (content as any)?.quinaryAudioTracks ||
+        (content as any)?.ghostflixAudioTracks ||
+        contentPart0?.quinaryAudioTracks ||
+        contentPart0?.ghostflixAudioTracks ||
+        moviePart0?.quinaryAudioTracks ||
+        moviePart0?.ghostflixAudioTracks;
 
     const hasVerifiedS1 = Array.isArray(existingS1Dl) && existingS1Dl.length > 0;
     const hasVerifiedS2 = Array.isArray(existingS2Dl) && existingS2Dl.length > 0;
     const hasVerifiedS3 = Array.isArray(existingS3Dl) && existingS3Dl.length > 0;
     const hasVerifiedS4 = Array.isArray(existingS4Dl) && existingS4Dl.length > 0;
+    const hasVerifiedS5 = Array.isArray(existingS5Dl) && existingS5Dl.length > 0;
 
     if (hasVerifiedS1) {
       setServer1Meta({
@@ -870,6 +969,14 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
         isLiveProbed: true,
       });
     }
+    if (hasVerifiedS5) {
+      setServer5Meta({
+        downloadQualities: existingS5Dl,
+        audioTracks: Array.isArray(existingS5Audios) ? existingS5Audios : undefined,
+        duration: requestedDur,
+        isLiveProbed: true,
+      });
+    }
 
     const needS1Probe = Boolean(
       primaryUrl &&
@@ -887,8 +994,9 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     );
     const needS3Probe = Boolean(tertiaryUrl && (!hasVerifiedS3 || existingS3Dl.length <= 1));
     const needS4Probe = Boolean(quaternaryUrl && (!hasVerifiedS4 || existingS4Dl.length <= 1));
+    const needS5Probe = Boolean(quinaryUrl && (!hasVerifiedS5 || existingS5Dl.length <= 1) && modalServer === 'server5');
 
-    if (!needS1Probe && !needS2Probe && !needS3Probe && !needS4Probe) {
+    if (!needS1Probe && !needS2Probe && !needS3Probe && !needS4Probe && !needS5Probe) {
       setIsProbing(false);
       return;
     }
@@ -899,12 +1007,13 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
         (modalServer === 'server1' && !hasVerifiedS1) ||
         (modalServer === 'server2' && !hasVerifiedS2) ||
         (modalServer === 'server3' && !hasVerifiedS3) ||
-        (modalServer === 'server4' && !hasVerifiedS4)
+        (modalServer === 'server4' && !hasVerifiedS4) ||
+        (modalServer === 'server5' && !hasVerifiedS5)
       ) {
         setIsProbing(true);
       }
       try {
-        const [s1, s2, s3, s4] = await Promise.all([
+        const [s1, s2, s3, s4, s5] = await Promise.all([
           needS1Probe
             ? probeSingleServerUrl(primaryUrl, requestedDur).then((res) => {
                 if (!isCancelled && res) {
@@ -981,13 +1090,34 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
                 return res;
               })
             : Promise.resolve(null),
+          needS5Probe
+            ? probeSingleServerUrl(quinaryUrl, requestedDur).then((res) => {
+                if (!isCancelled && res) {
+                  setServer5Meta((prev) => ({
+                    downloadQualities: mergeVerifiedAndProbedQualities(
+                      prev?.downloadQualities,
+                      res.downloadQualities
+                    ),
+                    audioTracks:
+                      Array.isArray(prev?.audioTracks) && prev!.audioTracks!.length > 0
+                        ? prev!.audioTracks
+                        : res.audioTracks,
+                    videoSources: res.videoSources || prev?.videoSources,
+                    duration: res.duration || prev?.duration || requestedDur,
+                    isLiveProbed: true,
+                  }));
+                }
+                return res;
+              })
+            : Promise.resolve(null),
         ]);
         if (!isCancelled) {
           const activeNeededUnverified =
             (modalServer === 'server1' && !hasVerifiedS1 && needS1Probe && !s1) ||
             (modalServer === 'server2' && !hasVerifiedS2 && needS2Probe && !s2) ||
             (modalServer === 'server3' && !hasVerifiedS3 && needS3Probe && !s3) ||
-            (modalServer === 'server4' && !hasVerifiedS4 && needS4Probe && !s4);
+            (modalServer === 'server4' && !hasVerifiedS4 && needS4Probe && !s4) ||
+            (modalServer === 'server5' && !hasVerifiedS5 && needS5Probe && !s5);
           if (activeNeededUnverified) {
             setProbeError('Could not fetch live stream sizes/qualities (upstream server timed out or returned fallback). Using estimated sizes.');
           }
@@ -1001,7 +1131,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
       isCancelled = true;
       clearTimeout(deferTimer);
     };
-  }, [content, isSeries, focusedEpisodeIdx, currentEpisodes, primaryUrl, secondaryUrl, tertiaryUrl, quaternaryUrl, modalServer, probeRetryTick]);
+  }, [content, isSeries, focusedEpisodeIdx, currentEpisodes, primaryUrl, secondaryUrl, tertiaryUrl, quaternaryUrl, quinaryUrl, modalServer, probeRetryTick]);
 
   // 2. Unified Available Languages Filter (Applies smoothly to BOTH Server 1 and Server 2 without forcing server jumps!)
   const availableLanguages = useMemo(() => {
@@ -1045,6 +1175,12 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     if (Array.isArray(server4Meta?.audioTracks)) {
       server4Meta!.audioTracks!.forEach(addLang);
     }
+    if (Array.isArray(server5Meta?.audioTracks)) {
+      server5Meta!.audioTracks!.forEach(addLang);
+    }
+    if (server5Meta?.videoSources && typeof server5Meta.videoSources === 'object') {
+      Object.keys(server5Meta.videoSources).forEach(addLang);
+    }
 
     // Collect across episodes in the active season (Admin verified download languages prioritized!)
     if (isSeries) {
@@ -1056,6 +1192,14 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
         if (Array.isArray((ep as any)?.tertiaryAudioTracks)) (ep as any).tertiaryAudioTracks.forEach(addLang);
         if (Array.isArray((ep as any)?.quaternaryAudioTracks)) (ep as any).quaternaryAudioTracks.forEach(addLang);
         if (Array.isArray((ep as any)?.toonixAudioTracks)) (ep as any).toonixAudioTracks.forEach(addLang);
+        if (Array.isArray((ep as any)?.quinaryAudioTracks)) (ep as any).quinaryAudioTracks.forEach(addLang);
+        if (Array.isArray((ep as any)?.ghostflixAudioTracks)) (ep as any).ghostflixAudioTracks.forEach(addLang);
+        if ((ep as any)?.quinaryVideoSources && typeof (ep as any).quinaryVideoSources === 'object') {
+          Object.keys((ep as any).quinaryVideoSources).forEach(addLang);
+        }
+        if ((ep as any)?.ghostflixVideoSources && typeof (ep as any).ghostflixVideoSources === 'object') {
+          Object.keys((ep as any).ghostflixVideoSources).forEach(addLang);
+        }
         if (Array.isArray((ep as any)?.languages)) (ep as any).languages.forEach(addLang);
         if (typeof (ep as any)?.language === 'string') addLang((ep as any).language);
         if (ep?.videoSources && typeof ep.videoSources === 'object') {
@@ -1086,6 +1230,18 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     if (Array.isArray((content as any).toonixAudioTracks)) {
       (content as any).toonixAudioTracks.forEach(addLang);
     }
+    if (Array.isArray((content as any).quinaryAudioTracks)) {
+      (content as any).quinaryAudioTracks.forEach(addLang);
+    }
+    if (Array.isArray((content as any).ghostflixAudioTracks)) {
+      (content as any).ghostflixAudioTracks.forEach(addLang);
+    }
+    if ((content as any).quinaryVideoSources && typeof (content as any).quinaryVideoSources === 'object') {
+      Object.keys((content as any).quinaryVideoSources).forEach(addLang);
+    }
+    if ((content as any).ghostflixVideoSources && typeof (content as any).ghostflixVideoSources === 'object') {
+      Object.keys((content as any).ghostflixVideoSources).forEach(addLang);
+    }
     if (content.videoSources && typeof content.videoSources === 'object') {
       Object.keys(content.videoSources).forEach(addLang);
     }
@@ -1103,7 +1259,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
       list.push('Hindi');
     }
     return list;
-  }, [content, isSeries, currentEpisodes, server1Meta, server2Meta, server3Meta, server4Meta]);
+  }, [content, isSeries, currentEpisodes, server1Meta, server2Meta, server3Meta, server4Meta, server5Meta]);
 
   const [selectedLanguage, setSelectedLanguage] = useState<string>(availableLanguages[0] || 'Hindi');
 
@@ -1123,7 +1279,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
    */
   const getItemServerQualityMap = (
     ep: any | null,
-    serverId: 'server1' | 'server2' | 'server3' | 'server4',
+    serverId: 'server1' | 'server2' | 'server3' | 'server4' | 'server5',
     liveMetaForItem: ExtractedServerMeta | null = null
   ): Map<string, { id: string; url: string; sizeMb: number; bandwidth: number; label: string; badge: string }> => {
     const map = new Map<
@@ -1134,9 +1290,11 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     const isS2 = serverId === 'server2';
     const isS3 = serverId === 'server3';
     const isS4 = serverId === 'server4';
+    const isS5 = serverId === 'server5';
 
     let linksDict: Record<string, string> | undefined;
     let savedDlArr: any[] | undefined;
+    let vSourcesDict: Record<string, Record<string, string>> | undefined;
     let singleFallbackUrl = '';
 
     if (ep) {
@@ -1145,7 +1303,14 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           ? ep.videoLinks[0]
           : null;
 
-      linksDict = isS4
+      linksDict = isS5
+        ? (ep as any)?.quinaryServerQualityLinks ||
+          (ep as any)?.quinaryQualityLinks ||
+          (ep as any)?.ghostflixQualityLinks ||
+          epPart0?.quinaryServerQualityLinks ||
+          epPart0?.quinaryQualityLinks ||
+          epPart0?.ghostflixQualityLinks
+        : isS4
         ? (ep as any)?.quaternaryServerQualityLinks ||
           (ep as any)?.quaternaryQualityLinks ||
           (ep as any)?.toonixQualityLinks ||
@@ -1166,7 +1331,12 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           epPart0?.secondaryQualityLinks
         : ep?.qualityLinks || epPart0?.qualityLinks;
 
-      savedDlArr = isS4
+      savedDlArr = isS5
+        ? (ep as any)?.quinaryDownloadQualities ||
+          (ep as any)?.ghostflixDownloadQualities ||
+          epPart0?.quinaryDownloadQualities ||
+          epPart0?.ghostflixDownloadQualities
+        : isS4
         ? (ep as any)?.quaternaryDownloadQualities ||
           (ep as any)?.toonixDownloadQualities ||
           epPart0?.quaternaryDownloadQualities ||
@@ -1180,8 +1350,15 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
         ? (ep as any)?.secondaryDownloadQualities || epPart0?.secondaryDownloadQualities
         : (ep as any)?.downloadQualities || epPart0?.downloadQualities;
 
+      if (isS5) {
+        vSourcesDict =
+          (ep as any)?.quinaryVideoSources ||
+          (ep as any)?.ghostflixVideoSources ||
+          liveMetaForItem?.videoSources;
+      }
+
       const urls = extractUrlsFromItem(ep, false);
-      singleFallbackUrl = isS4 ? urls.quaternaryUrl : isS3 ? urls.tertiaryUrl : isS2 ? urls.secondaryUrl : urls.primaryUrl;
+      singleFallbackUrl = isS5 ? urls.quinaryUrl : isS4 ? urls.quaternaryUrl : isS3 ? urls.tertiaryUrl : isS2 ? urls.secondaryUrl : urls.primaryUrl;
     } else {
       const contentPart0 =
         Array.isArray((content as any)?.videoLinks) &&
@@ -1196,7 +1373,17 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           ? (content as any).movieParts[0]
           : null;
 
-      linksDict = isS4
+      linksDict = isS5
+        ? (content as any).quinaryServerQualityLinks ||
+          (content as any).quinaryQualityLinks ||
+          (content as any).ghostflixQualityLinks ||
+          contentPart0?.quinaryServerQualityLinks ||
+          contentPart0?.quinaryQualityLinks ||
+          contentPart0?.ghostflixQualityLinks ||
+          moviePart0?.quinaryServerQualityLinks ||
+          moviePart0?.quinaryQualityLinks ||
+          moviePart0?.ghostflixQualityLinks
+        : isS4
         ? (content as any).quaternaryServerQualityLinks ||
           (content as any).quaternaryQualityLinks ||
           (content as any).toonixQualityLinks ||
@@ -1225,7 +1412,14 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           moviePart0?.secondaryQualityLinks
         : content.qualityLinks || contentPart0?.qualityLinks || moviePart0?.qualityLinks;
 
-      savedDlArr = isS4
+      savedDlArr = isS5
+        ? (content as any)?.quinaryDownloadQualities ||
+          (content as any)?.ghostflixDownloadQualities ||
+          contentPart0?.quinaryDownloadQualities ||
+          contentPart0?.ghostflixDownloadQualities ||
+          moviePart0?.quinaryDownloadQualities ||
+          moviePart0?.ghostflixDownloadQualities
+        : isS4
         ? (content as any)?.quaternaryDownloadQualities ||
           (content as any)?.toonixDownloadQualities ||
           contentPart0?.quaternaryDownloadQualities ||
@@ -1246,8 +1440,38 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           contentPart0?.downloadQualities ||
           moviePart0?.downloadQualities;
 
+      if (isS5) {
+        vSourcesDict =
+          (content as any)?.quinaryVideoSources ||
+          (content as any)?.ghostflixVideoSources ||
+          liveMetaForItem?.videoSources;
+      }
+
       const urls = extractUrlsFromItem(null, true);
-      singleFallbackUrl = isS4 ? urls.quaternaryUrl : isS3 ? urls.tertiaryUrl : isS2 ? urls.secondaryUrl : urls.primaryUrl;
+      singleFallbackUrl = isS5 ? urls.quinaryUrl : isS4 ? urls.quaternaryUrl : isS3 ? urls.tertiaryUrl : isS2 ? urls.secondaryUrl : urls.primaryUrl;
+    }
+
+    // Populate language-matched Callisto direct MP4 matrix entries before fallback links
+    if (isS5 && vSourcesDict && typeof vSourcesDict === 'object') {
+      const langKeys = Object.keys(vSourcesDict);
+      const matchedLang =
+        (selectedLanguage &&
+          langKeys.find((l) => l.toLowerCase().trim() === selectedLanguage.toLowerCase().trim())) ||
+        (selectedLanguage &&
+          langKeys.find((l) =>
+            ClientHlsDownloader.matchesTargetLanguage({ name: l, language: l, friendly: l }, selectedLanguage)
+          )) ||
+        langKeys[0];
+      const langQualMap = matchedLang ? vSourcesDict[matchedLang] : null;
+      if (langQualMap && typeof langQualMap === 'object') {
+        for (const [qK, qV] of Object.entries(langQualMap)) {
+          const cleanQ = extractCleanQualityId(qK, qK);
+          const cleanV = SmartStreamService.sanitizeStreamUrl(qV);
+          if (cleanQ && cleanV) {
+            linksDict = { ...(linksDict || {}), [cleanQ]: cleanV };
+          }
+        }
+      }
     }
 
     const cleanedLinks = sanitizeQualityDict(linksDict, savedDlArr);
@@ -1288,8 +1512,27 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
 
     if (Array.isArray(savedDlArr)) {
       for (const q of savedDlArr) {
-        const qId = String(q?.id || '').trim();
-        if (!isQualityKey(qId) || qId.toLowerCase() === 'auto') continue;
+        if (
+          isS5 &&
+          q?.language &&
+          selectedLanguage &&
+          !ClientHlsDownloader.matchesTargetLanguage(
+            { name: String(q.language), language: String(q.language), friendly: String(q.language) },
+            selectedLanguage
+          ) &&
+          savedDlArr.some(
+            (other) =>
+              other?.language &&
+              ClientHlsDownloader.matchesTargetLanguage(
+                { name: String(other.language), language: String(other.language), friendly: String(other.language) },
+                selectedLanguage
+              )
+          )
+        ) {
+          continue;
+        }
+        const qId = extractCleanQualityId(q?.id, q?.label);
+        if (!qId) continue;
         const existing = map.get(qId);
         // Only filter out stale downloadQualities entries when Admin explicitly configured MULTIPLE different per-quality URLs in distinct boxes
         if (isMultiDistinctManualBoxes && !existing && q?.url && !Object.values(cleanedLinks).includes(q.url)) continue;
@@ -1316,8 +1559,27 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     // 3. Merge live probed manifest/direct variants (only when applicable to this item)
     if (liveMetaForItem && Array.isArray(liveMetaForItem.downloadQualities)) {
       for (const q of liveMetaForItem.downloadQualities) {
-        const qId = String(q?.id || '').trim();
-        if (!isQualityKey(qId) || qId.toLowerCase() === 'auto') continue;
+        if (
+          isS5 &&
+          q?.language &&
+          selectedLanguage &&
+          !ClientHlsDownloader.matchesTargetLanguage(
+            { name: String(q.language), language: String(q.language), friendly: String(q.language) },
+            selectedLanguage
+          ) &&
+          liveMetaForItem.downloadQualities.some(
+            (other) =>
+              other?.language &&
+              ClientHlsDownloader.matchesTargetLanguage(
+                { name: String(other.language), language: String(other.language), friendly: String(other.language) },
+                selectedLanguage
+              )
+          )
+        ) {
+          continue;
+        }
+        const qId = extractCleanQualityId(q?.id, q?.label);
+        if (!qId) continue;
         const existing = map.get(qId);
         const realMb =
           existing?.sizeMb && existing.sizeMb > 0
@@ -1353,8 +1615,27 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
       const cachedMeta = SmartStreamService.getCachedStreamMeta(singleFallbackUrl);
       if (cachedMeta && Array.isArray(cachedMeta.downloadQualities) && cachedMeta.downloadQualities.length > 0) {
         for (const q of cachedMeta.downloadQualities) {
-          const qId = String(q?.id || '').trim();
-          if (!isQualityKey(qId) || qId.toLowerCase() === 'auto') continue;
+          if (
+            isS5 &&
+            q?.language &&
+            selectedLanguage &&
+            !ClientHlsDownloader.matchesTargetLanguage(
+              { name: String(q.language), language: String(q.language), friendly: String(q.language) },
+              selectedLanguage
+            ) &&
+            cachedMeta.downloadQualities.some(
+              (other) =>
+                other?.language &&
+                ClientHlsDownloader.matchesTargetLanguage(
+                  { name: String(other.language), language: String(other.language), friendly: String(other.language) },
+                  selectedLanguage
+                )
+            )
+          ) {
+            continue;
+          }
+          const qId = extractCleanQualityId(q?.id, q?.label);
+          if (!qId) continue;
           const existing = map.get(qId);
           const realMb =
             existing?.sizeMb && existing.sizeMb > 0
@@ -1370,10 +1651,10 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
             sizeMb: realMb,
             bandwidth: Number(existing?.bandwidth || q?.bandwidth || 0),
             label: existing?.label || `${qId} Stream`,
-            badge: realMb > 0 ? (existing?.badge || 'Verified • Live Size') : isS4 ? 'Server 4 Stream' : isS3 ? 'Server 3 Stream' : 'HLS Stream',
+            badge: realMb > 0 ? (existing?.badge || 'Verified • Live Size') : isS5 ? 'Server 5 Stream' : isS4 ? 'Server 4 Stream' : isS3 ? 'Server 3 Stream' : 'HLS Stream',
           });
         }
-      } else if (map.size === 0 && (isS3 || isS4)) {
+      } else if (map.size === 0 && (isS3 || isS4 || isS5)) {
         const inferredQ = singleFallbackUrl.includes('1080')
           ? '1080p'
           : singleFallbackUrl.includes('480')
@@ -1384,8 +1665,8 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           url: singleFallbackUrl,
           sizeMb: 0,
           bandwidth: 0,
-          label: `${inferredQ} ${isS4 ? 'Direct MP4' : 'Direct File'}`,
-          badge: isS4 ? 'Server 4 Direct' : 'Server 3 Direct',
+          label: `${inferredQ} ${isS5 ? 'Hybrid Stream' : isS4 ? 'Direct MP4' : 'Direct File'}`,
+          badge: isS5 ? 'Server 5 Direct' : isS4 ? 'Server 4 Direct' : 'Server 3 Direct',
         });
       }
     }
@@ -1415,6 +1696,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
 
   // 3. Movie Quality Options & Series Global Quality Pill Filter Options
   const { qualityOptions, crossServerQualityOptions, seriesGlobalQualities } = useMemo(() => {
+    const isServer5 = modalServer === 'server5';
     const isServer4 = modalServer === 'server4';
     const isServer3 = modalServer === 'server3';
     const isServer2 = modalServer === 'server2';
@@ -1424,10 +1706,11 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
       const s2Map = hasServer2 ? getItemServerQualityMap(null, 'server2', server2Meta) : new Map();
       const s3Map = hasServer3 ? getItemServerQualityMap(null, 'server3', server3Meta) : new Map();
       const s4Map = hasServer4 ? getItemServerQualityMap(null, 'server4', server4Meta) : new Map();
+      const s5Map = hasServer5 ? getItemServerQualityMap(null, 'server5', server5Meta) : new Map();
 
       const toOptions = (
         m: Map<string, { id: string; url: string; sizeMb: number; bandwidth: number; label: string; badge: string }>,
-        srv: 'server1' | 'server2' | 'server3' | 'server4'
+        srv: 'server1' | 'server2' | 'server3' | 'server4' | 'server5'
       ): QualityOptionItem[] =>
         Array.from(m.values())
           .map((v) => ({
@@ -1447,15 +1730,18 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
       const s2Opts = toOptions(s2Map, 'server2');
       const s3Opts = toOptions(s3Map, 'server3');
       const s4Opts = toOptions(s4Map, 'server4');
+      const s5Opts = toOptions(s5Map, 'server5');
 
-      const primaryOpts = isServer4 ? s4Opts : isServer3 ? s3Opts : isServer2 ? s2Opts : s1Opts;
-      const otherOpts = isServer4
-        ? [...s1Opts, ...s2Opts, ...s3Opts]
+      const primaryOpts = isServer5 ? s5Opts : isServer4 ? s4Opts : isServer3 ? s3Opts : isServer2 ? s2Opts : s1Opts;
+      const otherOpts = isServer5
+        ? [...s1Opts, ...s2Opts, ...s3Opts, ...s4Opts]
+        : isServer4
+        ? [...s1Opts, ...s2Opts, ...s3Opts, ...s5Opts]
         : isServer3
-        ? [...s1Opts, ...s2Opts, ...s4Opts]
+        ? [...s1Opts, ...s2Opts, ...s4Opts, ...s5Opts]
         : isServer2
-        ? [...s1Opts, ...s3Opts, ...s4Opts]
-        : [...s2Opts, ...s3Opts, ...s4Opts];
+        ? [...s1Opts, ...s3Opts, ...s4Opts, ...s5Opts]
+        : [...s2Opts, ...s3Opts, ...s4Opts, ...s5Opts];
       const mergedMovieOpts = [...primaryOpts];
       for (const o of otherOpts) {
         if (!mergedMovieOpts.some((p) => p.id.toLowerCase() === o.id.toLowerCase())) {
@@ -1481,10 +1767,11 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
       const s2Map = getItemServerQualityMap(ep, 'server2', isFocused ? server2Meta : null);
       const s3Map = getItemServerQualityMap(ep, 'server3', isFocused ? server3Meta : null);
       const s4Map = getItemServerQualityMap(ep, 'server4', isFocused ? server4Meta : null);
+      const s5Map = getItemServerQualityMap(ep, 'server5', isFocused ? server5Meta : null);
 
       const ingest = (
         srcMap: Map<string, { id: string; url: string; sizeMb: number; bandwidth: number; label: string; badge: string }>,
-        srv: 'server1' | 'server2' | 'server3' | 'server4',
+        srv: 'server1' | 'server2' | 'server3' | 'server4' | 'server5',
         isActiveSrv: boolean
       ) => {
         for (const [qId, val] of srcMap.entries()) {
@@ -1511,6 +1798,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
       ingest(s2Map, 'server2', modalServer === 'server2');
       ingest(s3Map, 'server3', modalServer === 'server3');
       ingest(s4Map, 'server4', modalServer === 'server4');
+      ingest(s5Map, 'server5', modalServer === 'server5');
     });
 
     if (allQualitiesSet.size === 0) {
@@ -1543,11 +1831,14 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     server2Meta,
     server3Meta,
     server4Meta,
+    server5Meta,
     modalServer,
+    selectedLanguage,
     hasServer1,
     hasServer2,
     hasServer3,
     hasServer4,
+    hasServer5,
   ]);
 
   const [selectedQuality, setSelectedQuality] = useState<string>(() => {
@@ -1601,12 +1892,13 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
   const getServerLanguageSupport = (
     ep: any | null,
     targetLang: string
-  ): { s1HasLang: boolean; s2HasLang: boolean; s3HasLang: boolean; s4HasLang: boolean; shouldPreferOtherServer: (primarySrv: 'server1' | 'server2' | 'server3' | 'server4') => boolean } => {
+  ): { s1HasLang: boolean; s2HasLang: boolean; s3HasLang: boolean; s4HasLang: boolean; s5HasLang: boolean; shouldPreferOtherServer: (primarySrv: 'server1' | 'server2' | 'server3' | 'server4' | 'server5') => boolean } => {
     const cleanTarget = (targetLang || '').trim();
     const s1Langs: string[] = [];
     const s2Langs: string[] = [];
     const s3Langs: string[] = [];
     const s4Langs: string[] = [];
+    const s5Langs: string[] = [];
 
     const addNorm = (arr: string[], raw?: any) => {
       if (!raw) return;
@@ -1694,6 +1986,25 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
       if (Array.isArray(savedS4)) savedS4.forEach((l: any) => addNorm(s4Langs, l));
     }
 
+    // 5. Server 5 known audio tracks
+    if (Array.isArray(server5Meta?.audioTracks)) {
+      server5Meta!.audioTracks!.forEach((l) => addNorm(s5Langs, l));
+    }
+    if (urls.quinaryUrl) {
+      const c5 = SmartStreamService.getCachedStreamMeta(urls.quinaryUrl);
+      if (c5 && Array.isArray(c5.audioTracks)) c5.audioTracks.forEach((l) => addNorm(s5Langs, l));
+    }
+    if (s5Langs.length === 0) {
+      const savedS5 = ep
+        ? (ep as any)?.quinaryAudioTracks || (ep as any)?.ghostflixAudioTracks || epPart0?.quinaryAudioTracks || epPart0?.ghostflixAudioTracks
+        : (content as any)?.quinaryAudioTracks || (content as any)?.ghostflixAudioTracks || contentPart0?.quinaryAudioTracks;
+      if (Array.isArray(savedS5)) savedS5.forEach((l: any) => addNorm(s5Langs, l));
+    }
+    const vSources5 = ep ? ((ep as any)?.quinaryVideoSources || (ep as any)?.ghostflixVideoSources) : ((content as any)?.quinaryVideoSources || (content as any)?.ghostflixVideoSources);
+    if (vSources5 && typeof vSources5 === 'object') {
+      Object.keys(vSources5).forEach((k) => addNorm(s5Langs, k));
+    }
+
     // Cross-server attribution when one server's tracks are known and extra languages exist in availableLanguages
     if (s1Langs.length > 0 && s2Langs.length === 0) {
       availableLanguages.forEach((al) => {
@@ -1720,22 +2031,26 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     const inS2 = matchesList(s2Langs);
     const inS3 = matchesList(s3Langs);
     const inS4 = matchesList(s4Langs);
+    const inS5 = matchesList(s5Langs);
 
     return {
       s1HasLang: inS1 || s1Langs.length === 0,
       s2HasLang: inS2 || s2Langs.length === 0,
       s3HasLang: inS3 || s3Langs.length === 0,
       s4HasLang: inS4 || s4Langs.length === 0,
-      shouldPreferOtherServer: (primarySrv: 'server1' | 'server2' | 'server3' | 'server4') => {
+      s5HasLang: inS5 || s5Langs.length === 0,
+      shouldPreferOtherServer: (primarySrv: 'server1' | 'server2' | 'server3' | 'server4' | 'server5') => {
         if (!cleanTarget) return false;
         if (primarySrv === 'server1') {
-          return (!inS1 && s1Langs.length > 0 && (inS2 || inS3 || inS4));
+          return (!inS1 && s1Langs.length > 0 && (inS2 || inS3 || inS4 || inS5));
         } else if (primarySrv === 'server2') {
-          return (!inS2 && s2Langs.length > 0 && (inS1 || inS3 || inS4));
+          return (!inS2 && s2Langs.length > 0 && (inS1 || inS3 || inS4 || inS5));
         } else if (primarySrv === 'server3') {
-          return (!inS3 && s3Langs.length > 0 && (inS1 || inS2 || inS4));
+          return (!inS3 && s3Langs.length > 0 && (inS1 || inS2 || inS4 || inS5));
+        } else if (primarySrv === 'server4') {
+          return (!inS4 && s4Langs.length > 0 && (inS1 || inS2 || inS3 || inS5));
         } else {
-          return (!inS4 && s4Langs.length > 0 && (inS1 || inS2 || inS3));
+          return (!inS5 && s5Langs.length > 0 && (inS1 || inS2 || inS3 || inS4));
         }
       },
     };
@@ -1746,8 +2061,8 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
    */
   const episodeResolutionPlans = useMemo<EpisodeResolvedPlan[]>(() => {
     if (!isSeries) return [];
-    const primarySrv: 'server1' | 'server2' | 'server3' | 'server4' = modalServer;
-    const otherSrv: 'server1' | 'server2' | 'server3' | 'server4' = modalServer === 'server1' ? 'server2' : 'server1';
+    const primarySrv: 'server1' | 'server2' | 'server3' | 'server4' | 'server5' = modalServer;
+    const otherSrv: 'server1' | 'server2' | 'server3' | 'server4' | 'server5' = modalServer === 'server1' ? 'server2' : 'server1';
     const targetQ = activeQualityId;
     const targetQNum = parseInt(targetQ, 10) || 720;
 
@@ -1761,12 +2076,15 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
       const s2Map = getItemServerQualityMap(ep, 'server2', isFocused ? server2Meta : null);
       const s3Map = getItemServerQualityMap(ep, 'server3', isFocused ? server3Meta : null);
       const s4Map = getItemServerQualityMap(ep, 'server4', isFocused ? server4Meta : null);
+      const s5Map = getItemServerQualityMap(ep, 'server5', isFocused ? server5Meta : null);
       const epUrls = extractUrlsFromItem(ep, false);
 
-      const getMapFor = (srv: 'server1' | 'server2' | 'server3' | 'server4') =>
-        srv === 'server4' ? s4Map : srv === 'server3' ? s3Map : srv === 'server2' ? s2Map : s1Map;
-      const getSingleFor = (srv: 'server1' | 'server2' | 'server3' | 'server4') =>
-        srv === 'server4'
+      const getMapFor = (srv: 'server1' | 'server2' | 'server3' | 'server4' | 'server5') =>
+        srv === 'server5' ? s5Map : srv === 'server4' ? s4Map : srv === 'server3' ? s3Map : srv === 'server2' ? s2Map : s1Map;
+      const getSingleFor = (srv: 'server1' | 'server2' | 'server3' | 'server4' | 'server5') =>
+        srv === 'server5'
+          ? epUrls.quinaryUrl
+          : srv === 'server4'
           ? epUrls.quaternaryUrl
           : srv === 'server3'
           ? epUrls.tertiaryUrl
@@ -1774,22 +2092,24 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           ? epUrls.secondaryUrl
           : epUrls.primaryUrl;
 
-      let effectiveOrder: Array<'server1' | 'server2' | 'server3' | 'server4'>;
-      if (primarySrv === 'server4') {
-        effectiveOrder = ['server4', 'server1', 'server2', 'server3'];
+      let effectiveOrder: Array<'server1' | 'server2' | 'server3' | 'server4' | 'server5'>;
+      if (primarySrv === 'server5') {
+        effectiveOrder = ['server5', 'server1', 'server2', 'server3', 'server4'];
+      } else if (primarySrv === 'server4') {
+        effectiveOrder = ['server4', 'server1', 'server2', 'server3', 'server5'];
       } else if (primarySrv === 'server3') {
-        effectiveOrder = ['server3', 'server1', 'server2', 'server4'];
+        effectiveOrder = ['server3', 'server1', 'server2', 'server4', 'server5'];
       } else {
         const langSupport = getServerLanguageSupport(ep, selectedLanguage);
         const forceOtherForLang = langSupport.shouldPreferOtherServer(primarySrv);
         if (primarySrv === 'server2') {
           effectiveOrder = forceOtherForLang
-            ? ['server1', 'server2', 'server3', 'server4']
-            : ['server2', 'server1', 'server3', 'server4'];
+            ? ['server1', 'server2', 'server3', 'server4', 'server5']
+            : ['server2', 'server1', 'server3', 'server4', 'server5'];
         } else {
           effectiveOrder = forceOtherForLang
-            ? ['server2', 'server1', 'server3', 'server4']
-            : ['server1', 'server2', 'server3', 'server4'];
+            ? ['server2', 'server1', 'server3', 'server4', 'server5']
+            : ['server1', 'server2', 'server3', 'server4', 'server5'];
         }
       }
 
@@ -1843,6 +2163,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
             backupUrl: uniqueRemaining[0],
             thirdBackupUrl: uniqueRemaining[1],
             quaternaryBackupUrl: uniqueRemaining[2],
+            quinaryBackupUrl: uniqueRemaining[3],
             sizeMb: exact.sizeMb,
             status: isAutoSwitched ? 'cross_server_exact' : 'exact',
             isFallbackQuality: false,
@@ -1854,7 +2175,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
       // Case 2: Best fallback quality across ordered servers
       const fallbackCandidates = effectiveOrder
         .map((srv) => ({ srv, item: pickBestFallbackFromMap(getMapFor(srv)) }))
-        .filter((x): x is { srv: 'server1' | 'server2' | 'server3' | 'server4'; item: NonNullable<ReturnType<typeof pickBestFallbackFromMap>> } => Boolean(x.item));
+        .filter((x): x is { srv: 'server1' | 'server2' | 'server3' | 'server4' | 'server5'; item: NonNullable<ReturnType<typeof pickBestFallbackFromMap>> } => Boolean(x.item));
 
       if (fallbackCandidates.length > 0) {
         const chosen = fallbackCandidates[0];
@@ -1879,6 +2200,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           backupUrl: remainingFallbackUrls[0],
           thirdBackupUrl: remainingFallbackUrls[1],
           quaternaryBackupUrl: remainingFallbackUrls[2],
+          quinaryBackupUrl: remainingFallbackUrls[3],
           sizeMb: chosen.item.sizeMb,
           status: 'fallback_quality',
           isFallbackQuality: chosen.item.id.toLowerCase() !== targetQ.toLowerCase(),
@@ -1887,18 +2209,16 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
       }
 
       // Case 3: Legacy single-URL episode
-      const singlePairs: Array<{ srv: 'server1' | 'server2' | 'server3' | 'server4'; url: string }> = [
-        { srv: effectiveOrder[0], url: getSingleFor(effectiveOrder[0]) },
-        { srv: effectiveOrder[1], url: getSingleFor(effectiveOrder[1]) },
-        { srv: effectiveOrder[2], url: getSingleFor(effectiveOrder[2]) },
-        { srv: effectiveOrder[3], url: getSingleFor(effectiveOrder[3]) },
-      ].filter((p) => Boolean(p.url));
+      const singlePairs: Array<{ srv: 'server1' | 'server2' | 'server3' | 'server4' | 'server5'; url: string }> = effectiveOrder
+        .map((srv) => ({ srv, url: getSingleFor(srv) }))
+        .filter((p) => Boolean(p.url));
 
       if (singlePairs.length > 0) {
         const primaryPair = singlePairs[0];
         const backupPair = singlePairs[1];
         const thirdPair = singlePairs[2];
         const fourthPair = singlePairs[3];
+        const fifthPair = singlePairs[4];
         const isAutoSwitched = primaryPair.srv !== primarySrv;
         return {
           epIndex: idx,
@@ -1921,6 +2241,14 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
             fourthPair.url !== backupPair?.url &&
             fourthPair.url !== thirdPair?.url
               ? fourthPair.url
+              : undefined,
+          quinaryBackupUrl:
+            fifthPair &&
+            fifthPair.url !== primaryPair.url &&
+            fifthPair.url !== backupPair?.url &&
+            fifthPair.url !== thirdPair?.url &&
+            fifthPair.url !== fourthPair?.url
+              ? fifthPair.url
               : undefined,
           sizeMb: (() => {
             const epDur = Number(ep?.duration || content.duration || 1440);
@@ -1961,6 +2289,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     server2Meta,
     server3Meta,
     server4Meta,
+    server5Meta,
     availableLanguages,
   ]);
 
@@ -1997,9 +2326,9 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     }
   };
 
-  // Check if content or episodes support HLS / Server 3 / Server 4 downloading
+  // Check if content or episodes support HLS / Server 3 / Server 4 / Server 5 downloading
   const isHlsMode = useMemo(() => {
-    if (content.isSmartHls || (content as any).isToonix || (content as any).isQuaternary || (content as any).isDirectVideo) return true;
+    if (content.isSmartHls || (content as any).isToonix || (content as any).isQuaternary || (content as any).isGhostFlix || (content as any).isQuinary || (content as any).isDirectVideo) return true;
     const isDownloadableLink = (u?: string) =>
       Boolean(
         u &&
@@ -2014,7 +2343,8 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
       isDownloadableLink(primaryUrl) ||
       isDownloadableLink(secondaryUrl) ||
       isDownloadableLink(tertiaryUrl) ||
-      isDownloadableLink(quaternaryUrl)
+      isDownloadableLink(quaternaryUrl) ||
+      isDownloadableLink(quinaryUrl)
     )
       return true;
     if (
@@ -2024,7 +2354,10 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
       isDownloadableLink(content.tertiaryServerUrl) ||
       isDownloadableLink((content as any).quaternaryVideoUrl) ||
       isDownloadableLink((content as any).quaternaryServerUrl) ||
-      isDownloadableLink((content as any).toonixUrl)
+      isDownloadableLink((content as any).toonixUrl) ||
+      isDownloadableLink((content as any).quinaryVideoUrl) ||
+      isDownloadableLink((content as any).quinaryServerUrl) ||
+      isDownloadableLink((content as any).ghostflixUrl)
     )
       return true;
     if (
@@ -2033,51 +2366,58 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
         return (
           ep.isSmartHls ||
           (ep as any).isToonix ||
+          (ep as any).isGhostFlix ||
           (ep as any).isDirectVideo ||
           isDownloadableLink(urls.primaryUrl) ||
           isDownloadableLink(urls.secondaryUrl) ||
           isDownloadableLink(urls.tertiaryUrl) ||
-          isDownloadableLink(urls.quaternaryUrl)
+          isDownloadableLink(urls.quaternaryUrl) ||
+          isDownloadableLink(urls.quinaryUrl)
         );
       })
     ) {
       return true;
     }
     return false;
-  }, [content, currentEpisodes, primaryUrl, secondaryUrl, tertiaryUrl, quaternaryUrl]);
+  }, [content, currentEpisodes, primaryUrl, secondaryUrl, tertiaryUrl, quaternaryUrl, quinaryUrl]);
 
   // Movie download URL resolver (with automatic cross-server quality & language routing!)
   const resolveMoviePlan = (
     activeQuality: string,
-    userServer: 'server1' | 'server2' | 'server3' | 'server4',
+    userServer: 'server1' | 'server2' | 'server3' | 'server4' | 'server5',
     targetLang: string
   ): {
     targetVideoUrl: string;
     backupVideoUrl?: string;
     thirdBackupUrl?: string;
     quaternaryBackupUrl?: string;
-    resolvedServer: 'server1' | 'server2' | 'server3' | 'server4';
+    quinaryBackupUrl?: string;
+    resolvedServer: 'server1' | 'server2' | 'server3' | 'server4' | 'server5';
   } => {
     const urls = extractUrlsFromItem(null, true);
-    let orderedServers: Array<'server1' | 'server2' | 'server3' | 'server4'>;
-    if (userServer === 'server4') {
-      orderedServers = ['server4', 'server1', 'server2', 'server3'];
+    let orderedServers: Array<'server1' | 'server2' | 'server3' | 'server4' | 'server5'>;
+    if (userServer === 'server5') {
+      orderedServers = ['server5', 'server1', 'server2', 'server3', 'server4'];
+    } else if (userServer === 'server4') {
+      orderedServers = ['server4', 'server1', 'server2', 'server3', 'server5'];
     } else if (userServer === 'server3') {
-      orderedServers = ['server3', 'server1', 'server2', 'server4'];
+      orderedServers = ['server3', 'server1', 'server2', 'server4', 'server5'];
     } else {
       const otherServer: 'server1' | 'server2' = userServer === 'server1' ? 'server2' : 'server1';
       const langSupport = getServerLanguageSupport(null, targetLang);
       const preferOtherForLang = langSupport.shouldPreferOtherServer(userServer);
       orderedServers = preferOtherForLang
-        ? [otherServer, userServer, 'server3', 'server4']
-        : [userServer, otherServer, 'server3', 'server4'];
+        ? [otherServer, userServer, 'server3', 'server4', 'server5']
+        : [userServer, otherServer, 'server3', 'server4', 'server5'];
     }
 
-    const getMap = (s: 'server1' | 'server2' | 'server3' | 'server4') =>
+    const getMap = (s: 'server1' | 'server2' | 'server3' | 'server4' | 'server5') =>
       getItemServerQualityMap(
         null,
         s,
-        s === 'server4'
+        s === 'server5'
+          ? server5Meta
+          : s === 'server4'
           ? server4Meta
           : s === 'server3'
           ? server3Meta
@@ -2085,8 +2425,10 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           ? server2Meta
           : server1Meta
       );
-    const getSingle = (s: 'server1' | 'server2' | 'server3' | 'server4') =>
-      s === 'server4'
+    const getSingle = (s: 'server1' | 'server2' | 'server3' | 'server4' | 'server5') =>
+      s === 'server5'
+        ? urls.quinaryUrl
+        : s === 'server4'
         ? urls.quaternaryUrl
         : s === 'server3'
         ? urls.tertiaryUrl
@@ -2117,6 +2459,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           backupVideoUrl: backups[0],
           thirdBackupUrl: backups[1],
           quaternaryBackupUrl: backups[2],
+          quinaryBackupUrl: backups[3],
           resolvedServer: srv,
         };
       }
@@ -2138,6 +2481,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           backupVideoUrl: backups[0],
           thirdBackupUrl: backups[1],
           quaternaryBackupUrl: backups[2],
+          quinaryBackupUrl: backups[3],
           resolvedServer: srv,
         };
       }
@@ -2233,6 +2577,14 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           moviePlan.quaternaryBackupUrl !== moviePlan.thirdBackupUrl
             ? moviePlan.quaternaryBackupUrl
             : undefined,
+        quinaryVideoUrl:
+          moviePlan.quinaryBackupUrl &&
+          moviePlan.quinaryBackupUrl !== targetVideoUrl &&
+          moviePlan.quinaryBackupUrl !== backupVideoUrl &&
+          moviePlan.quinaryBackupUrl !== moviePlan.thirdBackupUrl &&
+          moviePlan.quinaryBackupUrl !== moviePlan.quaternaryBackupUrl
+            ? moviePlan.quinaryBackupUrl
+            : undefined,
         selectedServer: moviePlan.resolvedServer,
         estimatedBytes: estBytes,
       });
@@ -2279,6 +2631,14 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
             plan.quaternaryBackupUrl !== plan.thirdBackupUrl
               ? plan.quaternaryBackupUrl
               : undefined,
+          quinaryVideoUrl:
+            plan.quinaryBackupUrl &&
+            plan.quinaryBackupUrl !== plan.targetUrl &&
+            plan.quinaryBackupUrl !== plan.backupUrl &&
+            plan.quinaryBackupUrl !== plan.thirdBackupUrl &&
+            plan.quinaryBackupUrl !== plan.quaternaryBackupUrl
+              ? plan.quinaryBackupUrl
+              : undefined,
           selectedServer: plan.resolvedServer,
           estimatedBytes: estBytes,
         });
@@ -2322,7 +2682,9 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     // 2. Fallback to live probed HLS duration or active video player stream duration
     if (parsedSec <= 10) {
       const liveProbedDur =
-        (modalServer === 'server4'
+        (modalServer === 'server5'
+          ? Number(server5Meta?.duration || server1Meta?.duration || server2Meta?.duration)
+          : modalServer === 'server4'
           ? Number(server4Meta?.duration || server1Meta?.duration || server2Meta?.duration)
           : modalServer === 'server3'
           ? Number(server3Meta?.duration || server1Meta?.duration || server2Meta?.duration)
@@ -2616,7 +2978,9 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
                 <div className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#14151b] border border-white/15 text-xs font-semibold text-zinc-300">
                   <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
                   <span>
-                    {modalServer === 'server4'
+                    {modalServer === 'server5'
+                      ? 'Server 5'
+                      : modalServer === 'server4'
                       ? 'Server 4'
                       : modalServer === 'server3'
                       ? 'Server 3'

@@ -612,7 +612,7 @@ class CorsFreeWebViewClient(
                     if (root.isNotEmpty()) {
                         hostRefererMap[root] = "https://play.zephyrix.org/"
                     }
-                } else if (host.contains("rousav.tech") || host.contains("vidbolt.xyz") || host.contains("vidbolt.st") || host.contains("redflix")) {
+                } else if (host.contains("rousav.tech") || host.contains("vidbolt.xyz") || host.contains("vidbolt.st") || host.contains("redflix") || host.contains("ghostflix") || host.contains("hakunaymatata")) {
                     hostRefererMap[host] = "https://vidbolt.st/"
                     hostRefererMap["vidbolt.st"] = "https://vidbolt.st/"
                     if (root.isNotEmpty()) {
@@ -653,7 +653,7 @@ class CorsFreeWebViewClient(
                 hostRefererMap[root]?.let { return it }
             }
             // ── AnimeSalt, Ravok & Megaplay CDN Mapping ──
-            if (cleanHost.contains("rousav.tech") || cleanHost.contains("vidbolt.xyz") || cleanHost.contains("vidbolt.st") || cleanHost.contains("redflix")) {
+            if (cleanHost.contains("rousav.tech") || cleanHost.contains("vidbolt.xyz") || cleanHost.contains("vidbolt.st") || cleanHost.contains("redflix") || cleanHost.contains("ghostflix") || cleanHost.contains("hakunaymatata")) {
                 return "https://vidbolt.st/"
             }
             if (cleanHost.contains("toonix") || cleanHost.contains("workers.dev") || cleanHost.contains("media.toonix.bond")) {
@@ -708,6 +708,8 @@ class CorsFreeWebViewClient(
                 cleanHost.contains("vidbolt.xyz") ||
                 cleanHost.contains("vidbolt.st") ||
                 cleanHost.contains("redflix") ||
+                cleanHost.contains("ghostflix") ||
+                cleanHost.contains("hakunaymatata") ||
                 cleanHost.contains("toonix") ||
                 cleanHost.contains("workers.dev") ||
                 cleanHost.contains("hlsfast") ||
@@ -1011,12 +1013,14 @@ class CorsFreeWebViewClient(
                 lower.contains("/hls2/") ||
                 path.endsWith("init.mp4") ||
                 lower.contains("urlset")
+        val isVidBoltDisguisedSegment =
+            host.contains("vidbolt.xyz") && path.startsWith("/s/")
         val isToonixHlsOrSegment =
             path.startsWith("/api/stream/s/") ||
                 (host.contains("workers.dev") && path.startsWith("/ep/")) ||
                 (host.contains("media.toonix") && path == "/d")
         val isDirectProgressiveMedia =
-            !isHlsFmp4Segment && !isToonixHlsOrSegment && (
+            !isHlsFmp4Segment && !isToonixHlsOrSegment && !isVidBoltDisguisedSegment && (
                 lower.contains("/get_video") ||
                     host.contains("tapecontent") ||
                     (host.contains("workers.dev") && path.startsWith("/hx")) ||
@@ -1036,6 +1040,10 @@ class CorsFreeWebViewClient(
                 val toonixRef = resolveRefererForHost(host, uri.scheme ?: "https").ifBlank { "https://toonix.bond/" }
                 registerStreamReferer(reqUrl, toonixRef)
                 return proxyExternalUrlWithOkHttp(reqUrl, request, toonixRef, null)
+            }
+            if (host.contains("hakunaymatata")) {
+                registerStreamReferer(reqUrl, "https://vidbolt.st/")
+                return proxyExternalUrlWithOkHttp(reqUrl, request, "https://vidbolt.st/", null)
             }
             return null
         }
@@ -1135,15 +1143,20 @@ class CorsFreeWebViewClient(
             val pathOnly = (parsedTarget.path ?: "").lowercase()
             // IMPORTANT: Never check lowerUrl.contains("urlset") here because VOE & Filemoon .ts segments
             // reside inside a "...,.urlset/seg-1-v1-a1.ts" parent folder!
+            val isVidBoltKey = host.contains("vidbolt") && pathOnly.endsWith(".key")
+            val isVidBoltSub = host.contains("vidbolt") && (pathOnly.endsWith(".vtt") || pathOnly.endsWith(".srt"))
             val isLikelyPlaylist =
-                pathOnly.endsWith(".m3u8") ||
-                    pathOnly.endsWith("master.txt") ||
-                    lowerUrl.contains(".m3u8?") ||
-                    lowerUrl.contains("/m3/") ||
-                    (host.contains("vidbolt.xyz") && pathOnly.startsWith("/m/")) ||
-                    pathOnly.startsWith("/api/stream/s/") ||
-                    (host.contains("workers.dev") && pathOnly.startsWith("/ep/")) ||
-                    (host.contains("ravok.buzz") && pathOnly.startsWith("/hls/"))
+                !isVidBoltKey && !isVidBoltSub && (
+                    pathOnly.endsWith(".m3u8") ||
+                        pathOnly.endsWith("master.txt") ||
+                        lowerUrl.contains(".m3u8?") ||
+                        lowerUrl.contains("/m3/") ||
+                        (host.contains("vidbolt.xyz") && pathOnly.startsWith("/m/")) ||
+                        (host.contains("stream.vidbolt.xyz") && pathOnly.startsWith("/v/") && !pathOnly.endsWith(".key")) ||
+                        pathOnly.startsWith("/api/stream/s/") ||
+                        (host.contains("workers.dev") && pathOnly.startsWith("/ep/")) ||
+                        (host.contains("ravok.buzz") && pathOnly.startsWith("/hls/"))
+                    )
 
             // 0ms Instant Hit from Master / Media Playlist Prefetch Cache!
             if (isLikelyPlaylist && request.method.equals("GET", ignoreCase = true)) {
@@ -1163,14 +1176,17 @@ class CorsFreeWebViewClient(
             }
 
             val customUa = resolveUserAgentForHost(host)
+            val isVidBoltSegment = host.contains("vidbolt.xyz") && pathOnly.startsWith("/s/")
             val isDirectProgressiveMedia =
-                lowerUrl.contains("/get_video") ||
-                    host.contains("tapecontent") ||
-                    (host.contains("workers.dev") && pathOnly.startsWith("/hx")) ||
-                    lowerUrl.contains("/hx?d=") ||
-                    pathOnly.endsWith(".mp4") ||
-                    pathOnly.endsWith(".mkv") ||
-                    pathOnly.endsWith(".webm")
+                !isVidBoltSegment && (
+                    lowerUrl.contains("/get_video") ||
+                        host.contains("tapecontent") ||
+                        (host.contains("workers.dev") && pathOnly.startsWith("/hx")) ||
+                        lowerUrl.contains("/hx?d=") ||
+                        pathOnly.endsWith(".mp4") ||
+                        pathOnly.endsWith(".mkv") ||
+                        pathOnly.endsWith(".webm")
+                    )
             val isHeadMethod = request.method.equals("HEAD", ignoreCase = true)
 
             // Direct streaming pipeline for HLS segments:
@@ -1294,15 +1310,19 @@ class CorsFreeWebViewClient(
 
             if (isLikelyPlaylist) {
                 mimeType = "application/vnd.apple.mpegurl"
+            } else if (isVidBoltKey) {
+                mimeType = "application/octet-stream"
+            } else if (isVidBoltSub) {
+                mimeType = "text/vtt"
             } else if (isDirectProgressiveMedia) {
                 if (mimeType == "application/octet-stream" || mimeType.startsWith("text/") || mimeType.startsWith("image/") || mimeType.contains("matroska")) {
                     mimeType = if (pathOnly.endsWith(".webm")) "video/webm" else "video/mp4"
                 }
-            } else if (lowerUrl.contains("/hls2/") || lowerUrl.contains("/hls/") || lowerUrl.contains("zn-grid") || isKnownStreamCdnHost(host)) {
+            } else if (!host.contains("hakunaymatata") && (lowerUrl.contains("/hls2/") || lowerUrl.contains("/hls/") || lowerUrl.contains("zn-grid") || isKnownStreamCdnHost(host))) {
                 // Normalize disguised segment MIME types (.jpg, .png, .webp, .html, .txt, .js, .css) so hls.js / MSE never rejects segment buffers
                 if (mimeType.startsWith("image/") || mimeType.startsWith("text/html") || mimeType.startsWith("text/plain") ||
                     mimeType.startsWith("text/css") || mimeType.contains("javascript") || mimeType == "application/octet-stream" ||
-                    pathOnly.endsWith(".js") || pathOnly.endsWith(".css")
+                    pathOnly.endsWith(".js") || pathOnly.endsWith(".css") || isVidBoltSegment
                 ) {
                     mimeType = "video/mp2t"
                 }
@@ -1323,6 +1343,10 @@ class CorsFreeWebViewClient(
             val bodyStream = if (isLikelyPlaylist && statusCode == 200) {
                 val finalPlUrl = response.request.url.toString()
                 val rawText = try { response.body?.string() ?: "" } finally { try { response.close() } catch (_: Exception) {} }
+                if (rawText.trimStart().startsWith("WEBVTT")) {
+                    mimeType = "text/vtt"
+                    responseHeaders["Content-Type"] = "text/vtt"
+                }
                 val sanitizedBytes = rawText.toByteArray(Charsets.UTF_8)
                 responseHeaders["Content-Length"] = sanitizedBytes.size.toString()
                 // Register media playlist segments & prefetch ONLY seg #0 so 100% bandwidth goes to first frame!
@@ -1334,15 +1358,24 @@ class CorsFreeWebViewClient(
                 ByteArrayInputStream(sanitizedBytes)
             } else {
                 val isRedFlixSegment = !isLikelyPlaylist &&
+                    !isVidBoltKey &&
+                    !isVidBoltSub &&
                     !host.contains("toonix") &&
                     !host.contains("workers.dev") &&
+                    !host.contains("hakunaymatata") &&
                     (host.contains("vidbolt.xyz") || host.contains("rousav.tech") || lowerUrl.contains("/s/"))
                 if (isRedFlixSegment && statusCode == 200) {
                     val rawBytes = try { response.body?.bytes() ?: ByteArray(0) } finally { try { response.close() } catch (_: Exception) {} }
                     val bodyBytes = stripFakePngTsHeaderIfNeeded(lowerUrl, host, rawBytes)
                     responseHeaders["Content-Length"] = bodyBytes.size.toString()
-                    mimeType = "video/mp2t"
-                    responseHeaders["Content-Type"] = "video/mp2t"
+                    val headSample = if (bodyBytes.isNotEmpty()) String(bodyBytes, 0, minOf(bodyBytes.size, 16), Charsets.UTF_8).trimStart() else ""
+                    if (headSample.startsWith("WEBVTT")) {
+                        mimeType = "text/vtt"
+                        responseHeaders["Content-Type"] = "text/vtt; charset=utf-8"
+                    } else {
+                        mimeType = "video/mp2t"
+                        responseHeaders["Content-Type"] = "video/mp2t"
+                    }
                     ByteArrayInputStream(bodyBytes)
                 } else {
                     response.header("Content-Length")?.let { responseHeaders["Content-Length"] = it }

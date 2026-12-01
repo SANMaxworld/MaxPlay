@@ -303,10 +303,19 @@ class MaxPlayNativeBridge(
                     }
                     val isDirectProgressive = stage1.optBoolean("isDirectVideo", false) ||
                         stage1.optString("provider", "").equals("STREAMTAPE", ignoreCase = true)
+                    val stage1Provider = stage1.optString("provider", "")
                     if (isDirectProgressive) {
-                        val isToonixDirect = stage1.optString("provider", "").equals("TOONIX", ignoreCase = true)
+                        val isToonixDirect = stage1Provider.equals("TOONIX", ignoreCase = true)
+                        val isGhostFlixDirect = stage1Provider.equals("GHOSTFLIX", ignoreCase = true)
                         val enrichedDirect = JSONObject(stage1.toString()).apply {
-                            put("engine", if (isToonixDirect) "KOTLIN_TOONIX_MP4" else "KOTLIN_STREAMTAPE")
+                            put(
+                                "engine",
+                                when {
+                                    isGhostFlixDirect -> "KOTLIN_GHOSTFLIX_MP4"
+                                    isToonixDirect -> "KOTLIN_TOONIX_MP4"
+                                    else -> "KOTLIN_STREAMTAPE"
+                                }
+                            )
                             put("sourceUrl", cleanSource)
                             put("referer", ref)
                             val effectiveQ = qualityHint.ifBlank { optString("quality", "1080p") }
@@ -349,7 +358,23 @@ class MaxPlayNativeBridge(
                         requestedDurationSec
                     )
                     if (enriched.optBoolean("ok")) {
-                        enriched.put("engine", "KOTLIN_STAGE1")
+                        if (stage1Provider.isNotEmpty()) enriched.put("provider", stage1Provider)
+                        val subSrv = stage1.optString("subServer", "")
+                        if (subSrv.isNotEmpty()) enriched.put("subServer", subSrv)
+                        val stage1Kind = stage1.optString("kind", "")
+                        if (stage1Kind.isNotEmpty()) enriched.put("kind", stage1Kind)
+                        stage1.optJSONObject("videoSources")?.let {
+                            if (it.length() > 0) enriched.put("videoSources", it)
+                        }
+                        if (stage1Provider.equals("GHOSTFLIX", ignoreCase = true)) {
+                            val stage1Dl = stage1.optJSONArray("downloadQualities")
+                            if (stage1Dl != null && stage1Dl.length() > 0) {
+                                enriched.put("downloadQualities", stage1Dl)
+                            }
+                            enriched.put("engine", "KOTLIN_GHOSTFLIX_HLS")
+                        } else {
+                            enriched.put("engine", "KOTLIN_STAGE1")
+                        }
                         finishWithResult(enriched)
                         return@execute
                     }
@@ -714,7 +739,7 @@ class MaxPlayNativeBridge(
         if (masterText.isBlank() || !masterText.contains("#EXTM3U")) {
             // If we already decrypted valid stream metadata from Byse API or extracted a valid .m3u8 URL,
             // do not fail verification just because the edge CDN node timed out during probing!
-            if (m3u8Url.isNotBlank() && (fallbackByseMeta != null || m3u8Url.contains(".m3u8") || m3u8Url.contains("/api/stream/s/") || m3u8Url.contains("workers.dev/ep/") || m3u8Url.contains("vidbolt.xyz/m/"))) {
+            if (m3u8Url.isNotBlank() && (fallbackByseMeta != null || m3u8Url.contains(".m3u8") || m3u8Url.contains("/api/stream/s/") || m3u8Url.contains("workers.dev/ep/") || m3u8Url.contains("vidbolt.xyz/m/") || m3u8Url.contains("stream.vidbolt.xyz/v/"))) {
                 val metaHeight = fallbackByseMeta?.optInt("height", 0) ?: 0
                 val metaBitrateKbps = fallbackByseMeta?.optInt("bitrateKbps", 0) ?: 0
                 val metaAudios = fallbackByseMeta?.optJSONArray("audioTracks") ?: org.json.JSONArray()

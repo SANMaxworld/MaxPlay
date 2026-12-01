@@ -71,12 +71,13 @@ class InbuiltStreamScraper(
         ANIMETWORLD,
         REDFLIX,
         TOONIX,
+        GHOSTFLIX,
         GENERIC
     }
 
     companion object {
         const val DEFAULT_USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
         val backgroundExecutor = Executors.newCachedThreadPool()
 
@@ -545,7 +546,12 @@ class InbuiltStreamScraper(
                 return ProviderType.ANIMETWORLD
             }
 
-            // Layer 1A-3: Explicit RedFlix & Rousav / VidBolt domain match
+            // Layer 1A-3A: Explicit GhostFlix Server 5 & Hakunaymatata / VidBolt Stream (MUST run BEFORE RedFlix!)
+            if (host.contains("ghostflix") || host.contains("hakunaymatata") || host.contains("stream.vidbolt.xyz")) {
+                return ProviderType.GHOSTFLIX
+            }
+
+            // Layer 1A-3B: Explicit RedFlix & Rousav / VidBolt domain match
             if (host.contains("redflix") || host.contains("rousav.tech") || host.contains("vidbolt.st") || host.contains("vidbolt.xyz") || url.contains("/play?id=")) {
                 return ProviderType.REDFLIX
             }
@@ -637,6 +643,7 @@ class InbuiltStreamScraper(
                 ProviderType.ANIMETWORLD -> trimmed
                 ProviderType.REDFLIX -> trimmed
                 ProviderType.TOONIX -> trimmed
+                ProviderType.GHOSTFLIX -> trimmed
                 ProviderType.FILEMOON -> {
                     val newPath = path.replace(Regex("^/d/"), "/e/")
                     "${uri.scheme ?: "https"}://${uri.host}$newPath"
@@ -677,6 +684,11 @@ class InbuiltStreamScraper(
         val isStreamtapeHost = STREAMTAPE_DOMAIN_KEYWORDS.any { lower.contains(it) }
         val isVoeHost = VOE_DOMAIN_KEYWORDS.any { lower.contains(it) }
         val isFilemoonHost = FILEMOON_DOMAIN_KEYWORDS.any { lower.contains(it) }
+        val isGhostFlixHost = lower.contains("ghostflix") ||
+            lower.contains("hakunaymatata") ||
+            lower.contains("stream.vidbolt.xyz") ||
+            lower.contains("proxy.vidbolt.xyz/s/")
+        val explicitProvider = (customHeaders["provider"] ?: customHeaders["X-MaxPlay-Provider"] ?: "").trim()
 
         // If it's already an extracted Streamtape direct video endpoint (/get_video or tapecontent.net)
         if (StreamtapeExtractor.isDirectGetVideoUrl(trimmed)) {
@@ -684,7 +696,7 @@ class InbuiltStreamScraper(
         }
 
         // Direct HLS streams (.m3u8) that are NOT extractable hosters
-        if (lower.contains(".m3u8") && !isStreamtapeHost && !isVoeHost && !isFilemoonHost) {
+        if (lower.contains(".m3u8") && !isStreamtapeHost && !isVoeHost && !isFilemoonHost && !isGhostFlixHost && !explicitProvider.equals("GHOSTFLIX", ignoreCase = true)) {
             CorsFreeWebViewClient.registerStreamReferer(trimmed, trimmed)
             return JSONObject().apply {
                 put("ok", true)
@@ -695,7 +707,7 @@ class InbuiltStreamScraper(
         }
 
         // Direct progressive video files (.mp4/.mkv/.webm) that are NOT extractable hosters
-        if (!isStreamtapeHost && !isVoeHost && !isFilemoonHost && (lower.contains(".mp4") || lower.contains(".mkv") || lower.contains(".webm"))) {
+        if (!isStreamtapeHost && !isVoeHost && !isFilemoonHost && !isGhostFlixHost && !explicitProvider.equals("GHOSTFLIX", ignoreCase = true) && (lower.contains(".mp4") || lower.contains(".mkv") || lower.contains(".webm"))) {
             CorsFreeWebViewClient.registerStreamReferer(trimmed, trimmed)
             val isMkv = lower.contains(".mkv") && !lower.contains(".mkv.mp4")
             val isWebm = lower.contains(".webm")
@@ -712,12 +724,17 @@ class InbuiltStreamScraper(
             }
         }
 
-        val initialProvider = detectProviderType(trimmed)
+        val initialProvider = if (explicitProvider.equals("GHOSTFLIX", ignoreCase = true)) {
+            ProviderType.GHOSTFLIX
+        } else {
+            detectProviderType(trimmed)
+        }
         return when (initialProvider) {
             ProviderType.ANIMESALT -> scrapeAnimeSaltPipeline(trimmed, customHeaders)
             ProviderType.ANIMETWORLD -> scrapeAnimeWorldPipeline(trimmed, customHeaders)
             ProviderType.REDFLIX -> scrapeRedFlixPipeline(trimmed, customHeaders)
             ProviderType.TOONIX -> scrapeToonixPipeline(trimmed, customHeaders)
+            ProviderType.GHOSTFLIX -> scrapeGhostFlixPipeline(trimmed, customHeaders)
             ProviderType.STREAMTAPE -> StreamtapeExtractor(activity, mainWebView).extractStreamSync(trimmed)
             ProviderType.VOE -> scrapeVoePipeline(trimmed, customHeaders)
             ProviderType.FILEMOON -> scrapeFilemoonPipeline(trimmed, customHeaders)
@@ -1360,6 +1377,460 @@ class InbuiltStreamScraper(
             put("ok", false)
             put("provider", ProviderType.REDFLIX.name)
             put("error", "Headless RedFlix stream extraction failed")
+        }
+    }
+
+    /**
+     * =========================================================================
+     * PIPELINE 0C: DEDICATED GHOSTFLIX SERVER 5 PIPELINE (6-Engine VOD & MP4)
+     * Supports Situation A (Multi-Audio HLS: dracula/orion/luna/quantum/vega)
+     * & Situation B (Multi-Lang x Multi-Quality Callisto H.264 MP4 Matrix).
+     * =========================================================================
+     */
+    private fun isHardwareHevcSupported(): Boolean {
+        return try {
+            val list = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS)
+            list.codecInfos.any { info ->
+                !info.isEncoder && info.supportedTypes.any { it.equals("video/hevc", ignoreCase = true) }
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun normalizeGhostFlixQuality(rawQ: Any?): String {
+        val s = (rawQ ?: "").toString().trim().lowercase()
+        if (s.contains("4k") || s.contains("2160") || s == "uhd") return "4K"
+        val digits = Regex("""(\d{3,4})""").find(s)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        if (digits != null) {
+            return when {
+                digits >= 2000 -> "4K"
+                digits >= 1000 -> "1080p"
+                digits >= 700 -> "720p"
+                digits >= 450 -> "480p"
+                else -> "360p"
+            }
+        }
+        return if (s.isNotEmpty()) "${s.replace(Regex("[^0-9a-zA-Z]"), "")}" else "1080p"
+    }
+
+    private fun ghostFlixQualityRank(q: String): Int {
+        val low = q.lowercase()
+        if (low.contains("4k") || low.contains("2160")) return 2160
+        return Regex("""(\d{3,4})""").find(low)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 720
+    }
+
+    private fun normalizeGhostFlixLang(rawLang: String): String {
+        val clean = rawLang.trim().replace(Regex("\\[.*?\\]|\\(.*?\\)"), "").trim()
+        val low = clean.lowercase()
+        if (low.isEmpty() || low == "default" || low == "und" || low == "unknown") return "English"
+        return when (low) {
+            "en", "eng", "english" -> "English"
+            "hi", "hin", "hindi" -> "Hindi"
+            "ja", "jpn", "japanese", "jap" -> "Japanese"
+            "ar", "ara", "arabic" -> "Arabic"
+            "ru", "rus", "russian" -> "Russian"
+            "fr", "fre", "fra", "french" -> "French"
+            "es", "spa", "spanish" -> "Spanish"
+            "ta", "tam", "tamil" -> "Tamil"
+            "te", "tel", "telugu" -> "Telugu"
+            "ml", "mal", "malayalam" -> "Malayalam"
+            "kn", "kan", "kannada" -> "Kannada"
+            "ko", "kor", "korean" -> "Korean"
+            "zh", "zho", "chi", "chinese", "mandarin" -> "Chinese"
+            "pt", "por", "portuguese" -> "Portuguese"
+            "de", "ger", "deu", "german" -> "German"
+            "it", "ita", "italian" -> "Italian"
+            "tr", "tur", "turkish" -> "Turkish"
+            else -> clean.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+        }
+    }
+
+    private data class CallistoMp4Item(
+        val url: String,
+        val quality: String,
+        val language: String,
+        val isHevc: Boolean
+    )
+
+    private fun buildGhostFlixCallistoItems(sources: org.json.JSONArray, allowHevc: Boolean): List<CallistoMp4Item> {
+        val raw = mutableListOf<CallistoMp4Item>()
+        for (i in 0 until sources.length()) {
+            val src = sources.optJSONObject(i) ?: continue
+            val u = src.optString("url", "").trim()
+            if (u.isEmpty() || (!u.startsWith("http://") && !u.startsWith("https://"))) continue
+            val q = normalizeGhostFlixQuality(src.optString("quality", "").ifBlank { src.optString("label", "") })
+            val l = normalizeGhostFlixLang(
+                src.optString("language", "").ifBlank {
+                    src.optString("lang", "").ifBlank { src.optString("name", "") }
+                }
+            )
+            val isHevc = src.optBoolean("hevc", false) ||
+                u.contains("/resource/h265/", ignoreCase = true) ||
+                src.optString("label", "").contains("hevc", ignoreCase = true) ||
+                src.optString("codec", "").contains("265", ignoreCase = true)
+            raw.add(CallistoMp4Item(u, q, l, isHevc))
+        }
+        val hasAnyH264 = raw.any { !it.isHevc }
+        // Deduplicate per (language, quality), always preferring H.264 over HEVC
+        val byKey = LinkedHashMap<String, CallistoMp4Item>()
+        for (item in raw) {
+            if (!allowHevc && hasAnyH264 && item.isHevc) continue
+            val k = "${item.language.lowercase()}|${item.quality.lowercase()}"
+            val existing = byKey[k]
+            if (existing == null || (existing.isHevc && !item.isHevc)) {
+                byKey[k] = item
+            }
+        }
+        return byKey.values.sortedWith(
+            compareBy<CallistoMp4Item> { it.isHevc }
+                .thenByDescending { ghostFlixQualityRank(it.quality) }
+        )
+    }
+
+    private fun scrapeGhostFlixPipeline(sourceUrl: String, customHeaders: Map<String, String>): JSONObject {
+        val normalizedUrl = sourceUrl.trim()
+        val ref = "https://vidbolt.st/"
+        val allowHevc = isHardwareHevcSupported()
+
+        // Case 1A: Direct progressive hakunaymatata / Callisto MP4 URL passed back in
+        if ((normalizedUrl.contains("hakunaymatata", ignoreCase = true) ||
+                normalizedUrl.split("?")[0].endsWith(".mp4", ignoreCase = true)) &&
+            !normalizedUrl.contains("vidbolt.xyz/s/", ignoreCase = true)
+        ) {
+            CorsFreeWebViewClient.registerStreamReferer(normalizedUrl, ref, DEFAULT_USER_AGENT)
+            return JSONObject().apply {
+                put("ok", true)
+                put("m3u8Url", normalizedUrl)
+                put("directUrl", normalizedUrl)
+                put("streamUrl", normalizedUrl)
+                put("isDirectVideo", true)
+                put("kind", "mp4")
+                put("mimeType", "video/mp4")
+                put("provider", ProviderType.GHOSTFLIX.name)
+                put("subServer", "callisto")
+                put("method", "ghostflix_direct_mp4")
+                put("headers", JSONObject().apply {
+                    put("Referer", ref)
+                    put("Origin", "https://vidbolt.st")
+                    put("User-Agent", DEFAULT_USER_AGENT)
+                })
+            }
+        }
+
+        // Case 1B: Direct VidBolt / Rousav HLS Master passed back in
+        if ((normalizedUrl.contains("rousav.tech") && normalizedUrl.contains("index.m3u8")) ||
+            normalizedUrl.contains("proxy.vidbolt.xyz/m/") ||
+            normalizedUrl.contains("stream.vidbolt.xyz/v/")
+        ) {
+            verifyAndCacheHlsMaster(normalizedUrl, ref)
+            return buildSuccessResponse(normalizedUrl, ref, "ghostflix_direct_master", ProviderType.GHOSTFLIX).apply {
+                put("kind", "hls")
+                put("isDirectVideo", false)
+            }
+        }
+
+        // Case 2: Parse TMDB ID / type / season / episode cleanly
+        var tmdbId = ""
+        var mediaType = ""
+        var season = "1"
+        var episode = "1"
+
+        Regex("""[?&]id=([0-9]+)""").find(normalizedUrl)?.let { tmdbId = it.groupValues[1] }
+        Regex("""[?&]type=([a-zA-Z]+)""").find(normalizedUrl)?.let { mediaType = it.groupValues[1].lowercase() }
+        val sMatchUrl = Regex("""[?&](?:s|season)=([0-9]+)""").find(normalizedUrl)
+        if (sMatchUrl != null) season = sMatchUrl.groupValues[1]
+        val eMatchUrl = Regex("""[?&](?:e|episode)=([0-9]+)""").find(normalizedUrl)
+        if (eMatchUrl != null) episode = eMatchUrl.groupValues[1]
+
+        Regex("""/tv/([0-9]+)(?:/([0-9]+))?(?:/([0-9]+))?""").find(normalizedUrl)?.let { m ->
+            tmdbId = m.groupValues[1]
+            mediaType = "tv"
+            if (m.groupValues[2].isNotBlank()) season = m.groupValues[2]
+            if (m.groupValues[3].isNotBlank()) episode = m.groupValues[3]
+        }
+        Regex("""/movie/([0-9]+)""").find(normalizedUrl)?.let { m ->
+            tmdbId = m.groupValues[1]
+            mediaType = "movie"
+        }
+
+        // If slug page without TMDB id, fetch ghostflix HTML to resolve TMDB ID or inline embed
+        if (tmdbId.isBlank()) {
+            try {
+                var pageUrl = normalizedUrl
+                if (pageUrl.startsWith("/")) pageUrl = "https://ghostflix.st$pageUrl"
+                val req = okhttp3.Request.Builder()
+                    .url(pageUrl)
+                    .header("User-Agent", DEFAULT_USER_AGENT)
+                    .header("Referer", "https://ghostflix.st/")
+                    .build()
+                val html = okHttpClient.newCall(req).execute().use { it.body?.string() ?: "" }
+                if (html.isNotBlank()) {
+                    Regex(""""urlSegment"\s*:\s*"([0-9]+)"""").find(html)?.let { tmdbId = it.groupValues[1] }
+                        ?: Regex("""vidbolt[^"'<>]*[?&]id=([0-9]+)""").find(html)?.let { tmdbId = it.groupValues[1] }
+                        ?: Regex(""""id"\s*:\s*"?([0-9]+)"?""").find(html)?.let { tmdbId = it.groupValues[1] }
+                    if (mediaType.isBlank()) {
+                        Regex("""vidbolt[^"'<>]*[?&]type=([a-zA-Z]+)""").find(html)?.let { mediaType = it.groupValues[1].lowercase() }
+                            ?: Regex(""""type"\s*:\s*"([a-zA-Z]+)"""").find(html)?.let { mediaType = it.groupValues[1].lowercase() }
+                    }
+                    if (sMatchUrl == null) {
+                        Regex(""""initialSeason"\s*:\s*"([0-9]+)"""").find(html)?.let { season = it.groupValues[1] }
+                    }
+                    if (eMatchUrl == null) {
+                        Regex(""""initialEpisode"\s*:\s*"([0-9]+)"""").find(html)?.let { episode = it.groupValues[1] }
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+
+        if (tmdbId.isNotBlank()) {
+            val vidboltBase = "https://vidbolt.st"
+            val explicitOnly = Regex("""[?&]only=([a-zA-Z0-9_-]+)""").find(normalizedUrl)?.groupValues?.getOrNull(1)?.lowercase() ?: ""
+            val servers = if (explicitOnly.isNotEmpty()) listOf(explicitOnly) else listOf("dracula", "orion", "callisto", "luna", "quantum", "vega")
+            val typesToTry = when (mediaType) {
+                "tv" -> listOf("tv", "movie")
+                "movie" -> listOf("movie", "tv")
+                else -> listOf("movie", "tv")
+            }
+
+            fun resolveVidBoltServer(t: String, srv: String): Pair<Int, org.json.JSONArray?> {
+                val query = buildString {
+                    append("type=$t&id=$tmdbId")
+                    if (t == "tv") append("&season=$season&episode=$episode")
+                    append("&hevc=${if (allowHevc) "1" else "0"}")
+                    if (srv.isNotEmpty()) append("&only=${java.net.URLEncoder.encode(srv, "UTF-8")}")
+                }
+                val apiReq = okhttp3.Request.Builder()
+                    .url("$vidboltBase/api/resolve?$query")
+                    .header("User-Agent", DEFAULT_USER_AGENT)
+                    .header("Referer", "https://vidbolt.st/")
+                    .header("Origin", "https://vidbolt.st")
+                    .header("Accept", "application/json, */*")
+                    .build()
+                return okHttpClient.newCall(apiReq).execute().use { resp ->
+                    val code = resp.code
+                    val txt = if (resp.isSuccessful) (resp.body?.string() ?: "") else ""
+                    if (txt.isBlank()) return@use Pair(code, null)
+                    val root = JSONObject(txt)
+                    val arr = root.optJSONObject("stream")?.optJSONArray("sources")
+                    Pair(code, arr)
+                }
+            }
+
+            var rateLimited = false
+            var savedCallistoSources: org.json.JSONArray? = null
+            for (t in typesToTry) {
+                if (rateLimited) break
+                for (srv in servers) {
+                    try {
+                        val (code, sources) = resolveVidBoltServer(t, srv)
+                        if (code == 429) {
+                            rateLimited = true
+                            break
+                        }
+                        if (sources == null || sources.length() == 0) continue
+
+                        val firstSrc = sources.optJSONObject(0) ?: continue
+                        var stream = firstSrc.optString("url", "").trim()
+                        val inlineMaster = firstSrc.optString("master", "")
+                        val kind = firstSrc.optString("kind", "").lowercase()
+                        val isCallistoOrMp4 = srv == "callisto" || kind == "mp4"
+                        if (isCallistoOrMp4) {
+                            if (savedCallistoSources == null) savedCallistoSources = sources
+                            continue
+                        }
+                        val isHls = kind == "hls" ||
+                            stream.contains(".m3u8", ignoreCase = true) ||
+                            stream.contains("vidbolt.xyz/m/", ignoreCase = true) ||
+                            stream.contains("stream.vidbolt.xyz/v/", ignoreCase = true) ||
+                            stream.contains("rousav.tech", ignoreCase = true)
+
+                        if (isHls && stream.isNotBlank()) {
+                            val hMatch = Regex("""media/([a-zA-Z0-9]+)""").find(stream)
+                            val kMatch = Regex("""[?&]api_key=([^&]+)""").find(stream)
+                            if (hMatch != null && kMatch != null) {
+                                stream = "https://img.rousav.tech/media/${hMatch.groupValues[1]}/index.m3u8?api_key=${kMatch.groupValues[1]}"
+                            }
+                            var masterText = inlineMaster
+                            if (inlineMaster.contains("#EXTM3U")) {
+                                CorsFreeWebViewClient.putPrefetchedPlaylist(
+                                    stream,
+                                    inlineMaster.toByteArray(Charsets.UTF_8),
+                                    stream,
+                                    ref
+                                )
+                            } else {
+                                val verifiedBytes = verifyAndCacheHlsMaster(stream, ref) ?: continue
+                                masterText = String(verifiedBytes, Charsets.UTF_8)
+                            }
+
+                            val resObj = buildSuccessResponse(stream, ref, "ghostflix_$srv", ProviderType.GHOSTFLIX).apply {
+                                put("subServer", srv)
+                                put("kind", "hls")
+                                put("isDirectVideo", false)
+                                remove("videoSources")
+                            }
+
+                            // Parse HLS audio tracks cleanly
+                            val audioList = mutableListOf<String>()
+                            masterText.lines().forEach { line ->
+                                if (line.contains("#EXT-X-MEDIA:", ignoreCase = true) && line.contains("TYPE=AUDIO", ignoreCase = true)) {
+                                    val nameM = Regex("""NAME="([^"]+)"""").find(line)
+                                    val rawN = nameM?.groupValues?.getOrNull(1)?.trim() ?: ""
+                                    if (rawN.isNotEmpty()) {
+                                        val normL = normalizeGhostFlixLang(rawN)
+                                        if (audioList.none { it.equals(normL, ignoreCase = true) }) {
+                                            audioList.add(normL)
+                                        }
+                                    }
+                                }
+                            }
+                            if (audioList.isNotEmpty()) {
+                                resObj.put("audioTracks", org.json.JSONArray(audioList))
+                            }
+
+                            // Best-effort Callisto probe ONLY to enrich downloadQualities (NEVER sets videoSources on Situation A!)
+                            try {
+                                val cSources = savedCallistoSources ?: run {
+                                    val (cCode, fetchedC) = resolveVidBoltServer(t, "callisto")
+                                    if (cCode != 429) fetchedC else null
+                                }
+                                if (cSources != null && cSources.length() > 0) {
+                                    val cItems = buildGhostFlixCallistoItems(cSources, allowHevc)
+                                    if (cItems.isNotEmpty()) {
+                                        val combinedDl = resObj.optJSONArray("downloadQualities") ?: org.json.JSONArray()
+                                        for (ci in cItems) {
+                                            combinedDl.put(JSONObject().apply {
+                                                put("id", "${ci.language}-${ci.quality}")
+                                                put("label", "${ci.language} ${ci.quality} MP4${if (ci.isHevc) " (HEVC)" else ""}")
+                                                put("quality", ci.quality)
+                                                put("language", ci.language)
+                                                put("sizeMb", 0)
+                                                put("sizeBytes", 0)
+                                                put("url", ci.url)
+                                                put("resolvedUrl", ci.url)
+                                                put("mimeType", "video/mp4")
+                                                put("hevc", ci.isHevc)
+                                            })
+                                        }
+                                        resObj.put("downloadQualities", combinedDl)
+                                    }
+                                }
+                            } catch (_: Exception) {}
+
+                            return resObj
+                        }
+                    } catch (_: Exception) {}
+                }
+
+                // Situation B: Pure Callisto Multi-Language x Multi-Quality MP4 Matrix fallback
+                val fallbackCallisto = savedCallistoSources
+                if (fallbackCallisto != null && fallbackCallisto.length() > 0) {
+                    val callistoItems = buildGhostFlixCallistoItems(fallbackCallisto, allowHevc)
+                    if (callistoItems.isNotEmpty()) {
+                        val langHasH264 = LinkedHashMap<String, Boolean>()
+                        for (ci in callistoItems) {
+                            if (!langHasH264.containsKey(ci.language)) langHasH264[ci.language] = false
+                            if (!ci.isHevc) langHasH264[ci.language] = true
+                        }
+                        val orderedLangs = langHasH264.keys.sortedWith(
+                            compareByDescending<String> { langHasH264[it] == true }
+                                .thenByDescending { it.equals("English", ignoreCase = true) }
+                                .thenByDescending { it.equals("Hindi", ignoreCase = true) }
+                                .thenByDescending { it.equals("Japanese", ignoreCase = true) }
+                        )
+
+                        val videoSourcesObj = JSONObject()
+                        for (lang in orderedLangs) {
+                            val langMap = JSONObject()
+                            val langItems = callistoItems.filter { it.language.equals(lang, ignoreCase = true) }
+                                .sortedWith(compareBy<CallistoMp4Item> { it.isHevc }.thenByDescending { ghostFlixQualityRank(it.quality) })
+                            for (li in langItems) {
+                                if (!langMap.has(li.quality)) {
+                                    langMap.put(li.quality, li.url)
+                                }
+                            }
+                            if (langMap.length() > 0) {
+                                videoSourcesObj.put(lang, langMap)
+                            }
+                        }
+
+                        val defaultLang = orderedLangs.firstOrNull() ?: callistoItems.first().language
+                        val defaultLangObj = videoSourcesObj.optJSONObject(defaultLang) ?: JSONObject()
+                        val uniqueQuals = callistoItems.map { it.quality }.distinct()
+                            .sortedByDescending { ghostFlixQualityRank(it) }
+                        val qualityLinksObj = JSONObject()
+                        for (q in uniqueQuals) {
+                            val u = defaultLangObj.optString(q, "").ifBlank {
+                                callistoItems.firstOrNull { it.quality == q }?.url ?: callistoItems.first().url
+                            }
+                            qualityLinksObj.put(q, u)
+                        }
+                        val primaryMp4 = qualityLinksObj.optString("1080p", "")
+                            .ifBlank { qualityLinksObj.optString("720p", "") }
+                            .ifBlank { callistoItems.first().url }
+
+                        CorsFreeWebViewClient.registerStreamReferer(primaryMp4, ref, DEFAULT_USER_AGENT)
+                        val dlArr = org.json.JSONArray()
+                        var primaryBytes = 0L
+                        var probedCount = 0
+                        for (ci in callistoItems) {
+                            CorsFreeWebViewClient.registerStreamReferer(ci.url, ref, DEFAULT_USER_AGENT)
+                            var bytes = 0L
+                            if (!ci.isHevc && probedCount < 6) {
+                                bytes = probeToonixDirectMp4SizeBytes(ci.url, ref)
+                                if (primaryBytes == 0L && bytes > 0L) primaryBytes = bytes
+                                probedCount++
+                            }
+                            val mb = if (bytes > 0L) Math.max(1, Math.round(bytes.toDouble() / (1024.0 * 1024.0)).toInt()) else 0
+                            dlArr.put(JSONObject().apply {
+                                put("id", "${ci.language}-${ci.quality}")
+                                put("label", "${ci.language} ${ci.quality} MP4${if (ci.isHevc) " (HEVC)" else ""}")
+                                put("quality", ci.quality)
+                                put("language", ci.language)
+                                put("sizeMb", mb)
+                                put("sizeBytes", bytes)
+                                put("url", ci.url)
+                                put("resolvedUrl", ci.url)
+                                put("mimeType", "video/mp4")
+                                put("hevc", ci.isHevc)
+                            })
+                        }
+                        val primaryMb = if (primaryBytes > 0L) Math.max(1, Math.round(primaryBytes.toDouble() / (1024.0 * 1024.0)).toInt()) else 0
+
+                        return JSONObject().apply {
+                            put("ok", true)
+                            put("m3u8Url", primaryMp4)
+                            put("directUrl", primaryMp4)
+                            put("streamUrl", primaryMp4)
+                            put("isDirectVideo", true)
+                            put("kind", "mp4")
+                            put("mimeType", "video/mp4")
+                            put("provider", ProviderType.GHOSTFLIX.name)
+                            put("subServer", "callisto")
+                            put("method", "ghostflix_callisto_mp4")
+                            put("sizeBytes", primaryBytes)
+                            put("sizeMb", primaryMb)
+                            put("qualities", org.json.JSONArray(uniqueQuals))
+                            put("qualityLinks", qualityLinksObj)
+                            put("videoSources", videoSourcesObj)
+                            put("audioTracks", org.json.JSONArray(orderedLangs))
+                            put("downloadQualities", dlArr)
+                            put("headers", JSONObject().apply {
+                                put("Referer", ref)
+                                put("Origin", "https://vidbolt.st")
+                                put("User-Agent", DEFAULT_USER_AGENT)
+                            })
+                        }
+                    }
+                }
+            }
+        }
+
+        return JSONObject().apply {
+            put("ok", false)
+            put("provider", ProviderType.GHOSTFLIX.name)
+            put("error", "Headless GhostFlix stream extraction failed")
         }
     }
 
@@ -2591,6 +3062,7 @@ class InbuiltStreamScraper(
         val isAnimeWorld = provider == ProviderType.ANIMETWORLD || m3u8Url.contains("zephyrix.org") || m3u8Url.contains("zn-grid")
         val isAnimeSalt = provider == ProviderType.ANIMESALT || m3u8Url.contains("ravok.buzz") || m3u8Url.contains("as-cdn")
         val isToonix = provider == ProviderType.TOONIX || m3u8Url.contains("toonix") || m3u8Url.contains("workers.dev") || m3u8Url.contains("media.toonix.bond")
+        val isGhostFlix = provider == ProviderType.GHOSTFLIX || m3u8Url.contains("ghostflix") || m3u8Url.contains("stream.vidbolt.xyz") || m3u8Url.contains("hakunaymatata")
         val effectiveReferer = if (m3u8Url.contains("ravok.buzz") || m3u8Url.contains("as-cdn")) {
             "https://ravok.buzz/"
         } else if (isAnimeWorld || refererPageUrl.contains("zephyrix") || refererPageUrl.contains("watchanimeworld")) {
@@ -2599,6 +3071,8 @@ class InbuiltStreamScraper(
             "https://animesalt.cx/"
         } else if (isToonix || refererPageUrl.contains("toonix")) {
             "https://toonix.bond/"
+        } else if (isGhostFlix || refererPageUrl.contains("ghostflix") || refererPageUrl.contains("vidbolt")) {
+            "https://vidbolt.st/"
         } else {
             refererPageUrl
         }
@@ -2617,6 +3091,8 @@ class InbuiltStreamScraper(
             CorsFreeWebViewClient.registerStreamReferer("https://play.zephyrix.org/", "https://play.zephyrix.org/")
         } else if (isToonix) {
             CorsFreeWebViewClient.registerStreamReferer("https://toonix.bond/", "https://toonix.bond/")
+        } else if (isGhostFlix) {
+            CorsFreeWebViewClient.registerStreamReferer("https://vidbolt.st/", "https://vidbolt.st/")
         }
         // Prefetch master .m3u8 immediately on background thread so hls.js gets 0ms master playlist + hot CDN TLS!
         CorsFreeWebViewClient.prefetchMasterPlaylistAsync(m3u8Url, effectiveReferer)

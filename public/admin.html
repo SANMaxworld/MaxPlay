@@ -2069,6 +2069,70 @@
                 <div id="movie-toonix-status" style="display:none; margin-top:10px;"></div>
               </div>
 
+              <!-- 👻 GHOSTFLIX MULTI-ENGINE SERVER 5 MODE TOGGLE BANNER -->
+              <div id="ghostflix-mode-box" style="background:linear-gradient(135deg, rgba(139,92,246,0.18), rgba(109,40,217,0.15)); border:1px solid rgba(167,139,250,0.45); border-radius:14px; padding:16px 20px; margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; box-shadow:0 4px 20px rgba(139,92,246,0.15);">
+                <div style="display:flex; align-items:center; gap:14px; flex:1; min-width:260px;">
+                  <div style="width:42px; height:42px; border-radius:10px; background:linear-gradient(135deg, #7C3AED, #A78BFA); display:flex; align-items:center; justify-content:center; flex-shrink:0; box-shadow:0 0 15px rgba(167,139,250,0.5);">
+                    <span style="font-size:22px;">👻</span>
+                  </div>
+                  <div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <span style="font-size:15px; font-weight:800; color:#fff; letter-spacing:0.3px;">👻 Server 5 (GhostFlix 6-Engine VOD & MP4) Mode</span>
+                      <span id="ghostflix-mode-badge" style="font-size:10px; font-weight:800; text-transform:uppercase; padding:2px 8px; border-radius:10px; background:rgba(255,255,255,0.1); color:#aaa; letter-spacing:0.5px;">OFF</span>
+                    </div>
+                    <p style="font-size:12px; color:var(--text-secondary); margin:3px 0 0 0; line-height:1.4;">
+                      Independent Server 5 Engine (Dracula, Orion, Callisto, Luna, Quantum, Vega). Supports Multi-Audio HLS & H.264 MP4 Matrix.
+                    </p>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:12px;">
+                  <span id="ghostflix-toggle-status-label" style="font-size:12px; font-weight:700; color:var(--text-tertiary);">Standard Server Mode</span>
+                  <label class="switch" style="position:relative; display:inline-block; width:50px; height:26px; margin:0; cursor:pointer;">
+                    <input type="checkbox" id="ghostflix-mode-toggle" onchange="toggleGhostFlixMode(this.checked)" style="opacity:0; width:0; height:0;">
+                    <span class="slider round" style="position:absolute; cursor:pointer; top:0; left:0; right:0; bottom:0; background-color:#374151; transition:.3s; border-radius:26px;"></span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- 👻 GHOSTFLIX BASE DOMAIN & SECURITY CONFIG -->
+              <div id="ghostflix-base-domain-box" style="display:none; background:rgba(139,92,246,0.1); border:1px solid rgba(167,139,250,0.35); border-radius:12px; padding:12px 18px; margin-bottom:18px; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:240px;">
+                  <i class="fa-solid fa-shield-halved" style="color:#A78BFA; font-size:18px;"></i>
+                  <div>
+                    <span style="font-size:13px; font-weight:800; color:#DDD6FE;">Server 5 Base Domain (Dynamic Domain Security)</span>
+                    <p style="font-size:11px; color:var(--text-tertiary); margin:2px 0 0 0; line-height:1.4;">
+                      If Server 5 changes domains, update this setting. Relative watch URLs will auto-join against this domain!
+                    </p>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <input type="text" id="admin-ghostflix-base-domain" class="input-control" value="https://ghostflix.st" placeholder="https://ghostflix.st" style="font-family:monospace; font-size:12px; height:34px; width:220px; border-color:rgba(167,139,250,0.4);">
+                  <button type="button" class="btn-primary" onclick="saveAdminGhostFlixBaseDomain()" style="height:34px; padding:0 12px; font-size:11px; font-weight:700; white-space:nowrap; display:inline-flex; align-items:center; gap:5px; background:linear-gradient(135deg, #7C3AED, #A78BFA); border:none;">
+                    <i class="fa-solid fa-floppy-disk"></i> Save Domain
+                  </button>
+                </div>
+              </div>
+
+              <!-- 👻 GHOSTFLIX SINGLE MOVIE STREAM CONTAINER -->
+              <div id="movie-ghostflix-container" style="display:none; background:rgba(139,92,246,0.08); border:1px solid rgba(167,139,250,0.45); border-radius:14px; padding:18px; margin-bottom:20px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                  <label class="form-label" style="font-size:12px; font-weight:800; color:#DDD6FE; margin:0; display:flex; align-items:center; gap:6px;">
+                    <span style="font-size:14px;">👻</span> 👻 Server 5 Master Stream Link (Multi-Engine HLS / MP4)
+                    <span style="font-size:9px; background:rgba(124,58,237,0.3); color:#fff; border:1px solid rgba(167,139,250,0.6); padding:2px 8px; border-radius:4px; font-weight:800;">6-ENGINE</span>
+                  </label>
+                  <div style="display:flex; gap:8px;">
+                    <button type="button" id="btn-verify-movie-ghostflix" class="btn-primary" onclick="verifyGhostFlixMovieMasterStream()" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg, #7C3AED, #A78BFA); border:none;">
+                      <i class="fa-solid fa-play"></i> Verify Server 5
+                    </button>
+                    <button type="button" class="btn-secondary" onclick="clearMovieGhostFlix()" title="Clear Server 5" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#A78BFA; border-color:rgba(167,139,250,0.35);">
+                      <i class="fa-solid fa-trash-can"></i> Clear
+                    </button>
+                  </div>
+                </div>
+                <input type="text" id="movie-ghostflix-url" class="input-control" placeholder="Paste Server 5 Watch URL (e.g. https://ghostflix.st/play?id=... or /movie/...)" style="font-family:monospace; font-size:12px; height:38px; border-color:rgba(167,139,250,0.4);">
+                <div id="movie-ghostflix-status" style="display:none; margin-top:10px;"></div>
+              </div>
+
               <!-- SMART HLS SINGLE MOVIE STREAM CONTAINER (ACTIVE WHEN TOGGLE IS ON AND MODE IS MOVIE) -->
               <div id="movie-hls-container" style="display:none; background:var(--bg-tertiary); border:1px solid rgba(168,85,247,0.3); border-radius:14px; padding:18px; margin-bottom:20px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
@@ -2438,6 +2502,18 @@
                       <span style="font-size:10px; font-family:monospace; color:#38BDF8;">Base: <span id="bulk-toonix-domain-badge">https://toonix.bond</span></span>
                     </div>
                     <textarea id="bulk-toonix-links-input" class="input-control" rows="4" placeholder="https://toonix.bond/watch/death-note-relight-2-ls-successors&#10;/show/shin-chan/1/2&#10;https://toonix.bond/show/beyblade/1/1..." style="font-family:monospace; font-size:12px; width:100%; border-color:rgba(56,189,248,0.4); resize:vertical;"></textarea>
+                  </div>
+
+                  <!-- 👻 CONTAINER 5: GHOSTFLIX BULK BOX (Visible when GhostFlix Mode is ON) -->
+                  <div id="bulk-box-ghostflix-wrapper" style="display:none; margin-bottom:12px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                      <label style="font-size:12px; font-weight:800; color:#DDD6FE; display:flex; align-items:center; gap:6px;">
+                        <span style="font-size:14px;">👻</span> 👻 Box 5: Server 5 Season Links (6-Engine VOD / MP4)
+                        <span class="badge" style="background:rgba(124,58,237,0.25); color:#DDD6FE; font-size:9px; padding:2px 8px; border-radius:4px; font-weight:800; margin-left:6px;">6-ENGINE</span>
+                      </label>
+                      <span style="font-size:10px; font-family:monospace; color:#A78BFA;">Base: <span id="bulk-ghostflix-domain-badge">https://ghostflix.st</span></span>
+                    </div>
+                    <textarea id="bulk-ghostflix-links-input" class="input-control" rows="4" placeholder="https://ghostflix.st/play?id=127532&amp;type=tv&amp;s=1&amp;e=1&#10;/tv/84773&#10;https://ghostflix.st/movie/693134..." style="font-family:monospace; font-size:12px; width:100%; border-color:rgba(167,139,250,0.4); resize:vertical;"></textarea>
                   </div>
 
                   <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
@@ -6091,6 +6167,8 @@
           ? `<span style="background:rgba(239,68,68,0.2); color:#F87171; border:1px solid rgba(239,68,68,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">🔴 Server 3</span>`
           : item.isToonix
           ? `<span style="background:rgba(2,132,199,0.2); color:#38BDF8; border:1px solid rgba(56,189,248,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">🧪 Server 4</span>`
+          : item.isGhostFlix
+          ? `<span style="background:rgba(139,92,246,0.2); color:#C4B5FD; border:1px solid rgba(167,139,250,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">👻 Server 5</span>`
           : '';
         var toggleVisBtnText = isUnlisted ? '<i class="fa-solid fa-eye"></i> List' : '<i class="fa-solid fa-eye-slash"></i> Unlist';
         var toggleVisBtnStyle = isUnlisted
@@ -6669,6 +6747,16 @@
         const movieToonixInp = document.getElementById('movie-toonix-url');
         if (movieToonixInp) movieToonixInp.value = item.toonixUrl || item.quaternaryVideoUrl || '';
       }
+      window.toggleGhostFlixMode(Boolean(item.isGhostFlix || item.ghostflixUrl || item.quinaryVideoUrl || (firstSeriesEp && (firstSeriesEp.isGhostFlix || firstSeriesEp.ghostflixUrl || firstSeriesEp.quinaryVideoUrl))));
+      if ((item.isGhostFlix || item.ghostflixUrl || item.quinaryVideoUrl) && item.type === 'movie') {
+        const movieGhostFlixInp = document.getElementById('movie-ghostflix-url');
+        if (movieGhostFlixInp) movieGhostFlixInp.value = item.ghostflixUrl || item.quinaryVideoUrl || item.quinaryServerUrl || '';
+        window.extractedMovieGhostFlixQualityLinks = item.ghostflixQualityLinks || item.quinaryQualityLinks || {};
+        window.extractedMovieGhostFlixAudioTracks = item.ghostflixAudioTracks || item.quinaryAudioTracks || [];
+        window.extractedMovieGhostFlixDownloadQualities = item.ghostflixDownloadQualities || item.quinaryDownloadQualities || [];
+        window.extractedMovieGhostFlixVideoSources = item.ghostflixVideoSources || item.quinaryVideoSources || null;
+        window.extractedMovieGhostFlixSubServer = item.ghostflixSubServer || '';
+      }
 
       // Video Links / Episodes
       if (item.type === 'movie') {
@@ -6898,6 +6986,19 @@
       window.extractedMovieTertiaryDownloadQualities = null;
       window.extractedMovieAudioTracks = null;
       window.extractedMovieVerifiedDownloadLanguages = null;
+      window.extractedMovieGhostFlixM3u8Url = null;
+      window.extractedMovieGhostFlixQualityLinks = null;
+      window.extractedMovieGhostFlixQualities = null;
+      window.extractedMovieGhostFlixAudioTracks = null;
+      window.extractedMovieGhostFlixDownloadQualities = null;
+      window.extractedMovieGhostFlixVideoSources = null;
+      delete window.extractedMovieGhostFlixSubServer;
+      delete window.extractedMovieGhostFlixIsDirectVideo;
+      const movieGhostFlixUrlEl = document.getElementById('movie-ghostflix-url');
+      if (movieGhostFlixUrlEl) movieGhostFlixUrlEl.value = '';
+      const movieGhostFlixStatusEl = document.getElementById('movie-ghostflix-status');
+      if (movieGhostFlixStatusEl) { movieGhostFlixStatusEl.style.display = 'none'; movieGhostFlixStatusEl.innerHTML = ''; }
+      if (typeof window.toggleGhostFlixMode === 'function') window.toggleGhostFlixMode(false);
       const movieResEl = document.getElementById('movie-hls-extract-result');
       if (movieResEl) { movieResEl.style.display = 'none'; movieResEl.innerHTML = ''; }
       const movieSecResEl = document.getElementById('movie-secondary-hls-extract-result');
@@ -8242,6 +8343,423 @@
       showToast(`Episode ${epIdx + 1} Server 4 stream cleared`);
     };
 
+    // ============================================================================
+    // 👻 GHOSTFLIX INDEPENDENT SERVER 5 STATE & CONTROLLER (6-Engine VOD / MP4)
+    // ============================================================================
+    window.isGhostFlixMode = localStorage.getItem('maxplay_ghostflix_mode') === 'true';
+
+    window.toggleGhostFlixMode = function(enabled) {
+      window.isGhostFlixMode = !!enabled;
+      localStorage.setItem('maxplay_ghostflix_mode', window.isGhostFlixMode ? 'true' : 'false');
+      const toggle = document.getElementById('ghostflix-mode-toggle');
+      if (toggle && toggle.checked !== window.isGhostFlixMode) {
+        toggle.checked = window.isGhostFlixMode;
+      }
+      const badge = document.getElementById('ghostflix-mode-badge');
+      const statusLabel = document.getElementById('ghostflix-toggle-status-label');
+      if (badge) {
+        badge.innerText = window.isGhostFlixMode ? 'ACTIVE' : 'OFF';
+        badge.style.background = window.isGhostFlixMode ? 'rgba(167,139,250,0.35)' : 'rgba(255,255,255,0.1)';
+        badge.style.color = window.isGhostFlixMode ? '#DDD6FE' : '#aaa';
+      }
+      if (statusLabel) {
+        statusLabel.innerText = window.isGhostFlixMode ? '👻 Server 5 Multi-Engine Active' : 'Standard Server Mode';
+        statusLabel.style.color = window.isGhostFlixMode ? '#A78BFA' : 'var(--text-tertiary)';
+      }
+
+      const domainBox = document.getElementById('ghostflix-base-domain-box');
+      if (domainBox) domainBox.style.display = window.isGhostFlixMode ? 'flex' : 'none';
+
+      window.applyHlsModeVisibility();
+
+      if (window.currentUploadMode !== 'movie') {
+        window.renderEpisodesList();
+      }
+    };
+
+    window.getGhostFlixBaseDomain = function() {
+      let saved = (localStorage.getItem('maxplay_ghostflix_base_domain') || 'https://ghostflix.st').trim();
+      if (!saved) saved = 'https://ghostflix.st';
+      return saved.replace(/\/+$/, '');
+    };
+
+    window.saveAdminGhostFlixBaseDomain = async function() {
+      const inp = document.getElementById('admin-ghostflix-base-domain');
+      let val = inp ? inp.value.trim() : '';
+      if (!val) val = 'https://ghostflix.st';
+      if (!val.startsWith('http://') && !val.startsWith('https://')) {
+        val = 'https://' + val;
+      }
+      val = val.replace(/\/+$/, '');
+      localStorage.setItem('maxplay_ghostflix_base_domain', val);
+      if (inp) inp.value = val;
+      try {
+        await fetch('/api/ghostflix-domain', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ baseDomain: val, domain: val })
+        });
+      } catch (_) {}
+      const badge = document.getElementById('bulk-ghostflix-domain-badge');
+      if (badge) badge.innerText = val;
+      showToast('Server 5 Base Domain saved: ' + val);
+    };
+
+    window.resolveGhostFlixUrl = function(rawPathOrUrl) {
+      if (!rawPathOrUrl || typeof rawPathOrUrl !== 'string') return '';
+      const trimmed = rawPathOrUrl.trim();
+      if (/^https?:\/\//i.test(trimmed)) {
+        return trimmed;
+      }
+      const base = window.getGhostFlixBaseDomain();
+      const path = trimmed.startsWith('/') ? trimmed : '/' + trimmed;
+      return base + path;
+    };
+
+    window.verifyGhostFlixMovieMasterStream = async function() {
+      const inp = document.getElementById('movie-ghostflix-url');
+      const statusEl = document.getElementById('movie-ghostflix-status');
+      const btn = document.getElementById('btn-verify-movie-ghostflix');
+      const rawInput = inp?.value.trim();
+      if (!rawInput) {
+        showToast('Please enter a Server 5 watch URL first!');
+        return;
+      }
+      const rawUrl = window.resolveGhostFlixUrl(rawInput);
+
+      if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying...';
+      }
+      if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.innerHTML = '<span style="color:#A78BFA;"><i class="fa-solid fa-spinner fa-spin"></i> Resolving Server 5 6-Engine stream (Dracula, Orion, Callisto, Luna, Quantum, Vega)...</span>';
+      }
+
+      try {
+        let result = null;
+        let lastErr = '';
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (attempt > 0) {
+            if (statusEl) statusEl.innerHTML = `<span style="color:#FBBF24;"><i class="fa-solid fa-rotate-right fa-spin"></i> Retrying verification (attempt 2/2)...</span>`;
+            await new Promise(r => setTimeout(r, 900));
+          }
+          try {
+            result = await window.probeSingleQualityBoxSmart(rawUrl, '', 0, 'GHOSTFLIX');
+            if (result && result.ok) break;
+            lastErr = (result && result.error) || 'Stream extraction returned empty result';
+          } catch (probeErr) {
+            lastErr = (probeErr && probeErr.message) || 'Network or extractor error';
+          }
+        }
+
+        if (result && result.ok) {
+          const permanentUrl = (result && result.correctedUrl) ? result.correctedUrl : (result.rawUrl || rawUrl);
+          if (result && result.correctedUrl && inp && inp.value.trim() !== result.correctedUrl) {
+            inp.value = result.correctedUrl;
+          }
+          const rawQuals = (result.qualities && result.qualities.length > 0)
+            ? result.qualities
+            : (result.qualityLinks ? Object.keys(result.qualityLinks) : ['1080p', '720p']);
+          const qualities = Array.from(new Set(rawQuals)).sort((a, b) => (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0));
+          const audioTracks = (result.audioTracks && result.audioTracks.length > 0) ? result.audioTracks : ['English'];
+          const isHlsResult = result.kind === 'hls' || result.format === 'hls' || (!result.isDirectVideo && String(result.m3u8Url || '').includes('vidbolt'));
+          const isDirectMp4 = Boolean(result.isDirectVideo && !isHlsResult);
+          const subServer = result.subServer || (isDirectMp4 ? 'callisto' : 'hls');
+          const dlQualities = Array.isArray(result.downloadQualities) && result.downloadQualities.length > 0
+            ? result.downloadQualities
+            : qualities.map(q => ({
+                id: q,
+                label: `${q} ${isDirectMp4 ? 'MP4' : 'HLS'}`,
+                sizeMb: Number(result.sizeMb || 0),
+                sizeBytes: Number(result.sizeBytes || 0),
+                url: permanentUrl,
+                format: isDirectMp4 ? 'mp4' : 'm3u8'
+              }));
+
+          const qMap = {};
+          qualities.forEach(q => { qMap[q] = permanentUrl; });
+
+          window.extractedMovieGhostFlixM3u8Url = result.m3u8Url || result.url || permanentUrl;
+          window.extractedMovieGhostFlixQualities = qualities;
+          window.extractedMovieGhostFlixQualityLinks = qMap;
+          window.extractedMovieGhostFlixAudioTracks = audioTracks;
+          window.extractedMovieGhostFlixDownloadQualities = dlQualities;
+          window.extractedMovieGhostFlixVideoSources = (result.videoSources && typeof result.videoSources === 'object' && Object.keys(result.videoSources).length > 0)
+            ? result.videoSources
+            : null;
+          window.extractedMovieGhostFlixSubServer = subServer;
+          window.extractedMovieGhostFlixIsDirectVideo = isDirectMp4;
+
+          if (window.isGhostFlixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode) {
+            window.extractedMovieM3u8Url = window.extractedMovieGhostFlixM3u8Url;
+            window.extractedMovieQualities = qualities;
+            window.extractedMovieQualityLinks = qMap;
+            window.extractedMovieAudioTracks = audioTracks;
+            window.extractedMovieDownloadQualities = dlQualities;
+          }
+
+          const qualsDisplay = dlQualities.slice(0, 8).map(q => {
+            const name = q.language ? `${q.language} ${q.quality || q.id || ''}` : (q.id || q.label);
+            return q.sizeMb > 0 ? `${name} (${q.sizeMb} MB)` : name;
+          }).join(', ') + (dlQualities.length > 8 ? ` (+${dlQualities.length - 8} more)` : '');
+
+          if (statusEl) {
+            statusEl.innerHTML = `
+              <div style="background:rgba(139,92,246,0.12); border:1px solid rgba(167,139,250,0.4); border-radius:8px; padding:10px 12px; margin-top:8px;">
+                <div style="color:#C4B5FD; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                  <span><i class="fa-solid fa-circle-check"></i> Server 5 ${isDirectMp4 ? 'Callisto MP4 Matrix' : 'Multi-Engine HLS'} Verified Successfully!</span>
+                  <span style="font-size:9px; background:rgba(124,58,237,0.3); color:#DDD6FE; padding:1px 6px; border-radius:99px; text-transform:uppercase;">${subServer || (isDirectMp4 ? 'MP4' : 'HLS')}</span>
+                </div>
+                <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5;">
+                  <b>Format:</b> <span style="color:#C4B5FD;">${isDirectMp4 ? 'Direct Multi-Language MP4 Matrix (H.264 First)' : 'HLS Multi-Audio Playlist'}</span><br/>
+                  <b>Qualities (${dlQualities.length}):</b> ${qualsDisplay}<br/>
+                  <b>Audio Tracks (${audioTracks.length}):</b> ${audioTracks.join(', ')}<br/>
+                  <b>Watch URL:</b> <span style="font-family:monospace; color:#DDD6FE;">${permanentUrl}</span>
+                </div>
+              </div>
+            `;
+          }
+          showToast(`Server 5 (${subServer || 'GhostFlix'}) verified successfully!`);
+        } else if (statusEl) {
+          const errMsg = lastErr || 'Could not resolve Server 5 stream';
+          statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
+            ? window.renderAdminVerifyErrorHtml('Movie Server 5 Verification Failed', errMsg, 'verifyGhostFlixMovieMasterStream()')
+            : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Verification failed: ${errMsg}</span>`;
+        }
+      } catch (err) {
+        if (statusEl) {
+          const errMsg = (err && err.message) || 'Stream extraction network error';
+          statusEl.style.display = 'block';
+          statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
+            ? window.renderAdminVerifyErrorHtml('Movie Server 5 Verification Error', errMsg, 'verifyGhostFlixMovieMasterStream()')
+            : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Error: ${errMsg}</span>`;
+        }
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = '<i class="fa-solid fa-play"></i> Verify Server 5';
+        }
+      }
+    };
+
+    window.clearMovieGhostFlix = function() {
+      const inp = document.getElementById('movie-ghostflix-url');
+      if (inp) inp.value = '';
+      const statusEl = document.getElementById('movie-ghostflix-status');
+      if (statusEl) { statusEl.innerHTML = ''; statusEl.style.display = 'none'; }
+      window.extractedMovieGhostFlixM3u8Url = null;
+      window.extractedMovieGhostFlixQualityLinks = {};
+      window.extractedMovieGhostFlixQualities = [];
+      window.extractedMovieGhostFlixAudioTracks = [];
+      window.extractedMovieGhostFlixDownloadQualities = [];
+      window.extractedMovieGhostFlixVideoSources = null;
+      delete window.extractedMovieGhostFlixSubServer;
+      delete window.extractedMovieGhostFlixIsDirectVideo;
+      showToast('Server 5 movie stream cleared');
+    };
+
+    window.renderEpisodeGhostFlixStatusHtml = function(ep, epIdx, epGhUrl) {
+      if (!ep) return '';
+      const langs = Array.isArray(ep.ghostflixAudioTracks) && ep.ghostflixAudioTracks.length > 0
+        ? ep.ghostflixAudioTracks
+        : (Array.isArray(ep.quinaryAudioTracks) && ep.quinaryAudioTracks.length > 0
+          ? ep.quinaryAudioTracks
+          : (Array.isArray(ep.audioTracks) && ep.audioTracks.length > 0 ? ep.audioTracks : ['English']));
+      const sourceUrl = epGhUrl || ep.quinaryVideoUrl || ep.quinaryServerUrl || ep.ghostflixUrl || '';
+      const subServer = ep.ghostflixSubServer || 'auto';
+      const isMp4 = (ep.quinaryVideoSources && Object.keys(ep.quinaryVideoSources).length > 0) || subServer === 'callisto';
+      const dlQualsArr = Array.isArray(ep.ghostflixDownloadQualities) && ep.ghostflixDownloadQualities.length > 0
+        ? ep.ghostflixDownloadQualities
+        : (Array.isArray(ep.quinaryDownloadQualities) ? ep.quinaryDownloadQualities : []);
+      const dlQuals = dlQualsArr.length > 0
+        ? dlQualsArr.slice(0, 6).map(q => q.sizeMb > 0 ? `${q.id || q.label} (${q.sizeMb} MB)` : (q.id || q.label)).join(', ') + (dlQualsArr.length > 6 ? ` (+${dlQualsArr.length - 6})` : '')
+        : (ep.ghostflixQualityLinks ? Object.keys(ep.ghostflixQualityLinks).join(', ') : '1080p, 720p');
+
+      return `
+        <div style="background:rgba(139,92,246,0.12); border:1px solid rgba(167,139,250,0.4); border-radius:8px; padding:10px 12px; margin-top:8px;">
+          <div style="color:#C4B5FD; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+            <span><i class="fa-solid fa-circle-check"></i> Server 5 ${isMp4 ? 'Callisto MP4' : 'Stream'} Verified Successfully!</span>
+            <span style="font-size:9px; background:rgba(124,58,237,0.3); color:#DDD6FE; padding:1px 6px; border-radius:99px; text-transform:uppercase;">${subServer}</span>
+          </div>
+          <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5;">
+            <b>Format:</b> <span style="color:#C4B5FD;">${isMp4 ? 'Multi-Language MP4 Matrix' : 'Multi-Audio HLS'}</span><br/>
+            <b>Qualities:</b> ${dlQuals}<br/>
+            <b>Audio Tracks (${langs.length}):</b> ${langs.join(', ')}<br/>
+            <b>Source Link:</b> <span style="font-family:monospace; color:#DDD6FE;">${sourceUrl}</span>
+          </div>
+        </div>
+      `;
+    };
+
+    window.verifyEpisodeGhostFlix = async function(btn, epIdx) {
+      const card = btn ? btn.closest('.episode-card') : document.querySelectorAll('#season-episodes-list .episode-card')[epIdx];
+      if (!card) return false;
+      const effBtn = btn || card.querySelector('.btn-ep-verify-ghostflix') || { disabled: false, innerHTML: '' };
+      const inp = card.querySelector('.ep-ghostflix-input');
+      const statusEl = card.querySelector('.ep-ghostflix-status');
+      const rawInput = inp?.value.trim();
+      if (!rawInput) {
+        showToast(`Please enter Server 5 watch URL for Episode ${epIdx + 1} first!`);
+        return false;
+      }
+      const rawUrl = typeof window.resolveGhostFlixUrl === 'function' ? window.resolveGhostFlixUrl(rawInput) : rawInput;
+
+      effBtn.disabled = true;
+      effBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying...';
+      if (statusEl) {
+        statusEl.style.display = 'block';
+        statusEl.innerHTML = '<span style="color:#A78BFA;"><i class="fa-solid fa-spinner fa-spin"></i> Resolving Server 5 6-Engine stream...</span>';
+      }
+
+      const activeSeason = window.seasonsData[window.currentSeasonIdx];
+      const ep = activeSeason?.episodes?.[epIdx];
+      const cardDurSec = typeof window.parseDurationStringToSeconds === 'function'
+        ? window.parseDurationStringToSeconds(card.querySelector('.ep-input-dur')?.value || ep?.duration || 0, false)
+        : Number(ep?.duration || 0);
+
+      try {
+        let result = null;
+        let lastErr = '';
+
+        for (let attempt = 0; attempt < 2; attempt++) {
+          if (attempt > 0) {
+            if (statusEl) statusEl.innerHTML = `<span style="color:#FBBF24;"><i class="fa-solid fa-rotate-right fa-spin"></i> Retrying verification (attempt 2/2)...</span>`;
+            await new Promise(r => setTimeout(r, 900));
+          }
+          try {
+            result = await window.probeSingleQualityBoxSmart(rawUrl, '', cardDurSec, 'GHOSTFLIX');
+            if (result && result.ok) break;
+            lastErr = (result && result.error) || 'Stream extraction returned empty result';
+          } catch (probeErr) {
+            lastErr = (probeErr && probeErr.message) || 'Network or extractor error';
+          }
+        }
+
+        if (result && result.ok) {
+          if (!ep) return false;
+          delete ep._lastVerifyError;
+          const permanentUrl = (result && result.correctedUrl) ? result.correctedUrl : (result.rawUrl || rawUrl);
+          if (result && result.correctedUrl && inp && inp.value.trim() !== result.correctedUrl) {
+            inp.value = result.correctedUrl;
+          }
+          const rawQuals = (result.qualities && result.qualities.length > 0)
+            ? result.qualities
+            : (result.qualityLinks ? Object.keys(result.qualityLinks) : ['1080p', '720p']);
+          const qualities = Array.from(new Set(rawQuals)).sort((a, b) => (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0));
+          const audioTracks = result.audioTracks && result.audioTracks.length > 0 ? result.audioTracks : ['English'];
+          const isHlsResult = result.kind === 'hls' || result.format === 'hls' || (!result.isDirectVideo && String(result.m3u8Url || '').includes('vidbolt'));
+          const isDirectMp4 = Boolean(result.isDirectVideo && !isHlsResult);
+          const subServer = result.subServer || (isDirectMp4 ? 'callisto' : 'hls');
+
+          const dlQualities = Array.isArray(result.downloadQualities) && result.downloadQualities.length > 0
+            ? result.downloadQualities
+            : qualities.map(q => ({
+                id: q,
+                label: `${q} ${isDirectMp4 ? 'MP4' : 'HLS'}`,
+                sizeMb: Number(result.sizeMb || 0),
+                sizeBytes: Number(result.sizeBytes || 0),
+                url: permanentUrl,
+                format: isDirectMp4 ? 'mp4' : 'm3u8'
+              }));
+
+          const qMap = {};
+          qualities.forEach(q => { qMap[q] = permanentUrl; });
+
+          ep.isGhostFlix = true;
+          ep.isSmartHls = true;
+          ep.quinaryVideoUrl = permanentUrl;
+          ep.quinaryServerUrl = permanentUrl;
+          ep.ghostflixUrl = permanentUrl;
+          ep.quinaryQualityLinks = qMap;
+          ep.ghostflixQualityLinks = qMap;
+          ep.ghostflixAudioTracks = audioTracks;
+          ep.quinaryAudioTracks = audioTracks;
+          ep.ghostflixSubServer = subServer;
+          ep.ghostflixDownloadQualities = dlQualities;
+          ep.quinaryDownloadQualities = dlQualities;
+          if (result.videoSources && typeof result.videoSources === 'object' && Object.keys(result.videoSources).length > 0) {
+            ep.quinaryVideoSources = result.videoSources;
+            ep.ghostflixVideoSources = result.videoSources;
+          }
+
+          if (!ep.videoUrl && window.isGhostFlixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode) {
+            ep.videoUrl = permanentUrl;
+            ep.qualities = qualities;
+            ep.qualityLinks = qMap;
+            ep.audioTracks = audioTracks;
+            ep.downloadQualities = dlQualities;
+          }
+
+          if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.innerHTML = window.renderEpisodeGhostFlixStatusHtml(ep, epIdx, permanentUrl);
+          }
+          showToast(`Episode ${epIdx + 1} Server 5 (${subServer}) verified successfully!`);
+          return true;
+        } else {
+          const errMsg = lastErr || 'Could not resolve Server 5 stream';
+          if (ep) ep._lastVerifyError = errMsg;
+          if (statusEl) {
+            statusEl.style.display = 'block';
+            statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
+              ? window.renderAdminVerifyErrorHtml('Server 5 Verification Failed', errMsg, `verifyEpisodeGhostFlix(this.closest('.episode-card')?.querySelector('.btn-ep-verify-ghostflix'), ${epIdx})`)
+              : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Verification failed: ${errMsg}</span>`;
+          }
+          return false;
+        }
+      } catch (err) {
+        const errMsg = (err && err.message) || 'Stream extraction network error';
+        if (ep) ep._lastVerifyError = errMsg;
+        if (statusEl) {
+          statusEl.style.display = 'block';
+          statusEl.innerHTML = typeof window.renderAdminVerifyErrorHtml === 'function'
+            ? window.renderAdminVerifyErrorHtml('Server 5 Verification Error', errMsg, `verifyEpisodeGhostFlix(this.closest('.episode-card')?.querySelector('.btn-ep-verify-ghostflix'), ${epIdx})`)
+            : `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> Error: ${errMsg}</span>`;
+        }
+        return false;
+      } finally {
+        effBtn.disabled = false;
+        effBtn.innerHTML = '<i class="fa-solid fa-play"></i> Verify Server 5';
+      }
+    };
+
+    window.clearEpisodeGhostFlix = function(btn, epIdx) {
+      const card = btn ? btn.closest('.episode-card') : document.querySelectorAll('#season-episodes-list .episode-card')[epIdx];
+      const inp = card ? card.querySelector('.ep-ghostflix-input') : null;
+      if (inp) inp.value = '';
+      const statusEl = card ? card.querySelector('.ep-ghostflix-status') : null;
+      if (statusEl) { statusEl.innerHTML = ''; statusEl.style.display = 'none'; }
+      const activeSeason = window.seasonsData[window.currentSeasonIdx];
+      if (activeSeason?.episodes?.[epIdx]) {
+        delete activeSeason.episodes[epIdx].isGhostFlix;
+        delete activeSeason.episodes[epIdx].ghostflixUrl;
+        delete activeSeason.episodes[epIdx].ghostflixBaseDomain;
+        delete activeSeason.episodes[epIdx].ghostflixSubServer;
+        delete activeSeason.episodes[epIdx].ghostflixQualityLinks;
+        delete activeSeason.episodes[epIdx].ghostflixAudioTracks;
+        delete activeSeason.episodes[epIdx].ghostflixDownloadQualities;
+        delete activeSeason.episodes[epIdx].ghostflixVideoSources;
+        delete activeSeason.episodes[epIdx].quinaryAudioTracks;
+        delete activeSeason.episodes[epIdx].quinaryDownloadQualities;
+        delete activeSeason.episodes[epIdx].quinaryVideoSources;
+        activeSeason.episodes[epIdx].quinaryVideoUrl = '';
+        activeSeason.episodes[epIdx].quinaryServerUrl = '';
+        activeSeason.episodes[epIdx].quinaryQualityLinks = {};
+      }
+      showToast(`Episode ${epIdx + 1} Server 5 stream cleared`);
+    };
+
+    document.addEventListener('DOMContentLoaded', function() {
+      const ghDomainInp = document.getElementById('admin-ghostflix-base-domain');
+      if (ghDomainInp && typeof window.getGhostFlixBaseDomain === 'function') {
+        ghDomainInp.value = window.getGhostFlixBaseDomain();
+      }
+      if (window.isGhostFlixMode && typeof window.toggleGhostFlixMode === 'function') {
+        window.toggleGhostFlixMode(true);
+      }
+    });
+
     window.toggleSmartHlsMode = function(enabled) {
       window.isSmartHlsMode = !!enabled;
       const toggle = document.getElementById('hls-mode-toggle');
@@ -8276,11 +8794,12 @@
       const movieAnimeWorld = document.getElementById('movie-animeworld-container');
       const movieRedFlix = document.getElementById('movie-redflix-container');
       const movieToonix = document.getElementById('movie-toonix-container');
+      const movieGhostFlix = document.getElementById('movie-ghostflix-container');
       const seriesContainer = document.getElementById('series-episodes-container');
 
       if (window.currentUploadMode === 'movie') {
         if (seriesContainer) seriesContainer.style.display = 'none';
-        const isAnyEngine = window.isAnimeSaltMode || window.isAnimeWorldMode || window.isRedFlixMode || window.isToonixMode;
+        const isAnyEngine = window.isAnimeSaltMode || window.isAnimeWorldMode || window.isRedFlixMode || window.isToonixMode || window.isGhostFlixMode;
         if (isAnyEngine) {
           if (movieNormal) movieNormal.style.display = 'none';
           if (movieHls) movieHls.style.display = 'none';
@@ -8288,6 +8807,7 @@
           if (movieAnimeWorld) movieAnimeWorld.style.display = window.isAnimeWorldMode ? 'block' : 'none';
           if (movieRedFlix) movieRedFlix.style.display = window.isRedFlixMode ? 'block' : 'none';
           if (movieToonix) movieToonix.style.display = window.isToonixMode ? 'block' : 'none';
+          if (movieGhostFlix) movieGhostFlix.style.display = window.isGhostFlixMode ? 'block' : 'none';
         } else if (window.isSmartHlsMode) {
           if (movieNormal) movieNormal.style.display = 'none';
           if (movieHls) movieHls.style.display = 'block';
@@ -8295,6 +8815,7 @@
           if (movieAnimeWorld) movieAnimeWorld.style.display = 'none';
           if (movieRedFlix) movieRedFlix.style.display = 'none';
           if (movieToonix) movieToonix.style.display = 'none';
+          if (movieGhostFlix) movieGhostFlix.style.display = 'none';
         } else {
           if (movieNormal) movieNormal.style.display = 'block';
           if (movieHls) movieHls.style.display = 'none';
@@ -8302,6 +8823,7 @@
           if (movieAnimeWorld) movieAnimeWorld.style.display = 'none';
           if (movieRedFlix) movieRedFlix.style.display = 'none';
           if (movieToonix) movieToonix.style.display = 'none';
+          if (movieGhostFlix) movieGhostFlix.style.display = 'none';
         }
       } else {
         if (movieNormal) movieNormal.style.display = 'none';
@@ -8310,6 +8832,7 @@
         if (movieAnimeWorld) movieAnimeWorld.style.display = 'none';
         if (movieRedFlix) movieRedFlix.style.display = 'none';
         if (movieToonix) movieToonix.style.display = 'none';
+        if (movieGhostFlix) movieGhostFlix.style.display = 'none';
         if (seriesContainer) seriesContainer.style.display = 'block';
       }
 
@@ -8318,9 +8841,10 @@
       const bulkWorldWrapper = document.getElementById('bulk-box-animeworld-wrapper');
       const bulkRedFlixWrapper = document.getElementById('bulk-box-redflix-wrapper');
       const bulkToonixWrapper = document.getElementById('bulk-box-toonix-wrapper');
+      const bulkGhostFlixWrapper = document.getElementById('bulk-box-ghostflix-wrapper');
       
       if (bulkSaltWrapper) {
-        bulkSaltWrapper.style.display = (window.isAnimeSaltMode || (!window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode)) ? 'block' : 'none';
+        bulkSaltWrapper.style.display = (window.isAnimeSaltMode || (!window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode)) ? 'block' : 'none';
       }
       if (bulkWorldWrapper) {
         bulkWorldWrapper.style.display = window.isAnimeWorldMode ? 'block' : 'none';
@@ -8330,6 +8854,9 @@
       }
       if (bulkToonixWrapper) {
         bulkToonixWrapper.style.display = window.isToonixMode ? 'block' : 'none';
+      }
+      if (bulkGhostFlixWrapper) {
+        bulkGhostFlixWrapper.style.display = window.isGhostFlixMode ? 'block' : 'none';
       }
 
       // Update domain badges
@@ -8348,6 +8875,10 @@
       const toonixBadge = document.getElementById('bulk-toonix-domain-badge');
       if (toonixBadge && typeof window.getToonixBaseDomain === 'function') {
         toonixBadge.innerText = window.getToonixBaseDomain();
+      }
+      const ghostflixBadge = document.getElementById('bulk-ghostflix-domain-badge');
+      if (ghostflixBadge && typeof window.getGhostFlixBaseDomain === 'function') {
+        ghostflixBadge.innerText = window.getGhostFlixBaseDomain();
       }
     };
 
@@ -8761,7 +9292,7 @@
       return isMovie ? 7200 : 1440;
     };
 
-    window.probeSingleQualityBoxSmart = async function(rawUrl, forcedQuality, requestedDurationSec) {
+    window.probeSingleQualityBoxSmart = async function(rawUrl, forcedQuality, requestedDurationSec, providerHint) {
       const cleanUrl = window.sanitizeAdminStreamUrl(rawUrl);
       if (!cleanUrl) return { ok: false, error: 'Empty URL' };
 
@@ -8801,14 +9332,19 @@
               String(rawPrimary).toLowerCase().includes('.mp4') ||
               String(rawPrimary).toLowerCase().includes('.mkv')
             );
+            const fallbackRef = (nativeData.provider && String(nativeData.provider).toUpperCase() === 'GHOSTFLIX')
+              ? 'https://vidbolt.st/'
+              : 'https://streamtape.com/';
             const wrappedPlayUrl = isDirectStreamtape && !String(rawPrimary).includes('/api/stream-proxy')
-              ? `/api/stream-proxy?url=${encodeURIComponent(rawPrimary)}${rawDirect && rawDirect !== rawPrimary ? `&fallbackUrl=${encodeURIComponent(rawDirect)}` : ''}&referer=${encodeURIComponent(nativeData.referer || 'https://streamtape.com/')}`
+              ? `/api/stream-proxy?url=${encodeURIComponent(rawPrimary)}${rawDirect && rawDirect !== rawPrimary ? `&fallbackUrl=${encodeURIComponent(rawDirect)}` : ''}&referer=${encodeURIComponent(nativeData.referer || fallbackRef)}`
               : rawPrimary;
             const effQ = forcedQuality || (Array.isArray(nativeData.qualities) && nativeData.qualities[0]) || '1080p';
             return {
               ok: true,
               engine: nativeData.engine || 'KOTLIN_NATIVE',
               provider: nativeData.provider || '',
+              subServer: nativeData.subServer || '',
+              kind: nativeData.kind || '',
               isDirectVideo: isDirectStreamtape,
               mimeType: nativeData.mimeType || '',
               cdnUrl: nativeData.cdnUrl || rawPrimary,
@@ -8816,9 +9352,10 @@
               m3u8Url: wrappedPlayUrl,
               qualities: Array.isArray(nativeData.qualities) && nativeData.qualities.length > 0 ? nativeData.qualities : [effQ],
               qualityLinks: nativeData.qualityLinks && Object.keys(nativeData.qualityLinks).length > 0 ? nativeData.qualityLinks : { [effQ]: cleanUrl },
+              videoSources: nativeData.videoSources && typeof nativeData.videoSources === 'object' ? nativeData.videoSources : undefined,
               downloadQualities: Array.isArray(nativeData.downloadQualities) && nativeData.downloadQualities.length > 0 ? nativeData.downloadQualities.map(dq => ({
                 ...dq,
-                url: forcedQuality ? cleanUrl : (dq.url || cleanUrl)
+                url: dq.url || cleanUrl
               })) : [{ id: effQ, label: `${effQ} HD`, sizeMb: Number(nativeData.sizeMb || 950), url: cleanUrl }],
               audioTracks: Array.isArray(nativeData.audioTracks) ? nativeData.audioTracks : [],
               duration: Number(nativeData.duration || 0),
@@ -8835,7 +9372,8 @@
       }
 
       // 2. Extractor API (Handles both Web Host and APK Native Local Asset Host via query param fallback)
-      const apiEndpoints = ['/api/extract-stream?url=' + encodeURIComponent(cleanUrl), '/api/extract-stream'];
+      const providerQuery = providerHint ? ('&provider=' + encodeURIComponent(providerHint)) : '';
+      const apiEndpoints = ['/api/extract-stream?url=' + encodeURIComponent(cleanUrl) + providerQuery, '/api/extract-stream'];
 
       let lastErrMsg = window.__lastNativeVerifyError || 'Could not extract HLS stream metadata';
       window.__lastNativeVerifyError = '';
@@ -8854,7 +9392,8 @@
                 url: cleanUrl,
                 forcedQuality: forcedQuality || '',
                 duration: requestedDurationSec || 0,
-                forceRefresh: true
+                forceRefresh: true,
+                ...(providerHint ? { provider: providerHint } : {})
               })
             });
             clearTimeout(timerId);
@@ -8878,6 +9417,8 @@
                 ok: true,
                 engine: 'SERVER_API',
                 provider: data.provider || '',
+                subServer: data.subServer || '',
+                kind: data.kind || '',
                 isDirectVideo: Boolean(data.isDirectVideo),
                 mimeType: data.mimeType || '',
                 cdnUrl: data.cdnUrl || '',
@@ -8885,9 +9426,10 @@
                 m3u8Url: rawPrimary,
                 qualities: Array.isArray(data.qualities) && data.qualities.length > 0 ? data.qualities : [effQ],
                 qualityLinks: data.qualityLinks && Object.keys(data.qualityLinks).length > 0 ? data.qualityLinks : { [effQ]: cleanUrl },
+                videoSources: data.videoSources && typeof data.videoSources === 'object' ? data.videoSources : undefined,
                 downloadQualities: Array.isArray(data.downloadQualities) && data.downloadQualities.length > 0 ? data.downloadQualities.map(dq => ({
                   ...dq,
-                  url: forcedQuality ? cleanUrl : (dq.url || cleanUrl)
+                  url: dq.url || cleanUrl
                 })) : [{ id: effQ, label: `${effQ} HD`, sizeMb: Number(data.sizeMb || 950), url: cleanUrl }],
                 audioTracks: Array.isArray(data.audioTracks) ? data.audioTracks : [],
                 duration: Number(data.duration || 0),
@@ -11102,6 +11644,7 @@
       const worldInput = document.getElementById('bulk-animeworld-links-input');
       const redflixInput = document.getElementById('bulk-redflix-links-input') || document.getElementById('bulk-episodes-redflix');
       const toonixInput = document.getElementById('bulk-toonix-links-input');
+      const ghostflixInput = document.getElementById('bulk-ghostflix-links-input');
 
       const saltLines = (saltInput && saltInput.value)
         ? saltInput.value.split('\n').map(l => l.trim()).filter(l => l.length > 0)
@@ -11115,8 +11658,11 @@
       const toonixLines = (toonixInput && toonixInput.value && window.isToonixMode)
         ? toonixInput.value.split('\n').map(l => l.trim()).filter(l => l.length > 0)
         : [];
+      const ghostflixLines = (ghostflixInput && ghostflixInput.value && window.isGhostFlixMode)
+        ? ghostflixInput.value.split('\n').map(l => l.trim()).filter(l => l.length > 0)
+        : [];
 
-      const totalLines = Math.max(saltLines.length, worldLines.length, redflixLines.length, toonixLines.length);
+      const totalLines = Math.max(saltLines.length, worldLines.length, redflixLines.length, toonixLines.length, ghostflixLines.length);
       if (totalLines === 0) {
         showToast('Please paste at least one episode link or path into the active bulk box!');
         return;
@@ -11130,11 +11676,13 @@
         const rawWorld = worldLines[i] || '';
         const rawRedflix = redflixLines[i] || '';
         const rawToonix = toonixLines[i] || '';
+        const rawGhostflix = ghostflixLines[i] || '';
 
         const saltUrl = rawSalt ? (typeof window.resolveAnimeSaltUrl === 'function' ? window.resolveAnimeSaltUrl(rawSalt) : rawSalt) : '';
         const worldUrl = rawWorld ? (typeof window.resolveAnimeWorldUrl === 'function' ? window.resolveAnimeWorldUrl(rawWorld) : rawWorld) : '';
         const redflixUrl = rawRedflix ? (typeof window.resolveRedFlixUrl === 'function' ? window.resolveRedFlixUrl(rawRedflix) : rawRedflix) : '';
         const toonixUrl = rawToonix ? (typeof window.resolveToonixUrl === 'function' ? window.resolveToonixUrl(rawToonix) : rawToonix) : '';
+        const ghostflixUrl = rawGhostflix ? (typeof window.resolveGhostFlixUrl === 'function' ? window.resolveGhostFlixUrl(rawGhostflix) : rawGhostflix) : '';
         const epNum = i + 1;
 
         let ep = activeSeason.episodes[i];
@@ -11218,10 +11766,31 @@
             ep.qualityLinks['1080p'] = toonixUrl;
           }
         }
+
+        // Apply GhostFlix if line provided or in pure GhostFlix mode
+        if (ghostflixUrl) {
+          ep.quinaryVideoUrl = ghostflixUrl;
+          ep.quinaryServerUrl = ghostflixUrl;
+          ep.ghostflixUrl = ghostflixUrl;
+          ep.isGhostFlix = true;
+          ep.isSmartHls = true;
+          if (!ep.quinaryQualityLinks) ep.quinaryQualityLinks = {};
+          ep.quinaryQualityLinks['1080p'] = ghostflixUrl;
+          ep.quinaryQualityLinks['720p'] = ghostflixUrl;
+          if (!ep.ghostflixQualityLinks) ep.ghostflixQualityLinks = {};
+          ep.ghostflixQualityLinks['1080p'] = ghostflixUrl;
+          ep.ghostflixQualityLinks['720p'] = ghostflixUrl;
+
+          if (!saltUrl && !worldUrl && !redflixUrl && !toonixUrl && window.isGhostFlixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode) {
+            ep.videoUrl = ghostflixUrl;
+            if (!ep.qualityLinks) ep.qualityLinks = {};
+            ep.qualityLinks['1080p'] = ghostflixUrl;
+          }
+        }
       }
 
       renderEpisodesList();
-      showToast(`Applied ${totalLines} episode links (Salt: ${saltLines.length}, World: ${worldLines.length}, RedFlix: ${redflixLines.length}, Toonix: ${toonixLines.length}) to ${activeSeason.seasonTitle || ('Season ' + (window.currentSeasonIdx + 1))}!`);
+      showToast(`Applied ${totalLines} episode links (Salt: ${saltLines.length}, World: ${worldLines.length}, RedFlix: ${redflixLines.length}, Toonix: ${toonixLines.length}, GhostFlix: ${ghostflixLines.length}) to ${activeSeason.seasonTitle || ('Season ' + (window.currentSeasonIdx + 1))}!`);
     };
 
     window.renderBulkVerifyErrorSummary = function(failedItems) {
@@ -11295,11 +11864,15 @@
         let redflixSuccess = true;
         let toonixAttempted = false;
         let toonixSuccess = true;
+        let ghostflixAttempted = false;
+        let ghostflixSuccess = true;
 
         const redflixBtn = card.querySelector('.btn-ep-verify-redflix') || card.querySelector('button[onclick*="verifyEpisodeRedFlix"]');
         const redflixInp = card.querySelector('.ep-redflix-input');
         const toonixBtn = card.querySelector('.btn-ep-verify-toonix') || card.querySelector('button[onclick*="verifyEpisodeToonix"]');
         const toonixInp = card.querySelector('.ep-toonix-input');
+        const ghostflixBtn = card.querySelector('.btn-ep-verify-ghostflix') || card.querySelector('button[onclick*="verifyEpisodeGhostFlix"]');
+        const ghostflixInp = card.querySelector('.ep-ghostflix-input');
 
         if (window.isAnimeSaltMode || (animeBtn && epInp)) {
           const hasUrl = Boolean(epInp && epInp.value.trim());
@@ -11345,8 +11918,19 @@
           }
         }
 
-        if (saltAttempted || worldAttempted || redflixAttempted || toonixAttempted) {
-          success = (saltAttempted ? saltSuccess : true) && (worldAttempted ? worldSuccess : true) && (redflixAttempted ? redflixSuccess : true) && (toonixAttempted ? toonixSuccess : true);
+        if (window.isGhostFlixMode || (ghostflixBtn && ghostflixInp)) {
+          const hasGhostFlixUrl = Boolean(ghostflixInp && ghostflixInp.value.trim());
+          if (hasGhostFlixUrl && ghostflixBtn && typeof window.verifyEpisodeGhostFlix === 'function') {
+            attempted = true;
+            ghostflixAttempted = true;
+            if (statusLabelEl) statusLabelEl.innerText = `Episode ${epIdx + 1}: Verifying GhostFlix Server 5 stream...`;
+            ghostflixSuccess = Boolean(await window.verifyEpisodeGhostFlix(ghostflixBtn, epIdx));
+            if (!ghostflixSuccess) reason = (reason ? reason + ' | ' : '') + (ep._lastVerifyError || 'GhostFlix extractor failed or timed out');
+          }
+        }
+
+        if (saltAttempted || worldAttempted || redflixAttempted || toonixAttempted || ghostflixAttempted) {
+          success = (saltAttempted ? saltSuccess : true) && (worldAttempted ? worldSuccess : true) && (redflixAttempted ? redflixSuccess : true) && (toonixAttempted ? toonixSuccess : true) && (ghostflixAttempted ? ghostflixSuccess : true);
         } else {
           const hasS1 = Array.from(card.querySelectorAll('.ep-s1-q-input')).some(inp => {
             const row = inp.closest('.server-q-row');
@@ -11505,6 +12089,8 @@
     window.clearBulkEpisodeInput = function() {
       const el = document.getElementById('bulk-season-links-input');
       if (el) el.value = '';
+      const ghEl = document.getElementById('bulk-ghostflix-links-input');
+      if (ghEl) ghEl.value = '';
       showToast('Bulk links cleared');
     };
 
@@ -12487,7 +13073,37 @@
           }
         }
 
-        if (!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && window.isSmartHlsMode) {
+        if (window.isGhostFlixMode) {
+          const ghostflixInp = card.querySelector('.ep-ghostflix-input');
+          const rawVal = ghostflixInp ? window.sanitizeAdminStreamUrl(ghostflixInp.value) : (ep.quinaryVideoUrl || ep.quinaryServerUrl || ep.ghostflixUrl || '');
+          const ghUrl = (rawVal && typeof window.resolveGhostFlixUrl === 'function')
+            ? window.resolveGhostFlixUrl(rawVal)
+            : rawVal;
+          if (ghostflixInp && ghostflixInp.value !== rawVal) ghostflixInp.value = rawVal;
+
+          if (ghUrl) {
+            ep.isGhostFlix = true;
+            ep.isSmartHls = true;
+            ep.quinaryVideoUrl = ghUrl;
+            ep.quinaryServerUrl = ghUrl;
+            ep.ghostflixUrl = ghUrl;
+            const prevGhQuals = (ep.ghostflixQualityLinks && Object.keys(ep.ghostflixQualityLinks).length > 0)
+              ? Object.keys(ep.ghostflixQualityLinks)
+              : ['1080p', '720p'];
+            const nextGhQMap = {};
+            prevGhQuals.forEach(q => { nextGhQMap[q] = ghUrl; });
+            ep.quinaryQualityLinks = nextGhQMap;
+            ep.ghostflixQualityLinks = nextGhQMap;
+
+            if (!ep.videoUrl && window.isGhostFlixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode) {
+              ep.videoUrl = ghUrl;
+              ep.qualityLinks = nextGhQMap;
+              if (hlsInp) hlsInp.value = ghUrl;
+            }
+          }
+        }
+
+        if (!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode && window.isSmartHlsMode) {
           const s1Links = {};
           card.querySelectorAll('.ep-s1-q-input').forEach(qInp => {
             const row = qInp.closest('.server-q-row');
@@ -13044,7 +13660,35 @@
               `;
             })() : ''}
 
-            ${(!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && window.isSmartHlsMode) ? (() => {
+            ${window.isGhostFlixMode ? (() => {
+              const epGhUrl = ep.quinaryVideoUrl || ep.quinaryServerUrl || ep.ghostflixUrl || (ep.quinaryQualityLinks && Object.values(ep.quinaryQualityLinks)[0]) || '';
+              return `
+                <div class="form-group" style="background:rgba(139,92,246,0.08); padding:14px; border-radius:12px; border:1px solid rgba(167,139,250,0.45); margin-top:10px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                    <label class="form-label" style="font-size:12px; font-weight:800; color:#DDD6FE; margin:0; display:flex; align-items:center; gap:6px;">
+                      <span style="font-size:14px;">👻</span> 👻 Server 5 Stream Link (6-Engine VOD / MP4)
+                      <span style="font-size:9px; background:rgba(124,58,237,0.25); color:#DDD6FE; border:1px solid rgba(167,139,250,0.6); padding:2px 8px; border-radius:4px; font-weight:800;">6-ENGINE</span>
+                    </label>
+                    <div style="display:flex; gap:8px;">
+                      <button type="button" class="btn-primary btn-ep-verify-ghostflix" onclick="verifyEpisodeGhostFlix(this, ${epIdx})" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:#7C3AED; border-color:#A78BFA;">
+                        <i class="fa-solid fa-play"></i> Verify Server 5
+                      </button>
+                      <button type="button" class="btn-secondary" onclick="clearEpisodeGhostFlix(this, ${epIdx})" title="Clear Server 5" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:5px; color:#A78BFA; border-color:rgba(167,139,250,0.35);">
+                        <i class="fa-solid fa-trash-can"></i>
+                      </button>
+                    </div>
+                  </div>
+                  <input type="text" class="input-control ep-ghostflix-input" value="${epGhUrl}" placeholder="Paste Server 5 watch URL (e.g. https://ghostflix.st/play?id=...)..." onchange="syncEpisodesFromDOM()" style="font-family:monospace; font-size:12px; height:36px; border-color:rgba(167,139,250,0.4);">
+                  <div class="ep-ghostflix-status" style="${(ep.isGhostFlix && ((ep.ghostflixDownloadQualities && ep.ghostflixDownloadQualities.length > 0) || (ep.ghostflixAudioTracks && ep.ghostflixAudioTracks.length > 0))) ? 'display:block;' : 'display:none;'} margin-top:8px;">
+                    ${(ep.isGhostFlix && ((ep.ghostflixDownloadQualities && ep.ghostflixDownloadQualities.length > 0) || (ep.ghostflixAudioTracks && ep.ghostflixAudioTracks.length > 0)) && typeof window.renderEpisodeGhostFlixStatusHtml === 'function')
+                      ? window.renderEpisodeGhostFlixStatusHtml(ep, epIdx, epGhUrl)
+                      : ''}
+                  </div>
+                </div>
+              `;
+            })() : ''}
+
+            ${(!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode && window.isSmartHlsMode) ? (() => {
               const s1Candidates = [
                 ep.qualityLinks,
                 ep.videoSources?.Default,
@@ -13831,6 +14475,7 @@
           isAnimeSalt: !!window.isAnimeSaltMode,
           isAnimeWorld: !!window.isAnimeWorldMode,
           isRedFlix: !!window.isRedFlixMode,
+          isGhostFlix: !!window.isGhostFlixMode,
           rating,
           year,
           country,
@@ -13847,9 +14492,9 @@
           qualityLinks: mainQualityLinks,
           videoSources: mainVideoSources,
           availableLanguages: configuredLangs.length > 0 ? configuredLangs : ['Hindi', 'English'],
-          videoLinks: (movieParts || []).filter(p => p && (typeof p === 'string' ? p.trim().length > 0 : Boolean((p.videoSources && Object.keys(p.videoSources).length > 0) || (p.qualityLinks && Object.keys(p.qualityLinks).length > 0) || p.videoUrl || p.secondaryVideoUrl || p.secondaryServerUrl || p.secondaryUrl || p.tertiaryVideoUrl || p.tertiaryServerUrl))).length > 0
-            ? (movieParts || []).filter(p => p && (typeof p === 'string' ? p.trim().length > 0 : Boolean((p.videoSources && Object.keys(p.videoSources).length > 0) || (p.qualityLinks && Object.keys(p.qualityLinks).length > 0) || p.videoUrl || p.secondaryVideoUrl || p.secondaryServerUrl || p.secondaryUrl || p.tertiaryVideoUrl || p.tertiaryServerUrl)))
-            : (firstVideoUrl ? [firstVideoUrl] : ((document.getElementById('movie-secondary-hls-url')?.value.trim()) ? [{ tertiaryVideoUrl: window.sanitizeAdminStreamUrl(document.getElementById('movie-secondary-hls-url')?.value) }] : ((document.getElementById('movie-tertiary-hls-url')?.value.trim()) ? [{ secondaryVideoUrl: window.sanitizeAdminStreamUrl(document.getElementById('movie-tertiary-hls-url')?.value) }] : []))),
+          videoLinks: (movieParts || []).filter(p => p && (typeof p === 'string' ? p.trim().length > 0 : Boolean((p.videoSources && Object.keys(p.videoSources).length > 0) || (p.qualityLinks && Object.keys(p.qualityLinks).length > 0) || p.videoUrl || p.secondaryVideoUrl || p.secondaryServerUrl || p.secondaryUrl || p.tertiaryVideoUrl || p.tertiaryServerUrl || p.quaternaryVideoUrl || p.quinaryVideoUrl || p.quinaryServerUrl || p.ghostflixUrl))).length > 0
+            ? (movieParts || []).filter(p => p && (typeof p === 'string' ? p.trim().length > 0 : Boolean((p.videoSources && Object.keys(p.videoSources).length > 0) || (p.qualityLinks && Object.keys(p.qualityLinks).length > 0) || p.videoUrl || p.secondaryVideoUrl || p.secondaryServerUrl || p.secondaryUrl || p.tertiaryVideoUrl || p.tertiaryServerUrl || p.quaternaryVideoUrl || p.quinaryVideoUrl || p.quinaryServerUrl || p.ghostflixUrl)))
+            : (firstVideoUrl ? [firstVideoUrl] : ((document.getElementById('movie-secondary-hls-url')?.value.trim()) ? [{ tertiaryVideoUrl: window.sanitizeAdminStreamUrl(document.getElementById('movie-secondary-hls-url')?.value) }] : ((document.getElementById('movie-tertiary-hls-url')?.value.trim()) ? [{ secondaryVideoUrl: window.sanitizeAdminStreamUrl(document.getElementById('movie-tertiary-hls-url')?.value) }] : ((document.getElementById('movie-ghostflix-url')?.value.trim()) ? [{ quinaryVideoUrl: window.resolveGhostFlixUrl(window.sanitizeAdminStreamUrl(document.getElementById('movie-ghostflix-url')?.value)) }] : [])))),
           seasonsData: compactSeasons,
           episodesList: lightweightEpisodes,
           trending: selectedRows.length > 0,
@@ -14010,6 +14655,58 @@
             }
           }
 
+          if (window.isGhostFlixMode) {
+            const rawGhostFlixMovieInput = window.sanitizeAdminStreamUrl(document.getElementById('movie-ghostflix-url')?.value || '');
+            const ghostFlixMovieUrl = (rawGhostFlixMovieInput && typeof window.resolveGhostFlixUrl === 'function')
+              ? window.resolveGhostFlixUrl(rawGhostFlixMovieInput)
+              : rawGhostFlixMovieInput;
+            if (ghostFlixMovieUrl) {
+              rawDoc.ghostflixUrl = ghostFlixMovieUrl;
+              rawDoc.quinaryVideoUrl = ghostFlixMovieUrl;
+              rawDoc.quinaryServerUrl = ghostFlixMovieUrl;
+              rawDoc.isGhostFlix = true;
+              if (window.extractedMovieGhostFlixDownloadQualities && window.extractedMovieGhostFlixDownloadQualities.length > 0) {
+                rawDoc.ghostflixDownloadQualities = window.extractedMovieGhostFlixDownloadQualities;
+                rawDoc.quinaryDownloadQualities = window.extractedMovieGhostFlixDownloadQualities;
+              }
+              if (window.extractedMovieGhostFlixSubServer) {
+                rawDoc.ghostflixSubServer = window.extractedMovieGhostFlixSubServer;
+              }
+              if (window.extractedMovieGhostFlixVideoSources && typeof window.extractedMovieGhostFlixVideoSources === 'object' && Object.keys(window.extractedMovieGhostFlixVideoSources).length > 0) {
+                rawDoc.ghostflixVideoSources = window.extractedMovieGhostFlixVideoSources;
+                rawDoc.quinaryVideoSources = window.extractedMovieGhostFlixVideoSources;
+              }
+              if (window.extractedMovieGhostFlixIsDirectVideo !== undefined) {
+                rawDoc.isDirectVideo = window.extractedMovieGhostFlixIsDirectVideo;
+              }
+              if (window.extractedMovieGhostFlixQualityLinks && Object.keys(window.extractedMovieGhostFlixQualityLinks).length > 0) {
+                const qMapPermanent = {};
+                Object.keys(window.extractedMovieGhostFlixQualityLinks).forEach(q => {
+                  qMapPermanent[q] = ghostFlixMovieUrl;
+                });
+                rawDoc.ghostflixQualityLinks = qMapPermanent;
+                rawDoc.quinaryQualityLinks = qMapPermanent;
+              } else {
+                rawDoc.ghostflixQualityLinks = { '1080p': ghostFlixMovieUrl, '720p': ghostFlixMovieUrl };
+                rawDoc.quinaryQualityLinks = { '1080p': ghostFlixMovieUrl, '720p': ghostFlixMovieUrl };
+              }
+              const verifiedGhostFlixLangs = (window.extractedMovieGhostFlixAudioTracks && window.extractedMovieGhostFlixAudioTracks.length > 0)
+                ? window.extractedMovieGhostFlixAudioTracks
+                : ['English'];
+              rawDoc.ghostflixAudioTracks = verifiedGhostFlixLangs;
+              rawDoc.quinaryAudioTracks = verifiedGhostFlixLangs;
+              if (!rawDoc.videoUrl) {
+                rawDoc.videoUrl = ghostFlixMovieUrl;
+                rawDoc.isSmartHls = !!window.isSmartHlsMode;
+                rawDoc.qualityLinks = rawDoc.ghostflixQualityLinks;
+                rawDoc.verifiedDownloadLanguages = verifiedGhostFlixLangs;
+                rawDoc.downloadAudioTracks = verifiedGhostFlixLangs;
+                rawDoc.audioTracks = verifiedGhostFlixLangs;
+                rawDoc.videoLinks = [ghostFlixMovieUrl];
+              }
+            }
+          }
+
           if (!window.isRedFlixMode) {
             // Box 2 (Streamtape, #movie-secondary-hls-url / .movie-s2-q-input) -> canonical Firestore tertiary* schema
             const movieStreamtapeUrl = window.sanitizeAdminStreamUrl(document.getElementById('movie-secondary-hls-url')?.value || '');
@@ -14133,6 +14830,33 @@
             }
             if (ep0.isDirectVideo !== undefined) rawDoc.isDirectVideo = ep0.isDirectVideo;
           }
+          const ep0QuinUrl = ep0?.quinaryVideoUrl || ep0?.quinaryServerUrl || ep0?.ghostflixUrl;
+          const ep0QuinLinks = ep0?.quinaryQualityLinks || ep0?.ghostflixQualityLinks;
+          if (ep0QuinUrl) {
+            rawDoc.quinaryVideoUrl = ep0QuinUrl;
+            rawDoc.quinaryServerUrl = ep0QuinUrl;
+          }
+          if (ep0QuinLinks && Object.keys(ep0QuinLinks).length > 0) {
+            rawDoc.quinaryQualityLinks = ep0QuinLinks;
+            rawDoc.ghostflixQualityLinks = ep0QuinLinks;
+          }
+          if (ep0?.isGhostFlix || ep0?.ghostflixUrl) {
+            rawDoc.isGhostFlix = true;
+            rawDoc.ghostflixUrl = ep0.ghostflixUrl || ep0QuinUrl;
+            if (ep0.ghostflixSubServer) rawDoc.ghostflixSubServer = ep0.ghostflixSubServer;
+            if (ep0.ghostflixAudioTracks || ep0.quinaryAudioTracks) {
+              rawDoc.ghostflixAudioTracks = ep0.ghostflixAudioTracks || ep0.quinaryAudioTracks;
+              rawDoc.quinaryAudioTracks = ep0.quinaryAudioTracks || ep0.ghostflixAudioTracks;
+            }
+            if (ep0.ghostflixDownloadQualities || ep0.quinaryDownloadQualities) {
+              rawDoc.ghostflixDownloadQualities = ep0.ghostflixDownloadQualities || ep0.quinaryDownloadQualities;
+              rawDoc.quinaryDownloadQualities = ep0.quinaryDownloadQualities || ep0.ghostflixDownloadQualities;
+            }
+            if (ep0.quinaryVideoSources || ep0.ghostflixVideoSources) {
+              rawDoc.quinaryVideoSources = ep0.quinaryVideoSources || ep0.ghostflixVideoSources;
+              rawDoc.ghostflixVideoSources = ep0.ghostflixVideoSources || ep0.quinaryVideoSources;
+            }
+          }
           const ep0VerifiedLangs = (ep0?.verifiedDownloadLanguages && ep0.verifiedDownloadLanguages.length > 0)
             ? ep0.verifiedDownloadLanguages
             : ((ep0?.downloadAudioTracks && ep0.downloadAudioTracks.length > 0)
@@ -14201,6 +14925,21 @@
             contentDoc.tertiaryServerQualityLinks = deleteField();
             contentDoc.tertiaryDownloadQualities = deleteField();
             contentDoc.tertiaryAudioTracks = deleteField();
+          }
+          if (!contentDoc.quinaryVideoUrl && !contentDoc.quinaryServerUrl && !contentDoc.quinaryQualityLinks) {
+            contentDoc.quinaryVideoUrl = deleteField();
+            contentDoc.quinaryServerUrl = deleteField();
+            contentDoc.quinaryQualityLinks = deleteField();
+            contentDoc.quinaryDownloadQualities = deleteField();
+            contentDoc.quinaryAudioTracks = deleteField();
+            contentDoc.quinaryVideoSources = deleteField();
+            contentDoc.ghostflixUrl = deleteField();
+            contentDoc.ghostflixQualityLinks = deleteField();
+            contentDoc.ghostflixAudioTracks = deleteField();
+            contentDoc.ghostflixDownloadQualities = deleteField();
+            contentDoc.ghostflixVideoSources = deleteField();
+            contentDoc.ghostflixSubServer = deleteField();
+            contentDoc.isGhostFlix = deleteField();
           }
         }
 

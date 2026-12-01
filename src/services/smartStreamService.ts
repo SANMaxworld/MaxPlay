@@ -11,6 +11,10 @@ import { NativeBridgeService } from "./nativeBridgeService";
 export interface CachedStreamMetadata {
   qualities?: string[];
   qualityLinks?: Record<string, string>;
+  videoSources?: Record<string, Record<string, string>>;
+  isDirectVideo?: boolean;
+  provider?: string;
+  subServer?: string;
   rawM3u8Url?: string;
   proxiedM3u8Url?: string;
   downloadQualities?: {
@@ -18,6 +22,9 @@ export interface CachedStreamMetadata {
     label: string;
     sizeMb: number;
     url?: string;
+    language?: string;
+    format?: string;
+    hevc?: boolean;
     bandwidth?: number;
   }[];
   audioTracks?: string[];
@@ -68,7 +75,30 @@ export function getRedFlixBaseDomain(): string {
 export function isRedFlixStream(url?: string): boolean {
   if (!url) return false;
   const lower = url.toLowerCase();
+  if (lower.includes("ghostflix.") || lower.includes("hakunaymatata.com") || lower.includes("stream.vidbolt.xyz")) {
+    return false;
+  }
   return lower.includes("redflix.") || lower.includes("rousav.tech") || lower.includes("vidbolt.") || /(\/play\?id=\d+)/.test(lower);
+}
+
+export function getGhostFlixBaseDomain(): string {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const saved = localStorage.getItem("maxplay_ghostflix_base_domain");
+      if (saved && saved.trim()) return saved.trim().replace(/\/+$/, "");
+    }
+  } catch {}
+  return "https://ghostflix.st";
+}
+
+export function isGhostFlixStream(url?: string): boolean {
+  if (!url) return false;
+  const lower = url.toLowerCase();
+  return (
+    lower.includes("ghostflix.") ||
+    lower.includes("hakunaymatata.com") ||
+    lower.includes("stream.vidbolt.xyz")
+  );
 }
 
 export function getToonixBaseDomain(): string {
@@ -148,6 +178,7 @@ export class SmartStreamService {
         lower.includes("as-cdn") ||
         lower.includes("zn-grid") ||
         lower.includes("toonix.") ||
+        lower.includes("ghostflix.") ||
         lower.includes("workers.dev/ep/") ||
         lower.includes("media.toonix.bond")
       ) {
@@ -199,10 +230,12 @@ export class SmartStreamService {
       lower.includes("zephyrix.org") ||
       lower.includes("zn-grid") ||
       lower.includes("redflix.") ||
+      lower.includes("ghostflix.") ||
       lower.includes("rousav.tech") ||
       lower.includes("vidbolt.st") ||
       lower.includes("vidbolt.xyz") ||
-      /(\/play\?id=\d+)/.test(lower) ||
+      lower.includes("stream.vidbolt.xyz") ||
+      /(\/play\?id=\d+|\/tv\/\d+|\/movie\/\d+)/.test(lower) ||
       lower.includes("toonix.") ||
       lower.includes("workers.dev/ep/") ||
       lower.includes("workers.dev/hx") ||
@@ -335,6 +368,14 @@ export class SmartStreamService {
           const saved = localStorage.getItem("maxplay_animesalt_base_domain");
           if (saved && saved.trim()) baseDomain = saved.trim().replace(/\/+$/, "");
         } catch {}
+        trimmed = `${baseDomain}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
+      } else if (
+        trimmed.startsWith("/tv/") ||
+        trimmed.startsWith("tv/") ||
+        trimmed.startsWith("/movie/") ||
+        trimmed.startsWith("movie/")
+      ) {
+        const baseDomain = getGhostFlixBaseDomain();
         trimmed = `${baseDomain}${trimmed.startsWith("/") ? "" : "/"}${trimmed}`;
       } else if (
         trimmed.startsWith("/play?") ||
@@ -690,7 +731,9 @@ export class SmartStreamService {
       lower.includes("rousav.tech") ||
       lower.includes("vidbolt.xyz") ||
       lower.includes("vidbolt.st") ||
-      lower.includes("redflix")
+      lower.includes("redflix") ||
+      lower.includes("ghostflix") ||
+      lower.includes("hakunaymatata")
     ) {
       return "https://vidbolt.st/";
     }
@@ -871,6 +914,7 @@ export class SmartStreamService {
         pickUrl(targetObj?.secondaryVideoUrl || item?.secondaryVideoUrl, targetObj?.secondaryQualityLinks || item?.secondaryQualityLinks) ||
         pickUrl(targetObj?.tertiaryVideoUrl || item?.tertiaryVideoUrl, targetObj?.tertiaryQualityLinks || item?.tertiaryQualityLinks) ||
         pickUrl(targetObj?.quaternaryVideoUrl || item?.quaternaryVideoUrl, targetObj?.quaternaryQualityLinks || item?.quaternaryQualityLinks) ||
+        pickUrl(targetObj?.quinaryVideoUrl || item?.quinaryVideoUrl, targetObj?.quinaryQualityLinks || item?.quinaryQualityLinks) ||
         (this.isExtractableSource(fallbackUrl) ? fallbackUrl : "");
 
       if (candidate) {
@@ -1668,19 +1712,21 @@ export class SmartStreamService {
       lowerUrl.includes("play.zephyrix.org") ||
       lowerUrl.includes("zephyrix.org") ||
       lowerUrl.includes("zn-grid");
+    const isGhostFlix = isGhostFlixStream(lowerUrl);
     const isRedFlix =
-      lowerUrl.includes("redflix.") ||
-      lowerUrl.includes("rousav.tech") ||
-      lowerUrl.includes("vidbolt.st") ||
-      lowerUrl.includes("vidbolt.xyz") ||
-      /(\/play\?id=\d+)/.test(lowerUrl);
+      !isGhostFlix &&
+      (lowerUrl.includes("redflix.") ||
+        lowerUrl.includes("rousav.tech") ||
+        lowerUrl.includes("vidbolt.st") ||
+        lowerUrl.includes("vidbolt.xyz") ||
+        /(\/play\?id=\d+)/.test(lowerUrl));
     const isToonix =
       lowerUrl.includes("toonix.") ||
       lowerUrl.includes("workers.dev") ||
       lowerUrl.includes("media.toonix.bond");
 
     // 1.1 Priority Tier (Android APK): Run high-speed Native Kotlin Scraper directly on device (Zero CORS)
-    // for ALL servers (Server 1 VOE, Server 2 Streamtape, Server 3 Byse/Filemoon, and AnimeSalt).
+    // for ALL servers (Server 1 VOE, Server 2 Streamtape, Server 3 RedFlix, Server 4 Toonix, and Server 5 GhostFlix).
     // Uses a generous timeout on cold start so Kotlin's native 4-thread PoW + fast mirror scraper completes
     // instead of getting abandoned prematurely into slow single-threaded JS fallback.
     if (isKotlinApp) {
@@ -1694,13 +1740,17 @@ export class SmartStreamService {
           new Promise<null>((resolve) => setTimeout(() => resolve(null), nativeTimeoutMs)),
         ]);
         if (nativeRes && nativeRes.ok && nativeRes.m3u8Url) {
-          const ttlMs = isStreamtape ? 30 * 60 * 1000 : (isAnimeSalt || isAnimeWorld || isRedFlix || isToonix ? 25 * 60 * 1000 : 170 * 60 * 1000);
+          const ttlMs = isStreamtape ? 30 * 60 * 1000 : (isAnimeSalt || isAnimeWorld || isRedFlix || isToonix || isGhostFlix ? 25 * 60 * 1000 : 170 * 60 * 1000);
           const expiresAt = Date.now() + ttlMs;
           const refHeader = nativeRes.headers?.Referer || nativeRes.headers?.referer || this.resolveEmbedReferer(trimmed);
           this.registerStreamHostReferer(nativeRes.m3u8Url, refHeader);
           const metaPayload: CachedStreamMetadata = {
             qualities: nativeRes.qualities,
             qualityLinks: nativeRes.qualityLinks,
+            videoSources: nativeRes.isDirectVideo ? nativeRes.videoSources : undefined,
+            isDirectVideo: nativeRes.isDirectVideo,
+            provider: nativeRes.provider,
+            subServer: nativeRes.subServer,
             rawM3u8Url: nativeRes.m3u8Url,
             downloadQualities: nativeRes.downloadQualities,
             audioTracks: nativeRes.audioTracks,
@@ -1726,7 +1776,7 @@ export class SmartStreamService {
     // 2. Call backend proxy endpoint (skip inside local Android APK where /api/extract-stream is an offline stub returning ok:false)
     if (!isKotlinApp) try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), isByseOrFilemoon || isStreamtape ? 15000 : 8000);
+      const timeoutId = setTimeout(() => controller.abort(), isByseOrFilemoon || isStreamtape || isGhostFlix ? 15000 : 8000);
 
       const response = await fetch("/api/extract-stream", {
         method: "POST",
@@ -1737,7 +1787,8 @@ export class SmartStreamService {
         body: JSON.stringify({
           url: trimmed,
           forceRefresh: options.forceRefresh === true,
-          fast: true
+          fast: true,
+          ...(isGhostFlix ? { provider: "GHOSTFLIX", allowHevc: false } : {})
         })
       });
       clearTimeout(timeoutId);
@@ -1749,6 +1800,7 @@ export class SmartStreamService {
           result.isDirectVideo ||
           result.provider === "STREAMTAPE" ||
           (result.provider === "TOONIX" && result.tier === "DIRECT_MP4") ||
+          (result.provider === "GHOSTFLIX" && result.kind === "mp4") ||
           (result.m3u8Url && String(result.m3u8Url).includes("/api/stream-proxy")) ||
           (result.m3u8Url && String(result.m3u8Url).includes("/hx?d="))
         );
@@ -1769,6 +1821,10 @@ export class SmartStreamService {
             const meta: CachedStreamMetadata = {
               qualities: result.qualities,
               qualityLinks: isKotlinApp && !isDirectMp4Stream ? (result.rawQualityLinks || result.qualityLinks) : result.qualityLinks,
+              videoSources: isDirectMp4Stream ? result.videoSources : undefined,
+              isDirectVideo: isDirectMp4Stream,
+              provider: result.provider,
+              subServer: result.subServer,
               rawM3u8Url: result.rawM3u8Url || chosenM3u8,
               proxiedM3u8Url: result.m3u8Url,
               downloadQualities: result.downloadQualities,
@@ -1920,7 +1976,7 @@ export class SmartStreamService {
     }
 
     // 3.6 If backend proxy failed or timed out on VOE / Server 1, try client-side VOE extractor
-    if (!isByseOrFilemoon && !isStreamtape && !isAnimeSalt && !isAnimeWorld && !isRedFlix && !isToonix) {
+    if (!isByseOrFilemoon && !isStreamtape && !isAnimeSalt && !isAnimeWorld && !isRedFlix && !isToonix && !isGhostFlix) {
       const clientVoe = await this.extractVoeClientSide(trimmed);
       if (clientVoe.ok && clientVoe.m3u8Url) {
         const ttlMs = 170 * 60 * 1000;
@@ -2191,6 +2247,9 @@ export class SmartStreamService {
       lower.includes("workers.dev/ep/") ||
       lower.includes("workers.dev/hx") ||
       lower.includes("media.toonix.bond/d?") ||
+      lower.includes("proxy.vidbolt.xyz/m/") ||
+      lower.includes("stream.vidbolt.xyz/v/") ||
+      lower.includes("hakunaymatata.com") ||
       /[?&](t|token|exp|expires|asn|sig|signature)=/i.test(lower)
     );
   }

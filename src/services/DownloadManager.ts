@@ -18,7 +18,8 @@ export interface DownloadTask {
   secondaryVideoUrl?: string;
   tertiaryVideoUrl?: string;
   quaternaryVideoUrl?: string;
-  selectedServer?: 'server1' | 'server2' | 'server3' | 'server4';
+  quinaryVideoUrl?: string;
+  selectedServer?: 'server1' | 'server2' | 'server3' | 'server4' | 'server5';
   status: 'queued' | 'downloading' | 'paused' | 'completed' | 'failed';
   bytesDownloaded: number;
   totalBytes: number;
@@ -193,7 +194,8 @@ class DownloadManagerService {
     secondaryVideoUrl?: string;
     tertiaryVideoUrl?: string;
     quaternaryVideoUrl?: string;
-    selectedServer?: 'server1' | 'server2' | 'server3' | 'server4';
+    quinaryVideoUrl?: string;
+    selectedServer?: 'server1' | 'server2' | 'server3' | 'server4' | 'server5';
     estimatedBytes?: number;
   }): DownloadTask {
     const storageKey = this.buildStorageKey(params);
@@ -242,6 +244,7 @@ class DownloadManagerService {
       secondaryVideoUrl: params.secondaryVideoUrl,
       tertiaryVideoUrl: params.tertiaryVideoUrl,
       quaternaryVideoUrl: params.quaternaryVideoUrl,
+      quinaryVideoUrl: params.quinaryVideoUrl,
       selectedServer: params.selectedServer || 'server1',
       status: hasActiveDownload ? 'queued' : 'downloading',
       bytesDownloaded: initialBytes,
@@ -358,13 +361,29 @@ class DownloadManagerService {
           });
           if (res && res.streamUrl && !res.isEmbed) {
             const cachedMeta = SmartStreamService.getCachedStreamMeta(trimmed);
+            let chosenUrl = res.streamUrl;
+            // If direct MP4 matrix (e.g. Callisto) has language x quality map, match requested language & quality
+            if (cachedMeta?.isDirectVideo && cachedMeta?.videoSources && task.language) {
+              const vs = cachedMeta.videoSources;
+              const matchedLangKey =
+                Object.keys(vs).find((l) => l.toLowerCase() === task.language!.toLowerCase()) ||
+                Object.keys(vs).find((l) =>
+                  ClientHlsDownloader.matchesTargetLanguage({ name: l, language: l, friendly: l }, task.language!)
+                );
+              const qMap = matchedLangKey ? vs[matchedLangKey] : null;
+              if (qMap && typeof qMap === 'object') {
+                const matchedDirect =
+                  SmartStreamService.selectSourceUrlForQuality(chosenUrl, qMap, task.quality).chosenUrl;
+                if (matchedDirect) chosenUrl = matchedDirect;
+              }
+            }
             return {
-              streamUrl: res.streamUrl,
+              streamUrl: chosenUrl,
               refererUrl:
                 cachedMeta?.referer ||
                 cachedMeta?.headers?.Referer ||
                 baseReferer ||
-                SmartStreamService.resolveEmbedReferer(res.streamUrl),
+                SmartStreamService.resolveEmbedReferer(chosenUrl),
             };
           }
         } catch (err) {
@@ -382,6 +401,7 @@ class DownloadManagerService {
       secondaryVideoUrl: task.secondaryVideoUrl,
       tertiaryVideoUrl: task.tertiaryVideoUrl,
       quaternaryVideoUrl: task.quaternaryVideoUrl,
+      quinaryVideoUrl: task.quinaryVideoUrl,
       selectedServer: task.selectedServer,
       preferFallbackRotationIndex: rotationIdx,
     });
@@ -463,7 +483,7 @@ class DownloadManagerService {
       if (backupResolved) return backupResolved;
     }
 
-    throw new Error('Failed to extract playable stream from Server 1, Server 2, Server 3, or Server 4');
+    throw new Error('Failed to extract playable stream from Server 1, Server 2, Server 3, Server 4, or Server 5');
   }
 
   private async executeTask(task: DownloadTask) {

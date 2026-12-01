@@ -96,6 +96,21 @@ export interface ContentItem {
   quaternaryVideoUrl?: string;
   quaternaryServerUrl?: string;
   quaternaryQualityLinks?: Record<string, string>;
+  // 👻 NEW: GhostFlix Server 5 Production Properties (Additive & Non-Breaking)
+  isGhostFlix?: boolean;
+  ghostflixUrl?: string;
+  ghostflixBaseDomain?: string;
+  ghostflixSubServer?: string;
+  ghostflixQualityLinks?: Record<string, string>;
+  ghostflixAudioTracks?: string[];
+  ghostflixDownloadQualities?: any[];
+  ghostflixVideoSources?: Record<string, Record<string, string>>;
+  quinaryVideoUrl?: string;
+  quinaryServerUrl?: string;
+  quinaryQualityLinks?: Record<string, string>;
+  quinaryVideoSources?: Record<string, Record<string, string>>;
+  quinaryAudioTracks?: string[];
+  quinaryDownloadQualities?: any[];
   isSmartHls?: boolean;
   qualityLinks?: Record<string, string>;
   secondaryQualityLinks?: Record<string, string>;
@@ -163,6 +178,21 @@ export interface Episode {
   quaternaryVideoUrl?: string;
   quaternaryServerUrl?: string;
   quaternaryQualityLinks?: Record<string, string>;
+  // 👻 NEW: GhostFlix Server 5 Production Properties (Additive & Non-Breaking)
+  isGhostFlix?: boolean;
+  ghostflixUrl?: string;
+  ghostflixBaseDomain?: string;
+  ghostflixSubServer?: string;
+  ghostflixQualityLinks?: Record<string, string>;
+  ghostflixAudioTracks?: string[];
+  ghostflixDownloadQualities?: any[];
+  ghostflixVideoSources?: Record<string, Record<string, string>>;
+  quinaryVideoUrl?: string;
+  quinaryServerUrl?: string;
+  quinaryQualityLinks?: Record<string, string>;
+  quinaryVideoSources?: Record<string, Record<string, string>>;
+  quinaryAudioTracks?: string[];
+  quinaryDownloadQualities?: any[];
   isSmartHls?: boolean;
   qualityLinks?: Record<string, string>;
   secondaryQualityLinks?: Record<string, string>;

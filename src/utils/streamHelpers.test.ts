@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   classifyStreamProvider,
   isDirectProgressiveStreamUrl,
+  isHlsManifestUrl,
   buildDirectStreamProxyUrl,
   orderDownloadCandidateUrls,
   sanitizeByseMasterM3u8,
@@ -135,6 +136,28 @@ describe('streamHelpers', () => {
     assert.equal(
       inferProgressiveVideoMimeType('https://cdn.example.com/Movie.1080p.mkv?token=1'),
       'video/x-matroska'
+    );
+  });
+
+  it('classifies GhostFlix Server 5 URLs before RedFlix and protects HLS vs MP4 manifests', () => {
+    assert.equal(classifyStreamProvider('https://ghostflix.st/play?id=84773&type=tv&s=1&e=1'), 'GHOSTFLIX');
+    assert.equal(classifyStreamProvider('https://macdn.hakunaymatata.com/animekai/movie.mp4?Expires=999'), 'GHOSTFLIX');
+    assert.equal(classifyStreamProvider('https://stream.vidbolt.xyz/v/abc123'), 'GHOSTFLIX');
+    assert.equal(classifyStreamProvider('https://toonix.bond/watch/solo-leveling-1x1'), 'TOONIX');
+    assert.notEqual(classifyStreamProvider('https://redflix.st/play?id=1311031&type=movie'), 'GHOSTFLIX');
+
+    assert.equal(isHlsManifestUrl('https://proxy.vidbolt.xyz/m/abc123'), true);
+    assert.equal(isHlsManifestUrl('https://stream.vidbolt.xyz/v/abc123'), true);
+    assert.equal(isHlsManifestUrl('https://proxy.vidbolt.xyz/s/seg1.mp4'), false);
+    assert.equal(isDirectProgressiveStreamUrl('https://proxy.vidbolt.xyz/s/seg1.mp4'), false);
+
+    assert.deepEqual(
+      orderDownloadCandidateUrls({
+        videoUrl: 'https://voe.sx/a',
+        quinaryVideoUrl: 'https://ghostflix.st/play?id=127532&type=tv&s=1&e=1',
+        selectedServer: 'server5',
+      }),
+      ['https://ghostflix.st/play?id=127532&type=tv&s=1&e=1', 'https://voe.sx/a']
     );
   });
 });

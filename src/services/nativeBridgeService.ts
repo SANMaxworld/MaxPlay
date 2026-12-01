@@ -15,6 +15,10 @@ export interface NativeScrapeResult {
   m3u8Url?: string;
   qualities?: string[];
   qualityLinks?: Record<string, string>;
+  videoSources?: Record<string, Record<string, string>>;
+  isDirectVideo?: boolean;
+  provider?: string;
+  subServer?: string;
   downloadQualities?: {
     id: string;
     label: string;
@@ -961,6 +965,13 @@ export class NativeBridgeService {
           m3u8Url: masterUrl,
           qualities: meta.qualities,
           qualityLinks: meta.qualityLinks,
+          videoSources:
+            scrapeData.videoSources && typeof scrapeData.videoSources === 'object'
+              ? scrapeData.videoSources
+              : undefined,
+          isDirectVideo: Boolean(scrapeData.isDirectVideo) || isDirectMp4Master,
+          provider: scrapeData.provider || undefined,
+          subServer: scrapeData.subServer || undefined,
           downloadQualities: meta.downloadQualities,
           audioTracks: meta.audioTracks,
           duration: meta.duration,

@@ -717,7 +717,7 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
   const [isAllEpisodesModalOpen, setIsAllEpisodesModalOpen] = useState<boolean>(false);
   const [isAutoNextEnabled, setIsAutoNextEnabled] = useState<boolean>(true);
   const [showDetails, setShowDetails] = useState(false);
-  const [selectedServer, setSelectedServer] = useState<'server1' | 'server2' | 'server3' | 'server4'>('server1');
+  const [selectedServer, setSelectedServer] = useState<'server1' | 'server2' | 'server3' | 'server4' | 'server5'>('server1');
   const [isSynopsisExpanded, setIsSynopsisExpanded] = useState(false);
   const [isLanguageModalOpen, setIsLanguageModalOpen] = useState(false);
   const [isQualityModalOpen, setIsQualityModalOpen] = useState(false);
@@ -728,17 +728,19 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
   const [s2DiscoveredAudioTracks, setS2DiscoveredAudioTracks] = useState<string[]>([]);
   const [s3DiscoveredAudioTracks, setS3DiscoveredAudioTracks] = useState<string[]>([]);
   const [s4DiscoveredAudioTracks, setS4DiscoveredAudioTracks] = useState<string[]>([]);
+  const [s5DiscoveredAudioTracks, setS5DiscoveredAudioTracks] = useState<string[]>([]);
   const [discoveredQualities, setDiscoveredQualities] = useState<string[]>([]);
   const [s1DiscoveredQualities, setS1DiscoveredQualities] = useState<string[]>([]);
   const [s2DiscoveredQualities, setS2DiscoveredQualities] = useState<string[]>([]);
   const [s3DiscoveredQualities, setS3DiscoveredQualities] = useState<string[]>([]);
   const [s4DiscoveredQualities, setS4DiscoveredQualities] = useState<string[]>([]);
+  const [s5DiscoveredQualities, setS5DiscoveredQualities] = useState<string[]>([]);
   const lastUserSelectedLangRef = useRef<string>('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [catalogItems, setCatalogItems] = useState<ContentItem[]>([]);
 
   // Remembered Server Selection helper
-  const handleSelectServer = (srv: 'server1' | 'server2' | 'server3' | 'server4') => {
+  const handleSelectServer = (srv: 'server1' | 'server2' | 'server3' | 'server4' | 'server5') => {
     saveProgressNow(playbackPosition, false, true);
     setSelectedServer(srv);
     setUserInitiatedPlayTrigger(Date.now());
@@ -832,6 +834,35 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       )) ||
       (Array.isArray(content.seasonsData) && content.seasonsData.some((s: any) => s.episodes?.some((e: any) => e?.isToonix || e?.toonixUrl || e?.quaternaryVideoUrl || e?.quaternaryServerUrl)))
     );
+    const hasS5 = Boolean(
+      isValidStreamUrl((content as any).quinaryVideoUrl) ||
+      isValidStreamUrl((content as any).quinaryServerUrl) ||
+      isValidStreamUrl((content as any).ghostflixUrl) ||
+      isValidStreamUrl((content as any).quinaryUrl) ||
+      Object.keys(extractValidQualityLinksMap((content as any).quinaryQualityLinks, (content as any).quinaryServerQualityLinks, (content as any).ghostflixQualityLinks)).length > 0 ||
+      hasAnyValidLinkInSources((content as any).quinaryVideoSources) ||
+      hasAnyValidLinkInSources((content as any).ghostflixVideoSources) ||
+      (content as any).isGhostFlix ||
+      isValidStreamUrl((ep0 as any)?.quinaryServerUrl) ||
+      isValidStreamUrl((ep0 as any)?.quinaryVideoUrl) ||
+      isValidStreamUrl((ep0 as any)?.ghostflixUrl) ||
+      isValidStreamUrl((ep0 as any)?.quinaryUrl) ||
+      (ep0 as any)?.isGhostFlix ||
+      Object.keys(extractValidQualityLinksMap((ep0 as any)?.quinaryServerQualityLinks, (ep0 as any)?.quinaryQualityLinks, (ep0 as any)?.ghostflixQualityLinks)).length > 0 ||
+      hasAnyValidLinkInSources((ep0 as any)?.quinaryVideoSources) ||
+      hasAnyValidLinkInSources((ep0 as any)?.ghostflixVideoSources) ||
+      (content.videoLinks && content.videoLinks.some((p: any) =>
+        typeof p === 'object' &&
+        Boolean(
+          isValidStreamUrl(p?.quinaryVideoUrl) ||
+          isValidStreamUrl(p?.quinaryServerUrl) ||
+          isValidStreamUrl(p?.ghostflixUrl) ||
+          isValidStreamUrl(p?.quinaryUrl) ||
+          p?.isGhostFlix
+        )
+      )) ||
+      (Array.isArray(content.seasonsData) && content.seasonsData.some((s: any) => s.episodes?.some((e: any) => e?.isGhostFlix || e?.ghostflixUrl || e?.quinaryVideoUrl || e?.quinaryServerUrl)))
+    );
 
     const isAnimeSaltUpload = Boolean(
       content.isAnimeSalt ||
@@ -872,7 +903,9 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
 
     try {
       const savedPref = (content?.id && localStorage.getItem(`maxplay_server_${content.id}`)) || localStorage.getItem('maxplay_preferred_server');
-      if (savedPref === 'server4' && hasS4) {
+      if (savedPref === 'server5' && hasS5) {
+        setSelectedServer('server5');
+      } else if (savedPref === 'server4' && hasS4) {
         setSelectedServer('server4');
       } else if (savedPref === 'server2' && canUseS2) {
         setSelectedServer('server2');
@@ -884,11 +917,13 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
         setSelectedServer('server3');
       } else if (hasS4) {
         setSelectedServer('server4');
+      } else if (hasS5) {
+        setSelectedServer('server5');
       } else {
         setSelectedServer('server1');
       }
     } catch {
-      setSelectedServer(canUseS1 ? 'server1' : (canUseS2 ? 'server2' : (hasS3 ? 'server3' : (hasS4 ? 'server4' : 'server1'))));
+      setSelectedServer(canUseS1 ? 'server1' : (canUseS2 ? 'server2' : (hasS3 ? 'server3' : (hasS4 ? 'server4' : (hasS5 ? 'server5' : 'server1')))));
     }
   }, [content?.id, externalSeasons]);
 
@@ -1629,6 +1664,9 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
   let quaternaryServerUrl = '';
   let quaternaryServerQualityLinks: Record<string, string> = {};
   let quaternaryVideoSources: Record<string, any> = {};
+  let quinaryServerUrl = '';
+  let quinaryServerQualityLinks: Record<string, string> = {};
+  let quinaryVideoSources: Record<string, any> = {};
 
   if (isSeries && !isMovie && currentEpisode) {
     const epExtraParts = Array.isArray(currentEpisode.videoLinks) ? currentEpisode.videoLinks : [];
@@ -1679,6 +1717,24 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       );
       if (extraPartObj.quaternaryVideoSources && typeof extraPartObj.quaternaryVideoSources === 'object') {
         quaternaryVideoSources = extraPartObj.quaternaryVideoSources;
+      }
+
+      quinaryServerQualityLinks = extractNonEmptyQualityMap(
+        extraPartObj.quinaryServerQualityLinks,
+        extraPartObj.quinaryQualityLinks,
+        extraPartObj.ghostflixQualityLinks
+      );
+      quinaryServerUrl = firstNonEmptyUrl(
+        quinaryServerQualityLinks,
+        extraPartObj.quinaryServerUrl,
+        extraPartObj.quinaryVideoUrl,
+        extraPartObj.ghostflixUrl,
+        extraPartObj.quinaryUrl
+      );
+      if (extraPartObj.quinaryVideoSources && typeof extraPartObj.quinaryVideoSources === 'object') {
+        quinaryVideoSources = extraPartObj.quinaryVideoSources;
+      } else if (extraPartObj.ghostflixVideoSources && typeof extraPartObj.ghostflixVideoSources === 'object') {
+        quinaryVideoSources = extraPartObj.ghostflixVideoSources;
       }
     } else {
       secondaryServerQualityLinks = extractNonEmptyQualityMap(
@@ -1763,6 +1819,38 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       );
       if ((currentEpisode as any).quaternaryVideoSources && typeof (currentEpisode as any).quaternaryVideoSources === 'object') {
         quaternaryVideoSources = (currentEpisode as any).quaternaryVideoSources;
+      }
+
+      quinaryServerQualityLinks = extractNonEmptyQualityMap(
+        (currentEpisode as any).quinaryServerQualityLinks,
+        (currentEpisode as any).quinaryQualityLinks,
+        (currentEpisode as any).ghostflixQualityLinks,
+        (epPart0 as any)?.quinaryServerQualityLinks,
+        (epPart0 as any)?.quinaryQualityLinks,
+        (epPart0 as any)?.ghostflixQualityLinks,
+        (content as any).quinaryServerQualityLinks,
+        (content as any).quinaryQualityLinks,
+        (content as any).ghostflixQualityLinks
+      );
+      quinaryServerUrl = firstNonEmptyUrl(
+        quinaryServerQualityLinks,
+        (currentEpisode as any).quinaryServerUrl,
+        (currentEpisode as any).quinaryVideoUrl,
+        (currentEpisode as any).ghostflixUrl,
+        (currentEpisode as any).quinaryUrl,
+        (epPart0 as any)?.quinaryServerUrl,
+        (epPart0 as any)?.quinaryVideoUrl,
+        (epPart0 as any)?.ghostflixUrl,
+        (epPart0 as any)?.quinaryUrl,
+        (content as any).quinaryServerUrl,
+        (content as any).quinaryVideoUrl,
+        (content as any).ghostflixUrl,
+        (content as any).quinaryUrl
+      );
+      if ((currentEpisode as any).quinaryVideoSources && typeof (currentEpisode as any).quinaryVideoSources === 'object') {
+        quinaryVideoSources = (currentEpisode as any).quinaryVideoSources;
+      } else if ((currentEpisode as any).ghostflixVideoSources && typeof (currentEpisode as any).ghostflixVideoSources === 'object') {
+        quinaryVideoSources = (currentEpisode as any).ghostflixVideoSources;
       }
     }
   } else {
@@ -1881,6 +1969,49 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       } else if ((content as any).quaternaryVideoSources && typeof (content as any).quaternaryVideoSources === 'object') {
         quaternaryVideoSources = (content as any).quaternaryVideoSources;
       }
+
+      quinaryServerQualityLinks = extractNonEmptyQualityMap(
+        (activeMoviePart as any).quinaryServerQualityLinks,
+        (activeMoviePart as any).quinaryQualityLinks,
+        (activeMoviePart as any).ghostflixQualityLinks,
+        (contentPart0 as any)?.quinaryServerQualityLinks,
+        (contentPart0 as any)?.quinaryQualityLinks,
+        (contentPart0 as any)?.ghostflixQualityLinks,
+        (moviePart0 as any)?.quinaryServerQualityLinks,
+        (moviePart0 as any)?.quinaryQualityLinks,
+        (moviePart0 as any)?.ghostflixQualityLinks,
+        (content as any).quinaryServerQualityLinks,
+        (content as any).quinaryQualityLinks,
+        (content as any).ghostflixQualityLinks
+      );
+      quinaryServerUrl = firstNonEmptyUrl(
+        quinaryServerQualityLinks,
+        (activeMoviePart as any).quinaryServerUrl,
+        (activeMoviePart as any).quinaryVideoUrl,
+        (activeMoviePart as any).ghostflixUrl,
+        (activeMoviePart as any).quinaryUrl,
+        (contentPart0 as any)?.quinaryServerUrl,
+        (contentPart0 as any)?.quinaryVideoUrl,
+        (contentPart0 as any)?.ghostflixUrl,
+        (contentPart0 as any)?.quinaryUrl,
+        (moviePart0 as any)?.quinaryServerUrl,
+        (moviePart0 as any)?.quinaryVideoUrl,
+        (moviePart0 as any)?.ghostflixUrl,
+        (moviePart0 as any)?.quinaryUrl,
+        (content as any).quinaryServerUrl,
+        (content as any).quinaryVideoUrl,
+        (content as any).ghostflixUrl,
+        (content as any).quinaryUrl
+      );
+      if ((activeMoviePart as any).quinaryVideoSources && typeof (activeMoviePart as any).quinaryVideoSources === 'object') {
+        quinaryVideoSources = (activeMoviePart as any).quinaryVideoSources;
+      } else if ((activeMoviePart as any).ghostflixVideoSources && typeof (activeMoviePart as any).ghostflixVideoSources === 'object') {
+        quinaryVideoSources = (activeMoviePart as any).ghostflixVideoSources;
+      } else if ((content as any).quinaryVideoSources && typeof (content as any).quinaryVideoSources === 'object') {
+        quinaryVideoSources = (content as any).quinaryVideoSources;
+      } else if ((content as any).ghostflixVideoSources && typeof (content as any).ghostflixVideoSources === 'object') {
+        quinaryVideoSources = (content as any).ghostflixVideoSources;
+      }
     } else {
       secondaryServerQualityLinks = extractNonEmptyQualityMap(
         (content as any).secondaryServerQualityLinks,
@@ -1927,6 +2058,24 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       if ((content as any).quaternaryVideoSources && typeof (content as any).quaternaryVideoSources === 'object') {
         quaternaryVideoSources = (content as any).quaternaryVideoSources;
       }
+
+      quinaryServerQualityLinks = extractNonEmptyQualityMap(
+        (content as any).quinaryServerQualityLinks,
+        (content as any).quinaryQualityLinks,
+        (content as any).ghostflixQualityLinks
+      );
+      quinaryServerUrl = firstNonEmptyUrl(
+        quinaryServerQualityLinks,
+        (content as any).quinaryServerUrl,
+        (content as any).quinaryVideoUrl,
+        (content as any).ghostflixUrl,
+        (content as any).quinaryUrl
+      );
+      if ((content as any).quinaryVideoSources && typeof (content as any).quinaryVideoSources === 'object') {
+        quinaryVideoSources = (content as any).quinaryVideoSources;
+      } else if ((content as any).ghostflixVideoSources && typeof (content as any).ghostflixVideoSources === 'object') {
+        quinaryVideoSources = (content as any).ghostflixVideoSources;
+      }
     }
   }
 
@@ -1963,13 +2112,15 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
   let hasValidS2 = false;
   let hasValidS3 = false;
   let hasValidS4 = false;
-  const availableServers: ('server1' | 'server2' | 'server3' | 'server4')[] = [];
+  let hasValidS5 = false;
+  const availableServers: ('server1' | 'server2' | 'server3' | 'server4' | 'server5')[] = [];
 
   if (!offlineVideoUrl) {
     let cleanS1QualityLinks = extractValidQualityLinksMap(playerQualityLinks);
     let cleanS2QualityLinks = extractValidQualityLinksMap(secondaryServerQualityLinks);
     const cleanS3QualityLinks = extractValidQualityLinksMap(tertiaryServerQualityLinks);
     const cleanS4QualityLinks = extractValidQualityLinksMap(quaternaryServerQualityLinks);
+    const cleanS5QualityLinks = extractValidQualityLinksMap(quinaryServerQualityLinks);
 
     const currentEpAny = currentEpisode as any;
     const isAnimeSaltUpload = Boolean(
@@ -1994,6 +2145,16 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       quaternaryServerUrl ||
       Object.keys(cleanS4QualityLinks).length > 0 ||
       (Array.isArray(content.seasonsData) && content.seasonsData.some((s: any) => s.episodes?.some((e: any) => e?.isToonix || e?.toonixUrl || e?.quaternaryVideoUrl || e?.quaternaryServerUrl)))
+    );
+    const isGhostFlixUpload = Boolean(
+      (content as any).isGhostFlix ||
+      currentEpAny?.isGhostFlix ||
+      (content as any).ghostflixUrl ||
+      currentEpAny?.ghostflixUrl ||
+      quinaryServerUrl ||
+      Object.keys(cleanS5QualityLinks).length > 0 ||
+      hasAnyValidLinkInSources(quinaryVideoSources) ||
+      (Array.isArray(content.seasonsData) && content.seasonsData.some((s: any) => s.episodes?.some((e: any) => e?.isGhostFlix || e?.ghostflixUrl || e?.quinaryVideoUrl || e?.quinaryServerUrl)))
     );
 
     if (isAnimeContent) {
@@ -2043,6 +2204,12 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
         hasAnyValidLinkInSources(quaternaryVideoSources) ||
         isToonixUpload
       );
+      hasValidS5 = Boolean(
+        isValidStreamUrl(quinaryServerUrl) ||
+        Object.keys(cleanS5QualityLinks).length > 0 ||
+        hasAnyValidLinkInSources(quinaryVideoSources) ||
+        isGhostFlixUpload
+      );
     } else {
       hasValidS1 = Boolean(
         isValidStreamUrl(playerVideoUrl) ||
@@ -2065,15 +2232,23 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
         hasAnyValidLinkInSources(quaternaryVideoSources) ||
         isToonixUpload
       );
+      hasValidS5 = Boolean(
+        isValidStreamUrl(quinaryServerUrl) ||
+        Object.keys(cleanS5QualityLinks).length > 0 ||
+        hasAnyValidLinkInSources(quinaryVideoSources) ||
+        isGhostFlixUpload
+      );
     }
 
     if (hasValidS1) availableServers.push('server1');
     if (hasValidS2) availableServers.push('server2');
     if (hasValidS3) availableServers.push('server3');
     if (hasValidS4) availableServers.push('server4');
+    if (hasValidS5) availableServers.push('server5');
 
     if (availableServers.length === 0) {
       if (hasValidS4) availableServers.push('server4');
+      else if (hasValidS5) availableServers.push('server5');
       else if (hasValidS2) availableServers.push('server2');
       else availableServers.push('server1');
     }
@@ -2141,6 +2316,7 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
         playerVideoUrl = tertiaryServerUrl;
       }
     } else if (effectiveServer === 'server4' && hasValidS4) {
+      playerVideoSources = {};
       if (Object.keys(cleanS4QualityLinks).length > 0) {
         const smartS4 = SmartStreamService.selectSourceUrlForQuality(
           isValidStreamUrl(quaternaryServerUrl) ? quaternaryServerUrl : '',
@@ -2153,6 +2329,21 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
         }
       } else if (isValidStreamUrl(quaternaryServerUrl)) {
         playerVideoUrl = quaternaryServerUrl;
+      }
+    } else if (effectiveServer === 'server5' && hasValidS5) {
+      playerVideoSources = hasAnyValidLinkInSources(quinaryVideoSources) ? quinaryVideoSources : {};
+      if (Object.keys(cleanS5QualityLinks).length > 0) {
+        const smartS5 = SmartStreamService.selectSourceUrlForQuality(
+          isValidStreamUrl(quinaryServerUrl) ? quinaryServerUrl : '',
+          cleanS5QualityLinks,
+          activeQuality
+        );
+        playerQualityLinks = smartS5.cleanQualityLinks;
+        if (smartS5.chosenUrl) {
+          playerVideoUrl = smartS5.chosenUrl;
+        }
+      } else if (isValidStreamUrl(quinaryServerUrl)) {
+        playerVideoUrl = quinaryServerUrl;
       }
     } else if (hasValidS1) {
       if (Object.keys(cleanS1QualityLinks).length > 0) {
@@ -2173,6 +2364,11 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       playerVideoUrl = secondaryServerUrl;
     } else if (hasValidS4) {
       playerVideoUrl = quaternaryServerUrl;
+    } else if (hasValidS5) {
+      playerVideoUrl = quinaryServerUrl;
+      if (hasAnyValidLinkInSources(quinaryVideoSources)) {
+        playerVideoSources = quinaryVideoSources;
+      }
     }
   }
 
@@ -2204,17 +2400,21 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
     setS2DiscoveredAudioTracks([]);
     setS3DiscoveredAudioTracks([]);
     setS4DiscoveredAudioTracks([]);
+    setS5DiscoveredAudioTracks([]);
     setDiscoveredQualities([]);
     setS1DiscoveredQualities([]);
     setS2DiscoveredQualities([]);
     setS3DiscoveredQualities([]);
     setS4DiscoveredQualities([]);
+    setS5DiscoveredQualities([]);
   }, [content?.id, selectedSeasonIndex, selectedEpisodeIndex]);
 
-  // Sync active server's discovered tracks/qualities when toggling Server 1 / Server 2 / Server 3 / Server 4
+  // Sync active server's discovered tracks/qualities when toggling Server 1 / Server 2 / Server 3 / Server 4 / Server 5
   useEffect(() => {
     setDiscoveredAudioTracks(
-      selectedServer === 'server4'
+      selectedServer === 'server5'
+        ? s5DiscoveredAudioTracks
+        : selectedServer === 'server4'
         ? s4DiscoveredAudioTracks
         : selectedServer === 'server3'
         ? s3DiscoveredAudioTracks
@@ -2223,7 +2423,9 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
         : s1DiscoveredAudioTracks
     );
     setDiscoveredQualities(
-      selectedServer === 'server4'
+      selectedServer === 'server5'
+        ? s5DiscoveredQualities
+        : selectedServer === 'server4'
         ? s4DiscoveredQualities
         : selectedServer === 'server3'
         ? s3DiscoveredQualities
@@ -2231,15 +2433,15 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
         ? s2DiscoveredQualities
         : s1DiscoveredQualities
     );
-  }, [selectedServer, s1DiscoveredAudioTracks, s2DiscoveredAudioTracks, s3DiscoveredAudioTracks, s4DiscoveredAudioTracks, s1DiscoveredQualities, s2DiscoveredQualities, s3DiscoveredQualities, s4DiscoveredQualities]);
+  }, [selectedServer, s1DiscoveredAudioTracks, s2DiscoveredAudioTracks, s3DiscoveredAudioTracks, s4DiscoveredAudioTracks, s5DiscoveredAudioTracks, s1DiscoveredQualities, s2DiscoveredQualities, s3DiscoveredQualities, s4DiscoveredQualities, s5DiscoveredQualities]);
 
   const isQualityKeyString = (val?: string): boolean => {
     if (!val || typeof val !== 'string') return false;
     return /^(\d{3,4}p|4k|2k|8k|hd|fhd|uhd|sd|auto)$/i.test(val.trim());
   };
 
-  // Track Server 1 specific languages, Server 2 specific languages, Server 3 specific languages, Server 4 specific languages, and Unified Languages across ALL servers
-  const { s1SpecificLanguages, s2SpecificLanguages, s3SpecificLanguages, s4SpecificLanguages, availableLanguages } = useMemo(() => {
+  // Track Server 1..5 specific languages and Unified Languages
+  const { s1SpecificLanguages, s2SpecificLanguages, s3SpecificLanguages, s4SpecificLanguages, s5SpecificLanguages, availableLanguages } = useMemo(() => {
     const s1List: string[] = [];
     const s2List: string[] = [];
     const merged: string[] = [];
@@ -2363,6 +2565,19 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       addDistinctManualVideoSources(quaternaryVideoSources, s4List);
     }
 
+    // --- 5. Server 5 Specific Languages (live player tracks + distinct manual videoSources ONLY; NEVER Admin Verify fields!) ---
+    const s5List: string[] = [];
+    const s5LiveTracks = [...s5DiscoveredAudioTracks];
+    if (selectedServer === 'server5' && discoveredAudioTracks.length > 0) {
+      discoveredAudioTracks.forEach((l) => {
+        if (!s5LiveTracks.includes(l)) s5LiveTracks.push(l);
+      });
+    }
+    s5LiveTracks.forEach((l) => addLangTo(s5List, l));
+    if (quinaryVideoSources && typeof quinaryVideoSources === 'object') {
+      addDistinctManualVideoSources(quinaryVideoSources, s5List);
+    }
+
     // Always merge live audio tracks detected directly from the active playing stream
     discoveredAudioTracks.forEach((l) => addLangTo(merged, l));
 
@@ -2419,6 +2634,7 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       s2SpecificLanguages: s2List,
       s3SpecificLanguages: s3List,
       s4SpecificLanguages: s4List,
+      s5SpecificLanguages: s5List,
       availableLanguages: merged,
     };
   }, [
@@ -2426,18 +2642,22 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
     s2DiscoveredAudioTracks,
     s3DiscoveredAudioTracks,
     s4DiscoveredAudioTracks,
+    s5DiscoveredAudioTracks,
     discoveredAudioTracks,
     selectedServer,
     primaryServerUrl,
     secondaryServerUrl,
     tertiaryServerUrl,
     quaternaryServerUrl,
+    quinaryServerUrl,
     secondaryServerQualityLinks,
     tertiaryServerQualityLinks,
     quaternaryServerQualityLinks,
+    quinaryServerQualityLinks,
     secondaryVideoSources,
     tertiaryVideoSources,
     quaternaryVideoSources,
+    quinaryVideoSources,
     playerVideoSources,
     activeMoviePart,
     currentEpisode,
@@ -2477,7 +2697,9 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
     };
 
     const activeDiscoveredTracks =
-      selectedServer === 'server4'
+      selectedServer === 'server5'
+        ? s5DiscoveredAudioTracks
+        : selectedServer === 'server4'
         ? s4DiscoveredAudioTracks
         : selectedServer === 'server3'
         ? s3DiscoveredAudioTracks
@@ -2493,7 +2715,9 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
         : [];
 
     const activeServerSpecific =
-      selectedServer === 'server4'
+      selectedServer === 'server5'
+        ? s5SpecificLanguages
+        : selectedServer === 'server4'
         ? s4SpecificLanguages
         : selectedServer === 'server3'
         ? s3SpecificLanguages
@@ -2508,7 +2732,7 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
     }
 
     return deduplicated.length > 0 ? deduplicated : ['Original'];
-  }, [s1SpecificLanguages, s2SpecificLanguages, s3SpecificLanguages, s4SpecificLanguages, s1DiscoveredAudioTracks, s2DiscoveredAudioTracks, s3DiscoveredAudioTracks, s4DiscoveredAudioTracks, discoveredAudioTracks, selectedServer]);
+  }, [s1SpecificLanguages, s2SpecificLanguages, s3SpecificLanguages, s4SpecificLanguages, s5SpecificLanguages, s1DiscoveredAudioTracks, s2DiscoveredAudioTracks, s3DiscoveredAudioTracks, s4DiscoveredAudioTracks, s5DiscoveredAudioTracks, discoveredAudioTracks, selectedServer]);
 
   // Robust In-Memory Language Resolution (Strictly derived without circular state setter effects)
   const effectiveActiveLanguage = useMemo(() => {
@@ -2525,7 +2749,7 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
   // Strictly switches audio track on the current server/stream without ever jumping to another server!
   const handleUnifiedLanguageSelect = useCallback(
     (rawLang: string) => {
-      const cleanLang = rawLang.replace(/\s*\[(S1|S2|S3)\]/i, '').trim();
+      const cleanLang = rawLang.replace(/\s*\[(S1|S2|S3|S4|S5)\]/i, '').trim();
       if (!cleanLang) return;
 
       saveProgressNow(playbackPosition, false, true);
@@ -2736,56 +2960,79 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
     }
   }, [allCurrentParts, isMovie, selectedSeasonIndex, selectedEpisodeIndex, partOffsets, selectedPartIndex, partProgressMap]);
 
-  // Automatic Server Fallback handler (auto-switch server1 -> server2 -> server3 -> server4)
-  const handleAutomaticServerFallback = useCallback((failedServer: 'server1' | 'server2' | 'server3' | 'server4', reason: string) => {
+  // Automatic Server Fallback handler (auto-switch server1 -> server2 -> server3 -> server4 -> server5)
+  const handleAutomaticServerFallback = useCallback((failedServer: 'server1' | 'server2' | 'server3' | 'server4' | 'server5', reason: string) => {
     console.warn(`[ContentDetailScreen] Stream failure on ${failedServer}: ${reason}. Attempting fallback...`);
+    const hasS2Stream = Boolean(secondaryServerUrl || Object.keys(secondaryServerQualityLinks).length > 0);
+    const hasS3Stream = Boolean(tertiaryServerUrl || Object.keys(tertiaryServerQualityLinks).length > 0);
+    const hasS4Stream = Boolean(quaternaryServerUrl || Object.keys(quaternaryServerQualityLinks).length > 0);
+    const hasS5Stream = Boolean(quinaryServerUrl || Object.keys(quinaryServerQualityLinks).length > 0 || hasAnyValidLinkInSources(quinaryVideoSources));
     if (failedServer === 'server1') {
-      const hasS2Stream = Boolean(secondaryServerUrl || Object.keys(secondaryServerQualityLinks).length > 0);
       if (hasS2Stream) {
         setToastMessage('Switching to Server 2 (High Speed)...');
         setTimeout(() => setToastMessage(null), 3500);
         handleSelectServer('server2');
         return;
       }
-      const hasS3Stream = Boolean(tertiaryServerUrl || Object.keys(tertiaryServerQualityLinks).length > 0);
-      if (hasS3Stream) {
-        setToastMessage('Switching to Backup Server...');
-        setTimeout(() => setToastMessage(null), 3500);
-        handleSelectServer('server3');
-        return;
-      }
-      const hasS4Stream = Boolean(quaternaryServerUrl || Object.keys(quaternaryServerQualityLinks).length > 0);
-      if (hasS4Stream) {
-        setToastMessage('Switching to Server 4...');
-        setTimeout(() => setToastMessage(null), 3500);
-        handleSelectServer('server4');
-        return;
-      }
-    } else if (failedServer === 'server2') {
-      const hasS3Stream = Boolean(tertiaryServerUrl || Object.keys(tertiaryServerQualityLinks).length > 0);
       if (hasS3Stream) {
         setToastMessage('Switching to Server 3...');
         setTimeout(() => setToastMessage(null), 3500);
         handleSelectServer('server3');
         return;
       }
-      const hasS4Stream = Boolean(quaternaryServerUrl || Object.keys(quaternaryServerQualityLinks).length > 0);
       if (hasS4Stream) {
         setToastMessage('Switching to Server 4...');
         setTimeout(() => setToastMessage(null), 3500);
         handleSelectServer('server4');
+        return;
+      }
+      if (hasS5Stream) {
+        setToastMessage('Switching to Server 5...');
+        setTimeout(() => setToastMessage(null), 3500);
+        handleSelectServer('server5');
+        return;
+      }
+    } else if (failedServer === 'server2') {
+      if (hasS3Stream) {
+        setToastMessage('Switching to Server 3...');
+        setTimeout(() => setToastMessage(null), 3500);
+        handleSelectServer('server3');
+        return;
+      }
+      if (hasS4Stream) {
+        setToastMessage('Switching to Server 4...');
+        setTimeout(() => setToastMessage(null), 3500);
+        handleSelectServer('server4');
+        return;
+      }
+      if (hasS5Stream) {
+        setToastMessage('Switching to Server 5...');
+        setTimeout(() => setToastMessage(null), 3500);
+        handleSelectServer('server5');
         return;
       }
     } else if (failedServer === 'server3') {
-      const hasS4Stream = Boolean(quaternaryServerUrl || Object.keys(quaternaryServerQualityLinks).length > 0);
       if (hasS4Stream) {
         setToastMessage('Switching to Server 4...');
         setTimeout(() => setToastMessage(null), 3500);
         handleSelectServer('server4');
         return;
       }
+      if (hasS5Stream) {
+        setToastMessage('Switching to Server 5...');
+        setTimeout(() => setToastMessage(null), 3500);
+        handleSelectServer('server5');
+        return;
+      }
+    } else if (failedServer === 'server4') {
+      if (hasS5Stream) {
+        setToastMessage('Switching to Server 5...');
+        setTimeout(() => setToastMessage(null), 3500);
+        handleSelectServer('server5');
+        return;
+      }
     }
-  }, [secondaryServerUrl, secondaryServerQualityLinks, tertiaryServerUrl, tertiaryServerQualityLinks, quaternaryServerUrl, quaternaryServerQualityLinks, handleSelectServer]);
+  }, [secondaryServerUrl, secondaryServerQualityLinks, tertiaryServerUrl, tertiaryServerQualityLinks, quaternaryServerUrl, quaternaryServerQualityLinks, quinaryServerUrl, quinaryServerQualityLinks, quinaryVideoSources, handleSelectServer]);
 
 
   // Derive season options for Solo Leveling System selector
@@ -3514,7 +3761,7 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
               availableLanguages={currentServerLanguages}
               chunks={playerChunks}
               skipMarkers={currentPlayerSkipMarkers}
-              isSmartHls={Boolean(content.isSmartHls || (currentEpisode as any)?.isSmartHls || (activeMoviePart as any)?.isSmartHls || secondaryServerUrl || tertiaryServerUrl || quaternaryServerUrl)}
+              isSmartHls={Boolean(content.isSmartHls || (currentEpisode as any)?.isSmartHls || (activeMoviePart as any)?.isSmartHls || secondaryServerUrl || tertiaryServerUrl || quaternaryServerUrl || quinaryServerUrl)}
               posterUrl={posterOrBackdrop}
               title={playerTitle || 'Video'}
               initialTime={playbackPosition}
@@ -3535,7 +3782,7 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
               crossServerQualities={crossServerQualities}
               onLanguageChange={handleUnifiedLanguageSelect}
               onQualityChange={(qual) => {
-                const cleanQ = qual.replace(/\s*\[(S1|S2|S3)\]/i, '').trim();
+                const cleanQ = qual.replace(/\s*\[(S1|S2|S3|S4|S5)\]/i, '').trim();
                 saveProgressNow(playbackPosition, false, true);
                 setActiveQuality(cleanQ);
                 try {
@@ -3545,7 +3792,9 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
               }}
               onDiscoveredAudioTracks={(tracks) => {
                 setDiscoveredAudioTracks(tracks);
-                if (selectedServer === 'server4') {
+                if (selectedServer === 'server5') {
+                  setS5DiscoveredAudioTracks(tracks);
+                } else if (selectedServer === 'server4') {
                   setS4DiscoveredAudioTracks(tracks);
                 } else if (selectedServer === 'server3') {
                   setS3DiscoveredAudioTracks(tracks);
@@ -3557,7 +3806,9 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
               }}
               onDiscoveredQualities={(quals) => {
                 setDiscoveredQualities(quals);
-                if (selectedServer === 'server4') {
+                if (selectedServer === 'server5') {
+                  setS5DiscoveredQualities(quals);
+                } else if (selectedServer === 'server4') {
                   setS4DiscoveredQualities(quals);
                 } else if (selectedServer === 'server3') {
                   setS3DiscoveredQualities(quals);
@@ -3644,8 +3895,8 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
           {/* Selected Quality */}
           <span className="text-[#7c808b] shrink-0 uppercase">
             {activeQuality && activeQuality !== 'auto'
-              ? activeQuality.replace(/\s*\[(S1|S2|S3|S4)\]/i, '').toUpperCase()
-              : (discoveredQualities[0] || 'AUTO').replace(/\s*\[(S1|S2|S3|S4)\]/i, '').toUpperCase()}
+              ? activeQuality.replace(/\s*\[(S1|S2|S3|S4|S5)\]/i, '').toUpperCase()
+              : (discoveredQualities[0] || 'AUTO').replace(/\s*\[(S1|S2|S3|S4|S5)\]/i, '').toUpperCase()}
           </span>
 
           <span className="text-[#3a3d46] shrink-0">|</span>
@@ -3709,20 +3960,26 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
               content.isSmartHls ||
               content.isToonix ||
               (content as any)?.isQuaternary ||
+              content.isGhostFlix ||
+              (content as any)?.isQuinary ||
               (currentEpisode as any)?.isSmartHls ||
               (currentEpisode as any)?.isToonix ||
+              (currentEpisode as any)?.isGhostFlix ||
               (activeMoviePart as any)?.isSmartHls ||
               (activeMoviePart as any)?.isToonix ||
+              (activeMoviePart as any)?.isGhostFlix ||
               secondaryServerUrl ||
               tertiaryServerUrl ||
               quaternaryServerUrl ||
+              quinaryServerUrl ||
               (content.videoUrl && (content.videoUrl.includes('.m3u8') || content.videoUrl.includes('m3u8') || content.videoUrl.includes('.mp4'))) ||
               (currentEpisode?.videoUrl && (currentEpisode.videoUrl.includes('.m3u8') || currentEpisode.videoUrl.includes('m3u8') || currentEpisode.videoUrl.includes('.mp4'))) ||
               SmartStreamService.isExtractableSource(content.videoUrl, content.isSmartHls) ||
               SmartStreamService.isExtractableSource(currentEpisode?.videoUrl, (currentEpisode as any)?.isSmartHls) ||
               SmartStreamService.isExtractableSource(secondaryServerUrl, true) ||
               SmartStreamService.isExtractableSource(tertiaryServerUrl, true) ||
-              SmartStreamService.isExtractableSource(quaternaryServerUrl, true)
+              SmartStreamService.isExtractableSource(quaternaryServerUrl, true) ||
+              SmartStreamService.isExtractableSource(quinaryServerUrl, true)
             );
 
             return (
@@ -3769,6 +4026,8 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
               <Shield className="w-4 h-4 text-red-400 stroke-[2] shrink-0" />
             ) : activeEffectiveServer === 'server4' ? (
               <Radio className="w-4 h-4 text-sky-400 stroke-[2] shrink-0" />
+            ) : activeEffectiveServer === 'server5' ? (
+              <Sparkles className="w-4 h-4 text-rose-400 stroke-[2] shrink-0" />
             ) : (
               <Zap className="w-4 h-4 text-[#A78BFA] fill-[#A78BFA]/30 stroke-[2] shrink-0" />
             )}
@@ -3779,6 +4038,8 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
                 ? '🛡️ Server 3'
                 : activeEffectiveServer === 'server4'
                 ? '🧪 Server 4'
+                : activeEffectiveServer === 'server5'
+                ? '👻 Server 5'
                 : '⚡ Server 1'}
             </span>
           </button>
@@ -4593,6 +4854,7 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
         activeSecondaryUrl={secondaryServerUrl}
         activeTertiaryUrl={tertiaryServerUrl}
         activeQuaternaryUrl={quaternaryServerUrl}
+        activeQuinaryUrl={quinaryServerUrl}
         activeStreamDuration={globalTotalDuration || activePartDuration}
         onClose={() => setShowDownloadModal(false)}
         onSuccessToast={(msg) => {

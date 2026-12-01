@@ -1,6 +1,6 @@
-export type ServerSelectionId = 'server1' | 'server2' | 'server3' | 'server4';
+export type ServerSelectionId = 'server1' | 'server2' | 'server3' | 'server4' | 'server5';
 
-export type StreamProviderKind = 'VOE' | 'BYSE' | 'STREAMTAPE' | 'TOONIX' | 'DIRECT';
+export type StreamProviderKind = 'VOE' | 'BYSE' | 'STREAMTAPE' | 'TOONIX' | 'GHOSTFLIX' | 'DIRECT';
 
 /**
  * Classifies a media source URL into one of MaxPlay's core provider pipelines.
@@ -9,6 +9,14 @@ export function classifyStreamProvider(rawUrl?: string | null): StreamProviderKi
   if (!rawUrl || typeof rawUrl !== 'string') return 'DIRECT';
   const lower = rawUrl.toLowerCase().trim();
   if (!lower) return 'DIRECT';
+
+  if (
+    lower.includes('ghostflix.') ||
+    lower.includes('hakunaymatata.com') ||
+    lower.includes('stream.vidbolt.xyz')
+  ) {
+    return 'GHOSTFLIX';
+  }
 
   if (
     lower.includes('toonix') ||
@@ -69,14 +77,16 @@ export function isHlsManifestUrl(rawUrl?: string | null): boolean {
   if (!rawUrl || typeof rawUrl !== 'string') return false;
   const lower = rawUrl.toLowerCase().trim();
   if (!lower) return false;
-  if (lower.includes('/hx?d=') || lower.includes('workers.dev/hx')) return false;
+  if (lower.includes('/hx?d=') || lower.includes('workers.dev/hx') || lower.includes('proxy.vidbolt.xyz/s/')) return false;
   return (
     lower.includes('.m3u8') ||
     lower.includes('m3u8') ||
     lower.includes('master.txt') ||
     lower.includes('urlset') ||
     lower.includes('/api/stream/s/') ||
-    lower.includes('workers.dev/ep/')
+    lower.includes('workers.dev/ep/') ||
+    lower.includes('proxy.vidbolt.xyz/m/') ||
+    lower.includes('stream.vidbolt.xyz/v/')
   );
 }
 
@@ -87,7 +97,7 @@ export function isHlsManifestUrl(rawUrl?: string | null): boolean {
 export function isDirectProgressiveStreamUrl(rawUrl?: string | null): boolean {
   if (!rawUrl || typeof rawUrl !== 'string') return false;
   const lower = rawUrl.toLowerCase().trim();
-  if (!lower || isHlsManifestUrl(lower)) return false;
+  if (!lower || isHlsManifestUrl(lower) || lower.includes('vidbolt.xyz/s/')) return false;
   const pathPart = lower.split('?')[0];
   let decoded = lower;
   try { decoded = decodeURIComponent(lower); } catch {}
@@ -137,6 +147,7 @@ export interface DownloadCandidateInput {
   secondaryVideoUrl?: string;
   tertiaryVideoUrl?: string;
   quaternaryVideoUrl?: string;
+  quinaryVideoUrl?: string;
   selectedServer?: ServerSelectionId;
   preferFallbackRotationIndex?: number;
 }
@@ -152,17 +163,20 @@ export function orderDownloadCandidateUrls(input: DownloadCandidateInput): strin
   const s2 = (input.secondaryVideoUrl || '').trim();
   const s3 = (input.tertiaryVideoUrl || '').trim();
   const s4 = (input.quaternaryVideoUrl || '').trim();
+  const s5 = (input.quinaryVideoUrl || '').trim();
   const selected = input.selectedServer || 'server1';
 
   let ordered: string[] = [];
-  if (selected === 'server4') {
-    ordered = [s4, s1, s2, s3];
+  if (selected === 'server5') {
+    ordered = [s5, s1, s2, s3, s4];
+  } else if (selected === 'server4') {
+    ordered = [s4, s1, s2, s3, s5];
   } else if (selected === 'server3') {
-    ordered = [s3, s1, s2, s4];
+    ordered = [s3, s1, s2, s4, s5];
   } else if (selected === 'server2') {
-    ordered = [s2, s1, s3, s4];
+    ordered = [s2, s1, s3, s4, s5];
   } else {
-    ordered = [s1, s2, s3, s4];
+    ordered = [s1, s2, s3, s4, s5];
   }
 
   // Handle fallback rotation on retries
