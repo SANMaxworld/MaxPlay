@@ -6741,6 +6741,11 @@
       if ((item.isRedFlix || item.redflixUrl) && item.type === 'movie') {
         const movieRedFlixInp = document.getElementById('movie-redflix-url');
         if (movieRedFlixInp) movieRedFlixInp.value = item.redflixUrl || item.tertiaryVideoUrl || '';
+        window.extractedMovieRedFlixQualityLinks = item.redflixQualityLinks || item.tertiaryQualityLinks || {};
+        window.extractedMovieRedFlixAudioTracks = item.redflixAudioTracks || item.tertiaryAudioTracks || [];
+        window.extractedMovieRedFlixDownloadQualities = item.redflixDownloadQualities || item.tertiaryDownloadQualities || [];
+        window.extractedMovieRedFlixVideoSources = item.redflixVideoSources || item.tertiaryVideoSources || null;
+        window.extractedMovieRedFlixSubServer = item.redflixSubServer || '';
       }
       window.toggleToonixMode(Boolean(item.isToonix || item.toonixUrl || (firstSeriesEp && (firstSeriesEp.isToonix || firstSeriesEp.toonixUrl))));
       if ((item.isToonix || item.toonixUrl) && item.type === 'movie') {
@@ -6986,6 +6991,20 @@
       window.extractedMovieTertiaryDownloadQualities = null;
       window.extractedMovieAudioTracks = null;
       window.extractedMovieVerifiedDownloadLanguages = null;
+      window.extractedMovieRedFlixM3u8Url = null;
+      window.extractedMovieRedFlixQualityLinks = null;
+      window.extractedMovieRedFlixQualities = null;
+      window.extractedMovieRedFlixAudioTracks = null;
+      window.extractedMovieRedFlixVerifiedDownloadLanguages = null;
+      window.extractedMovieRedFlixDownloadQualities = null;
+      window.extractedMovieRedFlixVideoSources = null;
+      delete window.extractedMovieRedFlixSubServer;
+      delete window.extractedMovieRedFlixKind;
+      const movieRedFlixUrlEl = document.getElementById('movie-redflix-url');
+      if (movieRedFlixUrlEl) movieRedFlixUrlEl.value = '';
+      const movieRedFlixStatusEl = document.getElementById('movie-redflix-status');
+      if (movieRedFlixStatusEl) { movieRedFlixStatusEl.style.display = 'none'; movieRedFlixStatusEl.innerHTML = ''; }
+      if (typeof window.toggleRedFlixMode === 'function') window.toggleRedFlixMode(false);
       window.extractedMovieGhostFlixM3u8Url = null;
       window.extractedMovieGhostFlixQualityLinks = null;
       window.extractedMovieGhostFlixQualities = null;
@@ -7643,7 +7662,7 @@
       }
       if (statusEl) {
         statusEl.style.display = 'block';
-        statusEl.innerHTML = '<span style="color:#F87171;"><i class="fa-solid fa-spinner fa-spin"></i> Resolving RedFlix master stream (rousav.tech / 16 tracks)...</span>';
+        statusEl.innerHTML = '<span style="color:#F87171;"><i class="fa-solid fa-spinner fa-spin"></i> Resolving RedFlix Server 3 stream (Multi-Audio HLS / Callisto MP4 Matrix)...</span>';
       }
 
       try {
@@ -7655,7 +7674,7 @@
             await new Promise(r => setTimeout(r, 900));
           }
           try {
-            result = await window.probeSingleQualityBoxSmart(rawUrl, '', 0);
+            result = await window.probeSingleQualityBoxSmart(rawUrl, '', 0, 'REDFLIX');
             if (result && result.ok) break;
             lastErr = (result && result.error) || 'Stream extraction returned empty result';
           } catch (probeErr) {
@@ -7668,8 +7687,22 @@
           if (result && result.correctedUrl && inp && inp.value.trim() !== result.correctedUrl) {
             inp.value = result.correctedUrl;
           }
-          const qualities = (result.qualities && result.qualities.length > 0) ? result.qualities : ['1080p', '720p', '480p'];
-          const audioTracks = (result.audioTracks && result.audioTracks.length > 0) ? result.audioTracks : ["English", "Hindi", "Tamil", "Telugu", "Spanish", "French", "German", "Japanese", "Portuguese", "Italian", "Russian", "Turkish", "Arabic", "Polish", "Korean", "Mandarin"];
+          const isDirectMp4 = Boolean(
+            result.kind === 'mp4' ||
+            (result.isDirectVideo && result.videoSources && Object.keys(result.videoSources).length > 0)
+          );
+          const qScoreRf = (q) => (/4k/i.test(String(q)) ? 2160 : /2k/i.test(String(q)) ? 1440 : (parseInt(String(q), 10) || 0));
+          const rawQuals = (result.qualities && result.qualities.length > 0)
+            ? result.qualities
+            : (result.qualityLinks && Object.keys(result.qualityLinks).length > 0 ? Object.keys(result.qualityLinks) : ['1080p', '720p', '480p']);
+          const qualities = Array.from(new Set(rawQuals)).sort((a, b) => qScoreRf(b) - qScoreRf(a));
+          const hlsFallbackTracks = ["English", "Hindi", "Tamil", "Telugu", "Spanish", "French", "German", "Japanese", "Portuguese", "Italian", "Russian", "Turkish", "Arabic", "Polish", "Korean", "Mandarin"];
+          const audioTracks = (result.audioTracks && result.audioTracks.length > 0)
+            ? result.audioTracks
+            : (isDirectMp4
+                ? (result.videoSources && Object.keys(result.videoSources).length > 0 ? Object.keys(result.videoSources) : ['English'])
+                : hlsFallbackTracks);
+          const dlQualities = Array.isArray(result.downloadQualities) ? result.downloadQualities : [];
           const qMap = {};
           qualities.forEach(q => { qMap[q] = permanentUrl; });
 
@@ -7678,6 +7711,10 @@
           window.extractedMovieRedFlixQualityLinks = qMap;
           window.extractedMovieRedFlixAudioTracks = audioTracks;
           window.extractedMovieRedFlixVerifiedDownloadLanguages = audioTracks;
+          window.extractedMovieRedFlixDownloadQualities = dlQualities;
+          window.extractedMovieRedFlixVideoSources = isDirectMp4 && result.videoSources && Object.keys(result.videoSources).length > 0 ? result.videoSources : null;
+          window.extractedMovieRedFlixSubServer = result.subServer || (isDirectMp4 ? 'callisto' : 'orion');
+          window.extractedMovieRedFlixKind = isDirectMp4 ? 'mp4' : 'hls';
 
           // If in pure RedFlix mode, set primary movie fields
           if (window.isRedFlixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode) {
@@ -7686,24 +7723,33 @@
             window.extractedMovieQualityLinks = qMap;
             window.extractedMovieAudioTracks = audioTracks;
             window.extractedMovieVerifiedDownloadLanguages = audioTracks;
+            window.extractedMovieTertiaryDownloadQualities = dlQualities;
           }
+
+          const badgeText = isDirectMp4
+            ? `DIRECT MP4 MATRIX (${audioTracks.length} LANGS)`
+            : `HLS MASTER (${audioTracks.length} TRACKS)`;
+          const dlSummary = dlQualities.length > 0
+            ? dlQualities.slice(0, 6).map(d => d.sizeMb > 0 ? `${d.label || d.id} (${d.sizeMb} MB)` : (d.label || d.id)).join(', ') + (dlQualities.length > 6 ? ` (+${dlQualities.length - 6} more)` : '')
+            : qualities.join(', ');
 
           if (statusEl) {
             statusEl.innerHTML = `
               <div style="background:rgba(220,38,38,0.12); border:1px solid rgba(239,68,68,0.4); border-radius:8px; padding:10px 12px; margin-top:8px;">
-                <div style="color:#F87171; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between;">
-                  <span><i class="fa-solid fa-circle-check"></i> Server 3 Master Stream Verified Successfully!</span>
-                  <span style="font-size:9px; background:rgba(220,38,38,0.25); color:#FCA5A5; padding:1px 6px; border-radius:99px;">16 TRACKS</span>
+                <div style="color:#F87171; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+                  <span><i class="fa-solid fa-circle-check"></i> Server 3 ${isDirectMp4 ? 'Callisto MP4 Matrix' : 'Master Stream'} Verified Successfully!</span>
+                  <span style="font-size:9px; background:rgba(220,38,38,0.25); color:#FCA5A5; padding:1px 6px; border-radius:99px;">${badgeText}</span>
                 </div>
                 <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5;">
-                  <b>Qualities:</b> ${qualities.join(', ')}<br/>
+                  <b>Format:</b> <span style="color:#FCA5A5;">${isDirectMp4 ? 'Direct Multi-Language MP4 Matrix' : 'Multi-Audio HLS'} (${window.extractedMovieRedFlixSubServer})</span><br/>
+                  <b>Qualities:</b> ${dlSummary}<br/>
                   <b>Audio Tracks (${audioTracks.length}):</b> ${audioTracks.join(', ')}<br/>
-                  <b>Master Stream:</b> <span style="font-family:monospace; color:#FCA5A5;">${window.extractedMovieRedFlixM3u8Url}</span>
+                  <b>Watch URL:</b> <span style="font-family:monospace; color:#FCA5A5;">${permanentUrl}</span>
                 </div>
               </div>
             `;
           }
-          showToast('Server 3 Master Stream verified successfully!');
+          showToast(`Server 3 (${badgeText}) verified successfully!`);
         } else {
           if (statusEl) {
             const errMsg = lastErr || 'Could not resolve Server 3 stream';
@@ -7737,6 +7783,9 @@
       window.extractedMovieRedFlixQualities = [];
       window.extractedMovieRedFlixDownloadQualities = [];
       window.extractedMovieRedFlixAudioTracks = [];
+      window.extractedMovieRedFlixVideoSources = null;
+      delete window.extractedMovieRedFlixSubServer;
+      delete window.extractedMovieRedFlixKind;
       showToast('RedFlix movie stream cleared');
     };
 
@@ -7744,18 +7793,33 @@
       if (!ep) return '';
       const dqs = Array.isArray(ep.redflixDownloadQualities) && ep.redflixDownloadQualities.length > 0
         ? ep.redflixDownloadQualities
-        : (Array.isArray(ep.downloadQualities) ? ep.downloadQualities : []);
+        : (Array.isArray(ep.tertiaryDownloadQualities) && ep.tertiaryDownloadQualities.length > 0
+          ? ep.tertiaryDownloadQualities
+          : (Array.isArray(ep.downloadQualities) ? ep.downloadQualities : []));
+      const isMp4Matrix = Boolean(
+        ep.redflixKind === 'mp4' ||
+        ep.redflixSubServer === 'callisto' ||
+        (ep.redflixVideoSources && Object.keys(ep.redflixVideoSources).length > 0) ||
+        (dqs.length > 0 && dqs.some(d => d && d.format === 'mp4' && d.language))
+      );
       const langs = Array.isArray(ep.redflixAudioTracks) && ep.redflixAudioTracks.length > 0
         ? ep.redflixAudioTracks
-        : (Array.isArray(ep.audioTracks) && ep.audioTracks.length > 0 ? ep.audioTracks : ["English", "Hindi", "Tamil", "Telugu", "Spanish", "French", "German", "Japanese", "Portuguese", "Italian", "Russian", "Turkish", "Arabic", "Polish", "Korean", "Mandarin"]);
+        : (Array.isArray(ep.audioTracks) && ep.audioTracks.length > 0
+          ? ep.audioTracks
+          : (isMp4Matrix ? ['English'] : ["English", "Hindi", "Tamil", "Telugu", "Spanish", "French", "German", "Japanese", "Portuguese", "Italian", "Russian", "Turkish", "Arabic", "Polish", "Korean", "Mandarin"]));
       if (dqs.length === 0 && langs.length === 0) return '';
       const sourceUrl = epRfUrl || ep.tertiaryVideoUrl || ep.tertiaryServerUrl || ep.redflixUrl || '';
-      const dlRowsHtml = dqs.map((q, idx) => {
-        const sizeMb = Math.max(1, Math.round(Number(q.sizeMb || 0)));
-        const sizeDisplay = sizeMb >= 1000 ? `${(sizeMb / 1024).toFixed(2)} GB` : `${sizeMb} MB`;
+      const badgeLabel = isMp4Matrix
+        ? `DIRECT MP4 MATRIX (${langs.length} LANGS)`
+        : (engineLabel ? `${engineLabel} (${langs.length} TRACKS)` : `HLS MASTER (${langs.length} TRACKS)`);
+      const visibleDqs = dqs.slice(0, 12);
+      const dlRowsHtml = visibleDqs.map((q, idx) => {
+        const sizeMb = Math.max(0, Math.round(Number(q.sizeMb || 0)));
+        const sizeDisplay = sizeMb >= 1000 ? `${(sizeMb / 1024).toFixed(2)} GB` : sizeMb > 0 ? `${sizeMb} MB` : 'Auto';
+        const rowTitle = q.label || q.id;
         return `
-          <div style="display:grid; grid-template-columns: 78px 135px 1fr; gap:6px; align-items:center; background:rgba(0,0,0,0.3); padding:5px 8px; border-radius:6px; margin-bottom:4px; border:1px solid rgba(239,68,68,0.2);">
-            <span style="font-weight:800; color:#F87171; font-size:11px;"><i class="fa-solid fa-file-video"></i> ${q.id}</span>
+          <div style="display:grid; grid-template-columns: 115px 135px 1fr; gap:6px; align-items:center; background:rgba(0,0,0,0.3); padding:5px 8px; border-radius:6px; margin-bottom:4px; border:1px solid rgba(239,68,68,0.2);">
+            <span style="font-weight:800; color:#F87171; font-size:10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${rowTitle}"><i class="fa-solid fa-file-video"></i> ${rowTitle}</span>
             <div style="display:flex; align-items:center; gap:4px;">
               <input type="number" class="input-control ep-rf-dl-size-input" data-quality="${q.id}" data-ep="${epIdx}" data-idx="${idx}" value="${sizeMb}" style="height:24px; width:64px; padding:2px 6px; font-size:10px; text-align:right;" oninput="updateEpisodeDownloadSize(${epIdx}, ${idx}, this.value)">
               <span style="font-size:10px; color:#F87171; font-weight:800; white-space:nowrap;">(${sizeDisplay})</span>
@@ -7763,12 +7827,12 @@
             <input type="text" class="input-control" value="${q.url || sourceUrl}" readonly style="height:24px; font-size:10px; font-family:monospace; background:rgba(0,0,0,0.25); color:#999;" title="${q.url || sourceUrl}">
           </div>
         `;
-      }).join('');
+      }).join('') + (dqs.length > 12 ? `<div style="font-size:10px; color:#FCA5A5; padding:2px 4px;">+ ${dqs.length - 12} more language/quality MP4 variants ready in matrix</div>` : '');
       return `
         <div style="background:rgba(220,38,38,0.12); border:1px solid rgba(239,68,68,0.4); border-radius:8px; padding:10px 12px; margin-top:8px;">
           <div style="color:#F87171; font-weight:800; font-size:12px; display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">
-            <span><i class="fa-solid fa-circle-check"></i> Server 3 Master Stream Verified Successfully!</span>
-            ${engineLabel ? `<span style="font-size:9px; background:rgba(220,38,38,0.18); color:#F87171; padding:1px 6px; border-radius:99px;">${engineLabel}</span>` : ''}
+            <span><i class="fa-solid fa-circle-check"></i> Server 3 ${isMp4Matrix ? 'Callisto MP4 Matrix' : 'Master Stream'} Verified Successfully!</span>
+            <span style="font-size:9px; background:rgba(220,38,38,0.25); color:#FCA5A5; padding:1px 6px; border-radius:99px;">${badgeLabel}</span>
           </div>
           <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5; margin-bottom:6px;">
             <b>Audio Tracks (${langs.length}):</b> ${langs.join(', ')}<br/>
@@ -7802,7 +7866,7 @@
       effBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying...';
       if (statusEl) {
         statusEl.style.display = 'block';
-        statusEl.innerHTML = '<span style="color:#F87171;"><i class="fa-solid fa-spinner fa-spin"></i> Reading Server 3 master playlist &amp; 16 audio tracks...</span>';
+        statusEl.innerHTML = '<span style="color:#F87171;"><i class="fa-solid fa-spinner fa-spin"></i> Reading Server 3 stream (Multi-Audio HLS / Callisto MP4 Matrix)...</span>';
       }
 
       const activeSeason = window.seasonsData[window.currentSeasonIdx];
@@ -7823,7 +7887,7 @@
             await new Promise(r => setTimeout(r, 900));
           }
           try {
-            result = await window.probeSingleQualityBoxSmart(rawUrl, '', cardDurSec);
+            result = await window.probeSingleQualityBoxSmart(rawUrl, '', cardDurSec, 'REDFLIX');
             if (result && result.ok) break;
             lastErr = (result && result.error) || 'Stream extraction returned empty result';
           } catch (probeErr) {
@@ -7838,41 +7902,56 @@
           if (result && result.correctedUrl && inp && inp.value.trim() !== result.correctedUrl) {
             inp.value = result.correctedUrl;
           }
+          const isDirectMp4 = Boolean(
+            result.kind === 'mp4' ||
+            (result.isDirectVideo && result.videoSources && Object.keys(result.videoSources).length > 0)
+          );
+          const qScoreRf = (q) => (/4k/i.test(String(q)) ? 2160 : /2k/i.test(String(q)) ? 1440 : (parseInt(String(q), 10) || 0));
           const rawQuals = result.qualities && result.qualities.length > 0 ? result.qualities : ['1080p', '720p', '480p'];
-          const qualities = Array.from(new Set([
-            ...rawQuals,
-            ...((Array.isArray(result.downloadQualities) ? result.downloadQualities.map(d => d && d.id).filter(Boolean) : []))
-          ])).sort((a, b) => (parseInt(b, 10) || 0) - (parseInt(a, 10) || 0));
-          const audioTracks = result.audioTracks && result.audioTracks.length > 0
+          const qualities = Array.from(new Set(rawQuals)).sort((a, b) => qScoreRf(b) - qScoreRf(a));
+          const hlsFallbackTracks = ["English", "Hindi", "Tamil", "Telugu", "Spanish", "French", "German", "Japanese", "Portuguese", "Italian", "Russian", "Turkish", "Arabic", "Polish", "Korean", "Mandarin"];
+          const audioTracks = (result.audioTracks && result.audioTracks.length > 0)
             ? result.audioTracks
-            : ["English", "Hindi", "Tamil", "Telugu", "Spanish", "French", "German", "Japanese", "Portuguese", "Italian", "Russian", "Turkish", "Arabic", "Polish", "Korean", "Mandarin"];
+            : (isDirectMp4
+                ? (result.videoSources && Object.keys(result.videoSources).length > 0 ? Object.keys(result.videoSources) : ['English'])
+                : hlsFallbackTracks);
 
-          const qMap = (result.qualityLinks && Object.keys(result.qualityLinks).length > 0)
-            ? { ...result.qualityLinks }
-            : {};
-          qualities.forEach(q => { if (!qMap[q]) qMap[q] = permanentUrl; });
+          const qMap = {};
+          qualities.forEach(q => { qMap[q] = permanentUrl; });
 
           const durSec = Number(result.duration) > 0 ? Number(result.duration) : (cardDurSec > 0 ? cardDurSec : 1440);
           const bwMap = { '1080p': 3600000, '720p': 2048000, '480p': 750000 };
-          const incomingDqMap = new Map();
-          if (Array.isArray(result.downloadQualities)) {
-            result.downloadQualities.forEach(d => {
-              if (d && d.id) incomingDqMap.set(String(d.id).toLowerCase(), d);
+          let finalDq = [];
+          if (isDirectMp4 && Array.isArray(result.downloadQualities) && result.downloadQualities.length > 0) {
+            finalDq = result.downloadQualities;
+          } else {
+            const incomingDqMap = new Map();
+            const callistoEntries = [];
+            if (Array.isArray(result.downloadQualities)) {
+              result.downloadQualities.forEach(d => {
+                if (d && d.format === 'mp4' && d.language) {
+                  callistoEntries.push(d);
+                } else if (d && d.id) {
+                  incomingDqMap.set(String(d.id).toLowerCase(), d);
+                }
+              });
+            }
+            const hlsDq = qualities.map(q => {
+              const matched = incomingDqMap.get(String(q).toLowerCase());
+              const bw = (matched && Number(matched.bandwidth) > 0) ? Number(matched.bandwidth) : (bwMap[q] || 1000000);
+              const estMb = Math.max(10, Math.round((bw * durSec) / (8 * 1024 * 1024)));
+              const sizeMb = (matched && Number(matched.sizeMb) > 0) ? Math.round(Number(matched.sizeMb)) : estMb;
+              return {
+                id: q,
+                label: (matched && matched.label) ? matched.label : (q + (q === '1080p' ? ' Full HD' : q === '720p' ? ' HD Ready' : ' Standard')),
+                sizeMb,
+                bandwidth: bw,
+                url: (result.qualityLinks && result.qualityLinks[q]) || permanentUrl,
+                format: (matched && matched.format) || 'm3u8'
+              };
             });
+            finalDq = callistoEntries.length > 0 ? [...callistoEntries, ...hlsDq] : hlsDq;
           }
-          const finalDq = qualities.map(q => {
-            const matched = incomingDqMap.get(String(q).toLowerCase());
-            const bw = (matched && Number(matched.bandwidth) > 0) ? Number(matched.bandwidth) : (bwMap[q] || 1000000);
-            const estMb = Math.max(10, Math.round((bw * durSec) / (8 * 1024 * 1024)));
-            const sizeMb = (matched && Number(matched.sizeMb) > 0) ? Math.round(Number(matched.sizeMb)) : estMb;
-            return {
-              id: q,
-              label: (matched && matched.label) ? matched.label : (q + (q === '1080p' ? ' Full HD' : q === '720p' ? ' HD Ready' : ' Standard')),
-              sizeMb,
-              bandwidth: bw,
-              url: (result.qualityLinks && result.qualityLinks[q]) || permanentUrl
-            };
-          });
 
           ep.isRedFlix = true;
           ep.isSmartHls = true;
@@ -7882,7 +7961,18 @@
           ep.tertiaryQualityLinks = qMap;
           ep.redflixQualityLinks = qMap;
           ep.redflixAudioTracks = audioTracks;
+          ep.tertiaryAudioTracks = audioTracks;
           ep.redflixDownloadQualities = finalDq;
+          ep.tertiaryDownloadQualities = finalDq;
+          ep.redflixSubServer = result.subServer || (isDirectMp4 ? 'callisto' : 'orion');
+          ep.redflixKind = isDirectMp4 ? 'mp4' : 'hls';
+          if (isDirectMp4 && result.videoSources && typeof result.videoSources === 'object' && Object.keys(result.videoSources).length > 0) {
+            ep.redflixVideoSources = result.videoSources;
+            ep.tertiaryVideoSources = result.videoSources;
+          } else {
+            delete ep.redflixVideoSources;
+            delete ep.tertiaryVideoSources;
+          }
 
           // If RedFlix alone is used without AnimeSalt or AnimeWorld, promote to primary fields
           if (!ep.videoUrl && window.isRedFlixMode && !window.isAnimeSaltMode && !window.isAnimeWorldMode) {
@@ -7897,7 +7987,7 @@
             statusEl.style.display = 'block';
             statusEl.innerHTML = window.renderEpisodeRedFlixStatusHtml(ep, epIdx, permanentUrl, 'REDFLIX');
           }
-          showToast(`Episode ${epIdx + 1} Server 3 stream verified successfully!`);
+          showToast(`Episode ${epIdx + 1} Server 3 (${ep.redflixSubServer}) verified successfully!`);
           return true;
         } else {
           const errMsg = lastErr || 'Could not resolve Server 3 stream';
@@ -7940,6 +8030,12 @@
         delete activeSeason.episodes[epIdx].redflixQualityLinks;
         delete activeSeason.episodes[epIdx].redflixAudioTracks;
         delete activeSeason.episodes[epIdx].redflixDownloadQualities;
+        delete activeSeason.episodes[epIdx].redflixSubServer;
+        delete activeSeason.episodes[epIdx].redflixKind;
+        delete activeSeason.episodes[epIdx].redflixVideoSources;
+        delete activeSeason.episodes[epIdx].tertiaryAudioTracks;
+        delete activeSeason.episodes[epIdx].tertiaryDownloadQualities;
+        delete activeSeason.episodes[epIdx].tertiaryVideoSources;
         activeSeason.episodes[epIdx].tertiaryVideoUrl = '';
         activeSeason.episodes[epIdx].tertiaryServerUrl = '';
         activeSeason.episodes[epIdx].tertiaryQualityLinks = {};
@@ -14581,6 +14677,17 @@
               rawDoc.tertiaryVideoUrl = redFlixMovieUrl;
               rawDoc.tertiaryServerUrl = redFlixMovieUrl;
               rawDoc.isRedFlix = true;
+              if (window.extractedMovieRedFlixSubServer) {
+                rawDoc.redflixSubServer = window.extractedMovieRedFlixSubServer;
+              }
+              if (window.extractedMovieRedFlixDownloadQualities && window.extractedMovieRedFlixDownloadQualities.length > 0) {
+                rawDoc.redflixDownloadQualities = window.extractedMovieRedFlixDownloadQualities;
+                rawDoc.tertiaryDownloadQualities = window.extractedMovieRedFlixDownloadQualities;
+              }
+              if (window.extractedMovieRedFlixVideoSources && typeof window.extractedMovieRedFlixVideoSources === 'object' && Object.keys(window.extractedMovieRedFlixVideoSources).length > 0) {
+                rawDoc.redflixVideoSources = window.extractedMovieRedFlixVideoSources;
+                rawDoc.tertiaryVideoSources = window.extractedMovieRedFlixVideoSources;
+              }
               if (window.extractedMovieRedFlixQualityLinks && Object.keys(window.extractedMovieRedFlixQualityLinks).length > 0) {
                 const qMapPermanent = {};
                 Object.keys(window.extractedMovieRedFlixQualityLinks).forEach(q => {
@@ -14592,10 +14699,14 @@
                 rawDoc.redflixQualityLinks = { '1080p': redFlixMovieUrl, '720p': redFlixMovieUrl, '480p': redFlixMovieUrl };
                 rawDoc.tertiaryQualityLinks = { '1080p': redFlixMovieUrl, '720p': redFlixMovieUrl, '480p': redFlixMovieUrl };
               }
+              const hlsDefaultLangs = ["English", "Hindi", "Tamil", "Telugu", "Spanish", "French", "German", "Japanese", "Portuguese", "Italian", "Russian", "Turkish", "Arabic", "Polish", "Korean", "Mandarin"];
               const verifiedRedFlixLangs = (window.extractedMovieRedFlixVerifiedDownloadLanguages && window.extractedMovieRedFlixVerifiedDownloadLanguages.length > 0)
                 ? window.extractedMovieRedFlixVerifiedDownloadLanguages
-                : (window.extractedMovieRedFlixAudioTracks && window.extractedMovieRedFlixAudioTracks.length > 0 ? window.extractedMovieRedFlixAudioTracks : ["English", "Hindi", "Tamil", "Telugu", "Spanish", "French", "German", "Japanese", "Portuguese", "Italian", "Russian", "Turkish", "Arabic", "Polish", "Korean", "Mandarin"]);
+                : (window.extractedMovieRedFlixAudioTracks && window.extractedMovieRedFlixAudioTracks.length > 0
+                    ? window.extractedMovieRedFlixAudioTracks
+                    : (window.extractedMovieRedFlixKind === 'mp4' ? ['English'] : hlsDefaultLangs));
               rawDoc.redflixAudioTracks = verifiedRedFlixLangs;
+              rawDoc.tertiaryAudioTracks = verifiedRedFlixLangs;
               if (!rawDoc.videoUrl) {
                 rawDoc.videoUrl = redFlixMovieUrl;
                 rawDoc.isSmartHls = !!window.isSmartHlsMode;
@@ -14805,8 +14916,21 @@
           if (ep0?.isRedFlix || ep0?.redflixUrl) {
             rawDoc.isRedFlix = true;
             rawDoc.redflixUrl = ep0.redflixUrl || ep0TerUrl;
+            if (ep0.redflixSubServer) rawDoc.redflixSubServer = ep0.redflixSubServer;
+            if (ep0.redflixKind) rawDoc.redflixKind = ep0.redflixKind;
             if (ep0.redflixQualityLinks) rawDoc.redflixQualityLinks = ep0.redflixQualityLinks;
-            if (ep0.redflixAudioTracks) rawDoc.redflixAudioTracks = ep0.redflixAudioTracks;
+            if (ep0.redflixAudioTracks || ep0.tertiaryAudioTracks) {
+              rawDoc.redflixAudioTracks = ep0.redflixAudioTracks || ep0.tertiaryAudioTracks;
+              rawDoc.tertiaryAudioTracks = ep0.tertiaryAudioTracks || ep0.redflixAudioTracks;
+            }
+            if (ep0.redflixDownloadQualities || ep0.tertiaryDownloadQualities) {
+              rawDoc.redflixDownloadQualities = ep0.redflixDownloadQualities || ep0.tertiaryDownloadQualities;
+              rawDoc.tertiaryDownloadQualities = ep0.tertiaryDownloadQualities || ep0.redflixDownloadQualities;
+            }
+            if (ep0.redflixVideoSources || ep0.tertiaryVideoSources) {
+              rawDoc.redflixVideoSources = ep0.redflixVideoSources || ep0.tertiaryVideoSources;
+              rawDoc.tertiaryVideoSources = ep0.tertiaryVideoSources || ep0.redflixVideoSources;
+            }
           }
           const ep0QuatUrl = ep0?.quaternaryServerUrl || ep0?.quaternaryVideoUrl || '';
           const ep0QuatLinks = ep0?.quaternaryServerQualityLinks || ep0?.quaternaryQualityLinks;
@@ -14925,6 +15049,15 @@
             contentDoc.tertiaryServerQualityLinks = deleteField();
             contentDoc.tertiaryDownloadQualities = deleteField();
             contentDoc.tertiaryAudioTracks = deleteField();
+            contentDoc.tertiaryVideoSources = deleteField();
+            contentDoc.redflixUrl = deleteField();
+            contentDoc.redflixQualityLinks = deleteField();
+            contentDoc.redflixAudioTracks = deleteField();
+            contentDoc.redflixDownloadQualities = deleteField();
+            contentDoc.redflixVideoSources = deleteField();
+            contentDoc.redflixSubServer = deleteField();
+            contentDoc.redflixKind = deleteField();
+            contentDoc.isRedFlix = deleteField();
           }
           if (!contentDoc.quinaryVideoUrl && !contentDoc.quinaryServerUrl && !contentDoc.quinaryQualityLinks) {
             contentDoc.quinaryVideoUrl = deleteField();

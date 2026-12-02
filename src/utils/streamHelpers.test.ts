@@ -160,5 +160,22 @@ describe('streamHelpers', () => {
       ['https://ghostflix.st/play?id=127532&type=tv&s=1&e=1', 'https://voe.sx/a']
     );
   });
+
+  it('recognizes RedFlix Server 3 Callisto proxied MP4 matrix URLs and prioritizes server3 cleanly', () => {
+    const redflixWatch = 'https://redflix.st/play?id=801688&type=movie';
+    const callistoProxied = '/api/stream-proxy?url=https%3A%2F%2Fmacdn.hakunaymatata.com%2Fvideo.mp4&referer=https%3A%2F%2Fvidbolt.st%2F';
+    assert.equal(isHlsManifestUrl(redflixWatch), false);
+    assert.equal(isDirectProgressiveStreamUrl(callistoProxied), true);
+    assert.equal(classifyStreamProvider(redflixWatch), 'DIRECT');
+    assert.deepEqual(
+      orderDownloadCandidateUrls({
+        videoUrl: 'https://voe.sx/a',
+        tertiaryVideoUrl: redflixWatch,
+        quinaryVideoUrl: 'https://ghostflix.st/play?id=84773&type=tv',
+        selectedServer: 'server3',
+      }),
+      [redflixWatch, 'https://voe.sx/a', 'https://ghostflix.st/play?id=84773&type=tv']
+    );
+  });
 });
 

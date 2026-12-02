@@ -307,11 +307,13 @@ class MaxPlayNativeBridge(
                     if (isDirectProgressive) {
                         val isToonixDirect = stage1Provider.equals("TOONIX", ignoreCase = true)
                         val isGhostFlixDirect = stage1Provider.equals("GHOSTFLIX", ignoreCase = true)
+                        val isRedFlixDirect = stage1Provider.equals("REDFLIX", ignoreCase = true)
                         val enrichedDirect = JSONObject(stage1.toString()).apply {
                             put(
                                 "engine",
                                 when {
                                     isGhostFlixDirect -> "KOTLIN_GHOSTFLIX_MP4"
+                                    isRedFlixDirect -> "KOTLIN_REDFLIX_MP4"
                                     isToonixDirect -> "KOTLIN_TOONIX_MP4"
                                     else -> "KOTLIN_STREAMTAPE"
                                 }
@@ -366,12 +368,15 @@ class MaxPlayNativeBridge(
                         stage1.optJSONObject("videoSources")?.let {
                             if (it.length() > 0) enriched.put("videoSources", it)
                         }
-                        if (stage1Provider.equals("GHOSTFLIX", ignoreCase = true)) {
+                        if (stage1Provider.equals("GHOSTFLIX", ignoreCase = true) || stage1Provider.equals("REDFLIX", ignoreCase = true)) {
                             val stage1Dl = stage1.optJSONArray("downloadQualities")
                             if (stage1Dl != null && stage1Dl.length() > 0) {
                                 enriched.put("downloadQualities", stage1Dl)
                             }
-                            enriched.put("engine", "KOTLIN_GHOSTFLIX_HLS")
+                            enriched.put(
+                                "engine",
+                                if (stage1Provider.equals("GHOSTFLIX", ignoreCase = true)) "KOTLIN_GHOSTFLIX_HLS" else "KOTLIN_REDFLIX_HLS"
+                            )
                         } else {
                             enriched.put("engine", "KOTLIN_STAGE1")
                         }

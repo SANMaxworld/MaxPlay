@@ -1776,7 +1776,7 @@ export class SmartStreamService {
     // 2. Call backend proxy endpoint (skip inside local Android APK where /api/extract-stream is an offline stub returning ok:false)
     if (!isKotlinApp) try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), isByseOrFilemoon || isStreamtape || isGhostFlix ? 15000 : 8000);
+      const timeoutId = setTimeout(() => controller.abort(), isByseOrFilemoon || isStreamtape || isGhostFlix || isRedFlix ? 15000 : 8000);
 
       const response = await fetch("/api/extract-stream", {
         method: "POST",
@@ -1788,7 +1788,11 @@ export class SmartStreamService {
           url: trimmed,
           forceRefresh: options.forceRefresh === true,
           fast: true,
-          ...(isGhostFlix ? { provider: "GHOSTFLIX", allowHevc: false } : {})
+          ...(isGhostFlix
+            ? { provider: "GHOSTFLIX", allowHevc: false }
+            : isRedFlix
+            ? { provider: "REDFLIX", allowHevc: false }
+            : {})
         })
       });
       clearTimeout(timeoutId);
@@ -1801,6 +1805,7 @@ export class SmartStreamService {
           result.provider === "STREAMTAPE" ||
           (result.provider === "TOONIX" && result.tier === "DIRECT_MP4") ||
           (result.provider === "GHOSTFLIX" && result.kind === "mp4") ||
+          (result.provider === "REDFLIX" && result.kind === "mp4") ||
           (result.m3u8Url && String(result.m3u8Url).includes("/api/stream-proxy")) ||
           (result.m3u8Url && String(result.m3u8Url).includes("/hx?d="))
         );

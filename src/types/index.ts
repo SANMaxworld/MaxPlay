@@ -80,11 +80,14 @@ export interface ContentItem {
   isRedFlix?: boolean;
   redflixUrl?: string;
   redflixBaseDomain?: string;
+  redflixSubServer?: string;
   redflixQualityLinks?: Record<string, string>;
+  redflixVideoSources?: Record<string, Record<string, string>>;
   redflixAudioTracks?: string[];
   redflixDownloadQualities?: any[];
   tertiaryVideoUrl?: string;
   tertiaryServerUrl?: string;
+  tertiaryAudioTracks?: string[];
   // 🧪 NEW: Toonix Production Properties (Additive & Non-Breaking)
   isToonix?: boolean;
   toonixUrl?: string;
@@ -162,11 +165,14 @@ export interface Episode {
   isRedFlix?: boolean;
   redflixUrl?: string;
   redflixBaseDomain?: string;
+  redflixSubServer?: string;
   redflixQualityLinks?: Record<string, string>;
+  redflixVideoSources?: Record<string, Record<string, string>>;
   redflixAudioTracks?: string[];
   redflixDownloadQualities?: any[];
   tertiaryVideoUrl?: string;
   tertiaryServerUrl?: string;
+  tertiaryAudioTracks?: string[];
   // 🧪 NEW: Toonix Production Properties (Additive & Non-Breaking)
   isToonix?: boolean;
   toonixUrl?: string;

@@ -1064,6 +1064,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
                       Array.isArray(prev?.audioTracks) && prev!.audioTracks!.length > 0
                         ? prev!.audioTracks
                         : res.audioTracks,
+                    videoSources: res.videoSources || prev?.videoSources,
                     duration: res.duration || prev?.duration || requestedDur,
                     isLiveProbed: true,
                   }));
@@ -1190,6 +1191,13 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
         if (Array.isArray((ep as any)?.audioTracks)) (ep as any).audioTracks.forEach(addLang);
         if (Array.isArray((ep as any)?.secondaryAudioTracks)) (ep as any).secondaryAudioTracks.forEach(addLang);
         if (Array.isArray((ep as any)?.tertiaryAudioTracks)) (ep as any).tertiaryAudioTracks.forEach(addLang);
+        if (Array.isArray((ep as any)?.redflixAudioTracks)) (ep as any).redflixAudioTracks.forEach(addLang);
+        if ((ep as any)?.tertiaryVideoSources && typeof (ep as any).tertiaryVideoSources === 'object') {
+          Object.keys((ep as any).tertiaryVideoSources).forEach(addLang);
+        }
+        if ((ep as any)?.redflixVideoSources && typeof (ep as any).redflixVideoSources === 'object') {
+          Object.keys((ep as any).redflixVideoSources).forEach(addLang);
+        }
         if (Array.isArray((ep as any)?.quaternaryAudioTracks)) (ep as any).quaternaryAudioTracks.forEach(addLang);
         if (Array.isArray((ep as any)?.toonixAudioTracks)) (ep as any).toonixAudioTracks.forEach(addLang);
         if (Array.isArray((ep as any)?.quinaryAudioTracks)) (ep as any).quinaryAudioTracks.forEach(addLang);
@@ -1223,6 +1231,15 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     }
     if (Array.isArray((content as any).tertiaryAudioTracks)) {
       (content as any).tertiaryAudioTracks.forEach(addLang);
+    }
+    if (Array.isArray((content as any).redflixAudioTracks)) {
+      (content as any).redflixAudioTracks.forEach(addLang);
+    }
+    if ((content as any).tertiaryVideoSources && typeof (content as any).tertiaryVideoSources === 'object') {
+      Object.keys((content as any).tertiaryVideoSources).forEach(addLang);
+    }
+    if ((content as any).redflixVideoSources && typeof (content as any).redflixVideoSources === 'object') {
+      Object.keys((content as any).redflixVideoSources).forEach(addLang);
     }
     if (Array.isArray((content as any).quaternaryAudioTracks)) {
       (content as any).quaternaryAudioTracks.forEach(addLang);
@@ -1355,6 +1372,11 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           (ep as any)?.quinaryVideoSources ||
           (ep as any)?.ghostflixVideoSources ||
           liveMetaForItem?.videoSources;
+      } else if (isS3) {
+        vSourcesDict =
+          (ep as any)?.tertiaryVideoSources ||
+          (ep as any)?.redflixVideoSources ||
+          liveMetaForItem?.videoSources;
       }
 
       const urls = extractUrlsFromItem(ep, false);
@@ -1445,6 +1467,11 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
           (content as any)?.quinaryVideoSources ||
           (content as any)?.ghostflixVideoSources ||
           liveMetaForItem?.videoSources;
+      } else if (isS3) {
+        vSourcesDict =
+          (content as any)?.tertiaryVideoSources ||
+          (content as any)?.redflixVideoSources ||
+          liveMetaForItem?.videoSources;
       }
 
       const urls = extractUrlsFromItem(null, true);
@@ -1452,7 +1479,7 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     }
 
     // Populate language-matched Callisto direct MP4 matrix entries before fallback links
-    if (isS5 && vSourcesDict && typeof vSourcesDict === 'object') {
+    if ((isS3 || isS5) && vSourcesDict && typeof vSourcesDict === 'object') {
       const langKeys = Object.keys(vSourcesDict);
       const matchedLang =
         (selectedLanguage &&
@@ -1969,6 +1996,18 @@ const DownloadSelectionModalInner: React.FC<DownloadSelectionModalProps> = ({
     if (urls.tertiaryUrl) {
       const c3 = SmartStreamService.getCachedStreamMeta(urls.tertiaryUrl);
       if (c3 && Array.isArray(c3.audioTracks)) c3.audioTracks.forEach((l) => addNorm(s3Langs, l));
+    }
+    if (s3Langs.length === 0) {
+      const savedS3 = ep
+        ? (ep as any)?.tertiaryAudioTracks || (ep as any)?.redflixAudioTracks || epPart0?.tertiaryAudioTracks || epPart0?.redflixAudioTracks
+        : (content as any)?.tertiaryAudioTracks || (content as any)?.redflixAudioTracks || contentPart0?.tertiaryAudioTracks;
+      if (Array.isArray(savedS3)) savedS3.forEach((l: any) => addNorm(s3Langs, l));
+    }
+    const vSources3 = ep
+      ? ((ep as any)?.tertiaryVideoSources || (ep as any)?.redflixVideoSources)
+      : ((content as any)?.tertiaryVideoSources || (content as any)?.redflixVideoSources);
+    if (vSources3 && typeof vSources3 === 'object') {
+      Object.keys(vSources3).forEach((k) => addNorm(s3Langs, k));
     }
 
     // 4. Server 4 known audio tracks

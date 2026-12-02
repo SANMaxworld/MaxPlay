@@ -3239,15 +3239,379 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     );
   }
 
-  function isGhostFlixHevcSource(src: any): boolean {
+  function isVidBoltHevcSource(src: any): boolean {
     if (!src) return false;
     if (src.hevc === true) return true;
+    const kind = String(src.kind || "").toLowerCase();
+    const qual = String(src.quality || "").toLowerCase();
     const u = String(src.url || "").toLowerCase();
-    return u.includes("/resource/h265/");
+    return kind.includes("hevc") || qual.includes("hevc") || u.includes("/resource/h265/");
+  }
+  const isGhostFlixHevcSource = isVidBoltHevcSource;
+
+  interface VidBoltMatrixExtractResult {
+    success: boolean;
+    ok?: boolean;
+    url?: string;
+    streamUrl: string;
+    m3u8Url?: string;
+    rawStreamUrl?: string;
+    rawM3u8Url?: string;
+    subServer: string;
+    kind: "hls" | "mp4";
+    isDirectMp4: boolean;
+    isDirectVideo?: boolean;
+    isRedFlix?: boolean;
+    qualityLinks: Record<string, string>;
+    rawQualityLinks?: Record<string, string>;
+    videoSources: Record<string, Record<string, string>>;
+    audioTracks: string[];
+    downloadQualities: Array<{
+      id: string;
+      label: string;
+      language?: string;
+      sizeMb: number;
+      sizeBytes: number;
+      url: string;
+      format: string;
+      hevc?: boolean;
+    }>;
+    error?: string;
+  }
+
+  type GhostFlixExtractResult = VidBoltMatrixExtractResult;
+
+  function buildVidBoltCallistoMatrix(params: {
+    callistoSources: any[];
+    serverOrigin: string;
+    allowHevc: boolean;
+    refParam: string;
+    skipSizeProbe: boolean;
+  }): {
+    videoSources: Record<string, Record<string, string>>;
+    audioTracks: string[];
+    downloadQualities: VidBoltMatrixExtractResult["downloadQualities"];
+    probeTargets: Array<{ idx: number; rawUrl: string }>;
+    firstLang: string;
+    firstLangQualityLinks: Record<string, string>;
+    primaryUrl: string;
+  } {
+    const { callistoSources, serverOrigin, allowHevc, refParam, skipSizeProbe } = params;
+    const videoSources: Record<string, Record<string, string>> = {};
+    const audioSet = new Set<string>();
+    const dlQualities: VidBoltMatrixExtractResult["downloadQualities"] = [];
+
+    const safeCallisto = callistoSources.filter((s) => allowHevc || !isVidBoltHevcSource(s));
+    const usableCallisto = (safeCallisto.length > 0 ? safeCallisto : callistoSources)
+      .slice()
+      .sort((a, b) => Number(isVidBoltHevcSource(a)) - Number(isVidBoltHevcSource(b)));
+
+    const probeTargets: Array<{ idx: number; rawUrl: string }> = [];
+    for (const s of usableCallisto) {
+      if (!s?.url) continue;
+      const lang = String(s.language || "English").trim() || "English";
+      const qual = String(s.quality || "1080p").trim() || "1080p";
+      const isHevc = isVidBoltHevcSource(s);
+      const proxiedMp4 = `${serverOrigin}/api/stream-proxy?url=${encodeURIComponent(s.url)}${refParam}`;
+      audioSet.add(lang);
+      if (!videoSources[lang]) videoSources[lang] = {};
+      if (!videoSources[lang][qual]) {
+        videoSources[lang][qual] = proxiedMp4;
+        const idx = dlQualities.length;
+        dlQualities.push({
+          id: `${lang}-${qual}`,
+          label: `${qual} · ${lang}${isHevc ? " (HEVC)" : ""}`,
+          language: lang,
+          sizeMb: 0,
+          sizeBytes: 0,
+          url: proxiedMp4,
+          format: "mp4",
+          hevc: isHevc
+        });
+        if (!skipSizeProbe && probeTargets.length < 4) {
+          probeTargets.push({ idx, rawUrl: s.url });
+        }
+      }
+    }
+
+    const preferredOrder = ["English", "Hindi", "Japanese", "Tamil", "Telugu"];
+    const firstLang = preferredOrder.find((l) => videoSources[l]) || Object.keys(videoSources)[0] || "English";
+    const langQuals = videoSources[firstLang] || {};
+    const primaryUrl = langQuals["1080p"] || langQuals["720p"] || langQuals["480p"] || Object.values(langQuals)[0] || "";
+
+    return {
+      videoSources,
+      audioTracks: Array.from(audioSet),
+      downloadQualities: dlQualities,
+      probeTargets,
+      firstLang,
+      firstLangQualityLinks: langQuals,
+      primaryUrl
+    };
+  }
+
+  async function resolveVidBoltStreams(params: {
+    tmdbId: string;
+    mediaType: "tv" | "movie";
+    season: string;
+    episode: string;
+    serverQueue: string[];
+    serverOrigin: string;
+    allowHevc: boolean;
+    requestedDuration?: number;
+    skipSizeProbe: boolean;
+    explicitOnly?: string;
+    fallbackAudioTracks?: string[];
+    allowAlternateTypeFallback?: boolean;
+    isRedFlix?: boolean;
+    logTag: string;
+  }): Promise<VidBoltMatrixExtractResult> {
+    const {
+      tmdbId,
+      mediaType,
+      season,
+      episode,
+      serverQueue,
+      serverOrigin,
+      allowHevc,
+      requestedDuration = 0,
+      skipSizeProbe,
+      explicitOnly = "",
+      fallbackAudioTracks = ["English", "Hindi"],
+      allowAlternateTypeFallback = false,
+      isRedFlix = false,
+      logTag
+    } = params;
+
+    const refParam = `&referer=${encodeURIComponent("https://vidbolt.st/")}`;
+    const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    const queue = explicitOnly ? [explicitOnly] : serverQueue;
+    const typesToTry: Array<"tv" | "movie"> = allowAlternateTypeFallback
+      ? [mediaType, mediaType === "movie" ? "tv" : "movie"]
+      : [mediaType];
+
+    let bestHlsSource: { server: string; url: string; subtitles?: any[] } | null = null;
+    let callistoSources: any[] = [];
+    let activeMediaType: "tv" | "movie" = mediaType;
+    let hitRateLimit = false;
+
+    for (const currentType of typesToTry) {
+      if (hitRateLimit || bestHlsSource || callistoSources.length > 0) break;
+      activeMediaType = currentType;
+      const headers = {
+        "User-Agent": ua,
+        "Accept": "application/json",
+        "Referer": `https://vidbolt.st/${currentType === "tv" ? `tv/${tmdbId}/${season}/${episode}` : `movie/${tmdbId}`}?theme=E50914&autoPlay=true`,
+        "Origin": "https://vidbolt.st"
+      };
+
+      for (let i = 0; i < queue.length; i++) {
+        const srv = queue[i];
+        if (i > 0) await new Promise((r) => setTimeout(r, 450));
+        const qs = new URLSearchParams({ type: currentType, id: tmdbId, hevc: allowHevc ? "1" : "0", only: srv });
+        if (currentType === "tv") {
+          qs.set("season", season);
+          qs.set("episode", episode);
+        }
+
+        try {
+          const resp = await fetch(`https://vidbolt.st/api/resolve?${qs.toString()}`, { headers, signal: AbortSignal.timeout(9000) });
+          if (resp.status === 429) {
+            console.warn(`${logTag} VidBolt 429 rate-limit at server '${srv}', halting further burst.`);
+            hitRateLimit = true;
+            break;
+          }
+          if (!resp.ok) continue;
+          const data = await resp.json().catch(() => null);
+          const sources: any[] = data?.stream?.sources || [];
+          if (sources.length === 0) continue;
+
+          if (srv === "callisto" || sources[0].kind === "mp4") {
+            callistoSources = sources;
+          } else {
+            const hlsCandidate = sources.find(
+              (s) =>
+                s.kind === "hls" ||
+                String(s.url).includes(".m3u8") ||
+                String(s.url).includes("/m/") ||
+                String(s.url).includes("/v/")
+            );
+            if (hlsCandidate && !bestHlsSource) {
+              let resolvedHlsUrl = String(hlsCandidate.url || "").trim();
+              const hMatch = resolvedHlsUrl.match(/media\/([a-zA-Z0-9]+)/);
+              const kMatch = resolvedHlsUrl.match(/[?&]api_key=([^&]+)/);
+              if (hMatch && kMatch && resolvedHlsUrl.includes("rousav.tech")) {
+                resolvedHlsUrl = `https://img.rousav.tech/media/${hMatch[1]}/index.m3u8?api_key=${kMatch[1]}`;
+              }
+              bestHlsSource = { server: srv, url: resolvedHlsUrl, subtitles: data?.stream?.subtitles };
+              if ((srv === "dracula" || srv === "orion" || srv === "luna") && callistoSources.length === 0) {
+                await new Promise((r) => setTimeout(r, 450));
+                const cQs = new URLSearchParams({ type: currentType, id: tmdbId, hevc: allowHevc ? "1" : "0", only: "callisto" });
+                if (currentType === "tv") {
+                  cQs.set("season", season);
+                  cQs.set("episode", episode);
+                }
+                const cResp = await fetch(`https://vidbolt.st/api/resolve?${cQs.toString()}`, { headers, signal: AbortSignal.timeout(8000) }).catch(() => null);
+                if (cResp?.ok) {
+                  const cJson = await cResp.json().catch(() => null);
+                  if (Array.isArray(cJson?.stream?.sources)) callistoSources = cJson.stream.sources;
+                }
+              }
+              break;
+            }
+          }
+        } catch {}
+      }
+    }
+
+    const matrix = buildVidBoltCallistoMatrix({
+      callistoSources,
+      serverOrigin,
+      allowHevc,
+      refParam,
+      skipSizeProbe
+    });
+
+    if (matrix.probeTargets.length > 0) {
+      await Promise.all(
+        matrix.probeTargets.map(async ({ idx, rawUrl }) => {
+          try {
+            const pResp = await fetch(rawUrl, {
+              headers: { "User-Agent": ua, Referer: "https://vidbolt.st/", Range: "bytes=0-0" },
+              signal: AbortSignal.timeout(3500)
+            });
+            const cr = pResp.headers.get("content-range") || "";
+            const m = cr.match(/\/(\d+)\s*$/);
+            const bytes = m?.[1] ? parseInt(m[1], 10) || 0 : parseInt(pResp.headers.get("content-length") || "0", 10) || 0;
+            try { await pResp.body?.cancel(); } catch {}
+            if (bytes > 0) {
+              matrix.downloadQualities[idx].sizeBytes = bytes;
+              matrix.downloadQualities[idx].sizeMb = Math.max(1, Math.round(bytes / (1024 * 1024)));
+            }
+          } catch {}
+        })
+      );
+    }
+
+    // Situation A: Multi-Audio HLS (Dracula / Orion / Luna / Quantum / Vega)
+    // Keep streaming videoSources empty so InlinePlayer uses Multi-Audio HLS tracks cleanly.
+    if (bestHlsSource) {
+      const proxiedMaster = `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(bestHlsSource.url)}${refParam}`;
+      const qLinks: Record<string, string> = {};
+      const rawQLinks: Record<string, string> = {};
+      const hlsAudioTracks: string[] = [];
+      const hlsDlQualities: VidBoltMatrixExtractResult["downloadQualities"] = [];
+      try {
+        const mResp = await fetch(bestHlsSource.url, {
+          headers: { "User-Agent": ua, Referer: "https://vidbolt.st/", Origin: "https://vidbolt.st" },
+          signal: AbortSignal.timeout(6000)
+        });
+        if (mResp.ok) {
+          const txt = await mResp.text();
+          const lines = txt.split("\n");
+          for (let i = 0; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (line.startsWith("#EXT-X-STREAM-INF:")) {
+              const hMatch = line.match(/RESOLUTION=\d+x(\d+)/i);
+              const bwMatch = line.match(/BANDWIDTH=(\d+)/i);
+              const avgBwMatch = line.match(/AVERAGE-BANDWIDTH=(\d+)/i);
+              const h = hMatch ? parseInt(hMatch[1], 10) : 720;
+              const q = h >= 1080 ? "1080p" : h >= 720 ? "720p" : h >= 480 ? "480p" : "360p";
+              for (let j = i + 1; j < lines.length; j++) {
+                const nl = lines[j].trim();
+                if (nl && !nl.startsWith("#")) {
+                  const abs = nl.startsWith("http") ? nl : new URL(nl, bestHlsSource.url).href;
+                  if (!rawQLinks[q]) {
+                    rawQLinks[q] = abs;
+                    qLinks[q] = `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(abs)}${refParam}`;
+                    const bw = Number(avgBwMatch?.[1] || bwMatch?.[1] || 0);
+                    const dur = requestedDuration > 0 ? requestedDuration : (activeMediaType === "movie" ? 5400 : 1440);
+                    const estBytes = bw > 0 ? Math.round((bw * dur) / 8) : 0;
+                    const estMb = bw > 0 ? Math.max(1, Math.round(estBytes / (1024 * 1024))) : 0;
+                    hlsDlQualities.push({ id: q, label: `${q} HLS`, sizeMb: estMb, sizeBytes: estBytes, url: qLinks[q], format: "m3u8" });
+                  }
+                  break;
+                }
+              }
+            } else if (line.startsWith("#EXT-X-MEDIA:TYPE=AUDIO")) {
+              const nm = line.match(/NAME="([^"]+)"/i)?.[1] || line.match(/LANGUAGE="([^"]+)"/i)?.[1];
+              if (nm && !hlsAudioTracks.includes(nm)) hlsAudioTracks.push(nm);
+            }
+          }
+        }
+      } catch {}
+      if (Object.keys(qLinks).length === 0) {
+        qLinks["1080p"] = proxiedMaster;
+        rawQLinks["1080p"] = bestHlsSource.url;
+        hlsDlQualities.push({ id: "720p", label: "720p HLS", sizeMb: 0, sizeBytes: 0, url: proxiedMaster, format: "m3u8" });
+      }
+      const combinedAudio = Array.from(new Set([...hlsAudioTracks, ...matrix.audioTracks]));
+      const combinedDownloads = matrix.downloadQualities.length > 0
+        ? [...matrix.downloadQualities, ...hlsDlQualities]
+        : hlsDlQualities;
+      return {
+        success: true,
+        ok: true,
+        url: bestHlsSource.url,
+        streamUrl: proxiedMaster,
+        m3u8Url: proxiedMaster,
+        rawStreamUrl: bestHlsSource.url,
+        rawM3u8Url: bestHlsSource.url,
+        subServer: bestHlsSource.server,
+        kind: "hls",
+        isDirectMp4: false,
+        isDirectVideo: false,
+        ...(isRedFlix ? { isRedFlix: true } : {}),
+        qualityLinks: qLinks,
+        rawQualityLinks: rawQLinks,
+        videoSources: {},
+        audioTracks: combinedAudio.length > 0 ? combinedAudio : fallbackAudioTracks,
+        downloadQualities: combinedDownloads
+      };
+    }
+
+    // Situation B: Pure Callisto Direct MP4 Matrix
+    if (matrix.primaryUrl) {
+      return {
+        success: true,
+        ok: true,
+        url: matrix.primaryUrl,
+        streamUrl: matrix.primaryUrl,
+        m3u8Url: matrix.primaryUrl,
+        rawStreamUrl: matrix.primaryUrl,
+        rawM3u8Url: matrix.primaryUrl,
+        subServer: "callisto",
+        kind: "mp4",
+        isDirectMp4: true,
+        isDirectVideo: true,
+        ...(isRedFlix ? { isRedFlix: true } : {}),
+        qualityLinks: matrix.firstLangQualityLinks,
+        rawQualityLinks: matrix.firstLangQualityLinks,
+        videoSources: matrix.videoSources,
+        audioTracks: matrix.audioTracks,
+        downloadQualities: matrix.downloadQualities
+      };
+    }
+
+    return {
+      success: false,
+      ok: false,
+      streamUrl: "",
+      subServer: "",
+      kind: "hls",
+      isDirectMp4: false,
+      isDirectVideo: false,
+      ...(isRedFlix ? { isRedFlix: true } : {}),
+      qualityLinks: {},
+      videoSources: {},
+      audioTracks: [],
+      downloadQualities: [],
+      error: `No playable ${logTag} streams unlocked`
+    };
   }
 
   // ============================================================================
-  // 🔴 DEDICATED REDFLIX HLS ENGINE EXTRACTOR (16 Discrete Audio Tracks & HD Stream)
+  // 🔴 DEDICATED REDFLIX ENGINE EXTRACTOR (Multi-Audio HLS + Callisto MP4 Matrix)
   // ============================================================================
   function isRedFlixUrl(rawUrl: string): boolean {
     if (!rawUrl || typeof rawUrl !== "string") return false;
@@ -3271,8 +3635,10 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
 
   async function extractRedFlixStream(
     rawUrl: string,
-    skipSubPlaylistProbe: boolean = false,
-    requestedDuration?: number
+    _skipSubPlaylistProbe: boolean = false,
+    requestedDuration?: number,
+    serverOrigin: string = "",
+    allowHevc: boolean = false
   ): Promise<{
     success: boolean;
     ok?: boolean;
@@ -3280,7 +3646,12 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     streamUrl?: string;
     m3u8Url?: string;
     rawM3u8Url?: string;
+    subServer?: string;
+    kind?: "hls" | "mp4";
     qualityLinks?: Record<string, string>;
+    rawQualityLinks?: Record<string, string>;
+    videoSources?: Record<string, Record<string, string>>;
+    downloadQualities?: VidBoltMatrixExtractResult["downloadQualities"];
     audioTracks?: string[];
     error?: string;
     isRedFlix?: boolean;
@@ -3288,11 +3659,35 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
   }> {
     try {
       const trimmed = rawUrl.trim();
+      const refParam = `&referer=${encodeURIComponent("https://vidbolt.st/")}`;
+
+      // Direct hakunaymatata / progressive MP4 shortcut
+      if (trimmed.includes("hakunaymatata.com") || /\.(mp4|mkv|webm)(\?|$)/i.test(trimmed)) {
+        const proxiedMp4 = `${serverOrigin}/api/stream-proxy?url=${encodeURIComponent(trimmed)}${refParam}`;
+        return {
+          success: true,
+          ok: true,
+          url: proxiedMp4,
+          streamUrl: proxiedMp4,
+          m3u8Url: proxiedMp4,
+          rawM3u8Url: trimmed,
+          subServer: "callisto",
+          kind: "mp4",
+          isRedFlix: true,
+          isDirectVideo: true,
+          qualityLinks: { "1080p": proxiedMp4 },
+          rawQualityLinks: { "1080p": trimmed },
+          videoSources: {},
+          audioTracks: ["Original"],
+          downloadQualities: [{ id: "1080p", label: "1080p MP4", sizeMb: 0, sizeBytes: 0, url: proxiedMp4, format: "mp4" }]
+        };
+      }
 
       // Case 1: Already an index.m3u8 master playlist or direct proxy stream
       if (
         (trimmed.includes("rousav.tech") && trimmed.includes("index.m3u8")) ||
-        trimmed.includes("proxy.vidbolt.xyz/m/")
+        trimmed.includes("proxy.vidbolt.xyz/m/") ||
+        trimmed.includes("stream.vidbolt.xyz/v/")
       ) {
         return {
           success: true,
@@ -3301,12 +3696,12 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
           streamUrl: trimmed,
           m3u8Url: trimmed,
           rawM3u8Url: trimmed,
+          subServer: "direct_hls",
+          kind: "hls",
           isRedFlix: true,
-          qualityLinks: {
-            "1080p": trimmed,
-            "720p": trimmed,
-            "480p": trimmed
-          },
+          isDirectVideo: false,
+          qualityLinks: { "1080p": trimmed, "720p": trimmed, "480p": trimmed },
+          videoSources: {},
           audioTracks: REDFLIX_16_AUDIO_TRACKS
         };
       }
@@ -3323,12 +3718,12 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
           streamUrl: derivedMaster,
           m3u8Url: derivedMaster,
           rawM3u8Url: derivedMaster,
+          subServer: "orion",
+          kind: "hls",
           isRedFlix: true,
-          qualityLinks: {
-            "1080p": derivedMaster,
-            "720p": derivedMaster,
-            "480p": derivedMaster
-          },
+          isDirectVideo: false,
+          qualityLinks: { "1080p": derivedMaster, "720p": derivedMaster, "480p": derivedMaster },
+          videoSources: {},
           audioTracks: REDFLIX_16_AUDIO_TRACKS
         };
       }
@@ -3338,16 +3733,19 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       let mediaType = "";
       let season = "1";
       let episode = "1";
+      let explicitOnly = "";
 
       const idParam = trimmed.match(/[?&]id=([0-9]+)/);
       const typeParam = trimmed.match(/[?&]type=([a-zA-Z]+)/);
       const sParam = trimmed.match(/[?&](?:s|season)=([0-9]+)/);
       const eParam = trimmed.match(/[?&](?:e|episode)=([0-9]+)/);
+      const onlyParam = trimmed.match(/[?&]only=([a-zA-Z0-9_-]+)/);
 
       if (idParam) tmdbId = idParam[1];
       if (typeParam) mediaType = typeParam[1].toLowerCase();
       if (sParam) season = sParam[1];
       if (eParam) episode = eParam[1];
+      if (onlyParam) explicitOnly = onlyParam[1].toLowerCase();
 
       const pathTv = trimmed.match(/\/tv\/([0-9]+)(?:\/([0-9]+))?(?:\/([0-9]+))?/);
       if (pathTv) {
@@ -3404,12 +3802,12 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
                 streamUrl: derived,
                 m3u8Url: derived,
                 rawM3u8Url: derived,
+                subServer: "orion",
+                kind: "hls",
                 isRedFlix: true,
-                qualityLinks: {
-                  "1080p": derived,
-                  "720p": derived,
-                  "480p": derived
-                },
+                isDirectVideo: false,
+                qualityLinks: { "1080p": derived, "720p": derived, "480p": derived },
+                videoSources: {},
                 audioTracks: REDFLIX_16_AUDIO_TRACKS
               };
             }
@@ -3417,84 +3815,26 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
         } catch (_) {}
       }
 
-      // Query VidBolt dynamic resolver prioritizing multi-audio HLS servers (orion, luna, vega, default) first,
-      // then failover servers (callisto, quasar, quantum, dracula)
       if (tmdbId) {
-        const vidboltBase = "https://vidbolt.st";
-        const servers = ["orion", "luna", "vega", "", "callisto", "quasar", "quantum", "dracula"];
-        const typesToTry = mediaType === "tv" ? ["tv", "movie"] : mediaType === "movie" ? ["movie", "tv"] : ["tv", "movie"];
-        let fallbackMp4Url = "";
-
-        for (const t of typesToTry) {
-          for (const srv of servers) {
-            let resolveQuery = `type=${t}&id=${tmdbId}`;
-            if (t === "tv") {
-              resolveQuery += `&season=${season}&episode=${episode}`;
-            }
-            if (srv) {
-              resolveQuery += `&prefer=${encodeURIComponent(srv)}`;
-            }
-            try {
-              const apiResp = await fetch(`${vidboltBase}/api/resolve?${resolveQuery}`, {
-                headers: {
-                  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-                  "Referer": "https://vidbolt.st/",
-                  "Accept": "*/*"
-                }
-              });
-              if (apiResp.ok) {
-                const data = await apiResp.json();
-                if (data && data.stream && data.stream.sources && data.stream.sources.length > 0) {
-                  let stream = data.stream.sources[0].url;
-                  const isHls = Boolean(data.stream.sources[0].kind === "hls" || stream.includes(".m3u8") || stream.includes("vidbolt.xyz") || stream.includes("rousav.tech"));
-                  if (stream && isHls) {
-                    const hMatch = stream.match(/media\/([a-zA-Z0-9]+)/);
-                    const kMatch = stream.match(/[?&]api_key=([^&]+)/);
-                    if (hMatch && kMatch) {
-                      stream = `https://img.rousav.tech/media/${hMatch[1]}/index.m3u8?api_key=${kMatch[1]}`;
-                    }
-                    return {
-                      success: true,
-                      ok: true,
-                      url: stream,
-                      streamUrl: stream,
-                      m3u8Url: stream,
-                      rawM3u8Url: stream,
-                      isRedFlix: true,
-                      isDirectVideo: false,
-                      qualityLinks: {
-                        "1080p": stream,
-                        "720p": stream,
-                        "480p": stream
-                      },
-                      audioTracks: REDFLIX_16_AUDIO_TRACKS
-                    };
-                  } else if (stream && !fallbackMp4Url) {
-                    fallbackMp4Url = stream;
-                  }
-                }
-              }
-            } catch (_) {}
-          }
-        }
-
-        if (fallbackMp4Url) {
-          return {
-            success: true,
-            ok: true,
-            url: fallbackMp4Url,
-            streamUrl: fallbackMp4Url,
-            m3u8Url: fallbackMp4Url,
-            rawM3u8Url: fallbackMp4Url,
-            isRedFlix: true,
-            isDirectVideo: true,
-            qualityLinks: {
-              "1080p": fallbackMp4Url,
-              "720p": fallbackMp4Url,
-              "480p": fallbackMp4Url
-            },
-            audioTracks: REDFLIX_16_AUDIO_TRACKS
-          };
+        const effType: "tv" | "movie" = mediaType === "movie" ? "movie" : "tv";
+        const resolved = await resolveVidBoltStreams({
+          tmdbId,
+          mediaType: effType,
+          season,
+          episode,
+          serverQueue: ["orion", "luna", "dracula", "callisto", "vega", "quantum"],
+          serverOrigin,
+          allowHevc,
+          requestedDuration,
+          skipSizeProbe: false,
+          explicitOnly,
+          fallbackAudioTracks: REDFLIX_16_AUDIO_TRACKS,
+          allowAlternateTypeFallback: !mediaType,
+          isRedFlix: true,
+          logTag: "[RedFlix]"
+        });
+        if (resolved.success) {
+          return resolved;
         }
       }
 
@@ -3621,30 +3961,6 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     throw new Error("Unable to locate Toonix stream manifest from page content");
   }
 
-  interface GhostFlixExtractResult {
-    success: boolean;
-    streamUrl: string;
-    rawStreamUrl?: string;
-    subServer: string;
-    kind: "hls" | "mp4";
-    isDirectMp4: boolean;
-    qualityLinks: Record<string, string>;
-    rawQualityLinks?: Record<string, string>;
-    videoSources: Record<string, Record<string, string>>;
-    audioTracks: string[];
-    downloadQualities: Array<{
-      id: string;
-      label: string;
-      language?: string;
-      sizeMb: number;
-      sizeBytes: number;
-      url: string;
-      format: string;
-      hevc?: boolean;
-    }>;
-    error?: string;
-  }
-
   async function extractGhostFlixStream(
     rawUrl: string,
     serverOrigin: string,
@@ -3742,216 +4058,22 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       };
     }
 
-    const headers = {
-      "User-Agent": ua,
-      "Accept": "application/json",
-      "Referer": `https://vidbolt.st/${mediaType === "tv" ? `tv/${tmdbId}/${season}/${episode}` : `movie/${tmdbId}`}?theme=E50914&autoPlay=true`,
-      "Origin": "https://vidbolt.st"
-    };
-
-    // Query sequentially with gentle spacing and halt cleanly on HTTP 429 or top Multi-Audio HLS
-    const serverQueue = explicitOnly ? [explicitOnly] : ["dracula", "orion", "callisto", "luna", "quantum", "vega"];
-    let bestHlsSource: { server: string; url: string; subtitles?: any[] } | null = null;
-    let callistoSources: any[] = [];
-
-    for (let i = 0; i < serverQueue.length; i++) {
-      const srv = serverQueue[i];
-      if (i > 0) await new Promise((r) => setTimeout(r, 450));
-      const qs = new URLSearchParams({ type: mediaType, id: tmdbId, hevc: allowHevc ? "1" : "0", only: srv });
-      if (mediaType === "tv") {
-        qs.set("season", season);
-        qs.set("episode", episode);
-      }
-
-      try {
-        const resp = await fetch(`https://vidbolt.st/api/resolve?${qs.toString()}`, { headers, signal: AbortSignal.timeout(9000) });
-        if (resp.status === 429) {
-          console.warn(`[GhostFlix] VidBolt 429 rate-limit at server '${srv}', halting further burst.`);
-          break;
-        }
-        if (!resp.ok) continue;
-        const data = await resp.json().catch(() => null);
-        const sources: any[] = data?.stream?.sources || [];
-        if (sources.length === 0) continue;
-
-        if (srv === "callisto" || sources[0].kind === "mp4") {
-          callistoSources = sources;
-        } else {
-          const hlsCandidate = sources.find(
-            (s) =>
-              s.kind === "hls" ||
-              String(s.url).includes(".m3u8") ||
-              String(s.url).includes("/m/") ||
-              String(s.url).includes("/v/")
-          );
-          if (hlsCandidate && !bestHlsSource) {
-            bestHlsSource = { server: srv, url: hlsCandidate.url, subtitles: data?.stream?.subtitles };
-            if ((srv === "dracula" || srv === "orion") && callistoSources.length === 0) {
-              await new Promise((r) => setTimeout(r, 450));
-              const cQs = new URLSearchParams({ type: mediaType, id: tmdbId, hevc: allowHevc ? "1" : "0", only: "callisto" });
-              if (mediaType === "tv") {
-                cQs.set("season", season);
-                cQs.set("episode", episode);
-              }
-              const cResp = await fetch(`https://vidbolt.st/api/resolve?${cQs.toString()}`, { headers, signal: AbortSignal.timeout(8000) }).catch(() => null);
-              if (cResp?.ok) {
-                const cJson = await cResp.json().catch(() => null);
-                if (Array.isArray(cJson?.stream?.sources)) callistoSources = cJson.stream.sources;
-              }
-            }
-            break;
-          }
-        }
-      } catch {}
-    }
-
-    // Build Callisto Multi-Language x Multi-Quality MP4 Matrix (H.264 prioritized over HEVC)
-    const videoSources: Record<string, Record<string, string>> = {};
-    const audioSet = new Set<string>();
-    const dlQualities: GhostFlixExtractResult["downloadQualities"] = [];
-    const safeCallisto = callistoSources.filter((s) => allowHevc || !isGhostFlixHevcSource(s));
-    const usableCallisto = (safeCallisto.length > 0 ? safeCallisto : callistoSources)
-      .slice()
-      .sort((a, b) => Number(isGhostFlixHevcSource(a)) - Number(isGhostFlixHevcSource(b)));
-
-    const probeTargets: Array<{ idx: number; rawUrl: string }> = [];
-    for (const s of usableCallisto) {
-      if (!s?.url) continue;
-      const lang = String(s.language || "English").trim();
-      const qual = String(s.quality || "1080p").trim();
-      const proxiedMp4 = `${serverOrigin}/api/stream-proxy?url=${encodeURIComponent(s.url)}${refParam}`;
-      audioSet.add(lang);
-      if (!videoSources[lang]) videoSources[lang] = {};
-      if (!videoSources[lang][qual]) {
-        videoSources[lang][qual] = proxiedMp4;
-        const idx = dlQualities.length;
-        dlQualities.push({
-          id: `${lang}-${qual}`,
-          label: `${qual} · ${lang}${isGhostFlixHevcSource(s) ? " (HEVC)" : ""}`,
-          language: lang,
-          sizeMb: 0,
-          sizeBytes: 0,
-          url: proxiedMp4,
-          format: "mp4",
-          hevc: isGhostFlixHevcSource(s)
-        });
-        if (!skipSizeProbe && probeTargets.length < 4) {
-          probeTargets.push({ idx, rawUrl: s.url });
-        }
-      }
-    }
-
-    if (probeTargets.length > 0) {
-      await Promise.all(
-        probeTargets.map(async ({ idx, rawUrl }) => {
-          try {
-            const pResp = await fetch(rawUrl, {
-              headers: { "User-Agent": ua, Referer: "https://vidbolt.st/", Range: "bytes=0-0" },
-              signal: AbortSignal.timeout(3500)
-            });
-            const cr = pResp.headers.get("content-range") || "";
-            const m = cr.match(/\/(\d+)\s*$/);
-            const bytes = m?.[1] ? parseInt(m[1], 10) || 0 : parseInt(pResp.headers.get("content-length") || "0", 10) || 0;
-            try { await pResp.body?.cancel(); } catch {}
-            if (bytes > 0) {
-              dlQualities[idx].sizeBytes = bytes;
-              dlQualities[idx].sizeMb = Math.max(1, Math.round(bytes / (1024 * 1024)));
-            }
-          } catch {}
-        })
-      );
-    }
-
-    // Situation A: Multi-Audio HLS (Dracula / Orion / Luna / Quantum / Vega) -> Priority 1
-    // Note: keep streaming videoSources empty here so InlinePlayer plays Multi-Audio HLS rather than hijacking onto a single Callisto MP4.
-    if (bestHlsSource) {
-      const proxiedMaster = `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(bestHlsSource.url)}${refParam}`;
-      const qLinks: Record<string, string> = {};
-      const rawQLinks: Record<string, string> = {};
-      const hlsAudioTracks: string[] = [];
-      try {
-        const mResp = await fetch(bestHlsSource.url, {
-          headers: { "User-Agent": ua, Referer: "https://vidbolt.st/", Origin: "https://vidbolt.st" },
-          signal: AbortSignal.timeout(6000)
-        });
-        if (mResp.ok) {
-          const txt = await mResp.text();
-          const lines = txt.split("\n");
-          for (let i = 0; i < lines.length; i++) {
-            const line = lines[i].trim();
-            if (line.startsWith("#EXT-X-STREAM-INF:")) {
-              const hMatch = line.match(/RESOLUTION=\d+x(\d+)/i);
-              const h = hMatch ? parseInt(hMatch[1], 10) : 720;
-              const q = h >= 1080 ? "1080p" : h >= 720 ? "720p" : h >= 480 ? "480p" : "360p";
-              for (let j = i + 1; j < lines.length; j++) {
-                const nl = lines[j].trim();
-                if (nl && !nl.startsWith("#")) {
-                  const abs = nl.startsWith("http") ? nl : new URL(nl, bestHlsSource.url).href;
-                  rawQLinks[q] = abs;
-                  qLinks[q] = `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(abs)}${refParam}`;
-                  break;
-                }
-              }
-            } else if (line.startsWith("#EXT-X-MEDIA:TYPE=AUDIO")) {
-              const nm = line.match(/NAME="([^"]+)"/i)?.[1] || line.match(/LANGUAGE="([^"]+)"/i)?.[1];
-              if (nm && !hlsAudioTracks.includes(nm)) hlsAudioTracks.push(nm);
-            }
-          }
-        }
-      } catch {}
-      if (Object.keys(qLinks).length === 0) {
-        qLinks["1080p"] = proxiedMaster;
-        rawQLinks["1080p"] = bestHlsSource.url;
-      }
-      const combinedAudio = Array.from(new Set([...hlsAudioTracks, ...Array.from(audioSet)]));
-      return {
-        success: true,
-        streamUrl: proxiedMaster,
-        rawStreamUrl: bestHlsSource.url,
-        subServer: bestHlsSource.server,
-        kind: "hls",
-        isDirectMp4: false,
-        qualityLinks: qLinks,
-        rawQualityLinks: rawQLinks,
-        videoSources: {},
-        audioTracks: combinedAudio.length > 0 ? combinedAudio : ["English", "Hindi"],
-        downloadQualities: dlQualities
-      };
-    }
-
-    // Situation B: Pure Callisto Direct MP4 Matrix (e.g., Solo Leveling TV 127532)
-    if (usableCallisto.length > 0) {
-      const preferredOrder = ["English", "Hindi", "Japanese", "Tamil", "Telugu"];
-      const firstLang = preferredOrder.find((l) => videoSources[l]) || Object.keys(videoSources)[0];
-      const langQuals = videoSources[firstLang] || {};
-      const primaryUrl = langQuals["1080p"] || langQuals["720p"] || langQuals["480p"] || Object.values(langQuals)[0];
-      return {
-        success: true,
-        streamUrl: primaryUrl,
-        rawStreamUrl: primaryUrl,
-        subServer: "callisto",
-        kind: "mp4",
-        isDirectMp4: true,
-        qualityLinks: langQuals,
-        rawQualityLinks: langQuals,
-        videoSources,
-        audioTracks: Array.from(audioSet),
-        downloadQualities: dlQualities
-      };
-    }
-
-    return {
-      success: false,
-      streamUrl: "",
-      subServer: "",
-      kind: "hls",
-      isDirectMp4: false,
-      qualityLinks: {},
-      videoSources: {},
-      audioTracks: [],
-      downloadQualities: [],
-      error: "No playable GhostFlix streams unlocked"
-    };
+    return resolveVidBoltStreams({
+      tmdbId,
+      mediaType,
+      season,
+      episode,
+      serverQueue: ["dracula", "orion", "callisto", "luna", "quantum", "vega"],
+      serverOrigin,
+      allowHevc,
+      requestedDuration: _requestedDuration,
+      skipSizeProbe,
+      explicitOnly,
+      fallbackAudioTracks: ["English", "Hindi"],
+      allowAlternateTypeFallback: false,
+      isRedFlix: false,
+      logTag: "[GhostFlix]"
+    });
   }
 
   const handleExtractStream = async (req: any, res: any) => {
@@ -4008,6 +4130,7 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             downloadQualities: cached.downloadQualities || [],
             audioTracks: cached.audioTracks || [],
             isGhostFlix: Boolean((cached as any).isGhostFlix),
+            isRedFlix: Boolean((cached as any).isRedFlix),
             kind: (cached as any).kind,
             subServer: (cached as any).subServer,
             duration: cached.duration || 0,
@@ -4201,7 +4324,7 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       // ====================================================================
       // 👻 DEDICATED GHOSTFLIX 6-SERVER + MP4 MATRIX FAST PATH (Server 5)
       // ====================================================================
-      if (isGhostFlixUrl(trimmedUrl) || String(req.body?.provider || req.query?.provider || "").toUpperCase() === "GHOSTFLIX") {
+      if ((explicitProvider !== "REDFLIX" && isGhostFlixUrl(trimmedUrl)) || explicitProvider === "GHOSTFLIX") {
         const allowHevc = req.body?.allowHevc === true || req.query?.allowHevc === "1";
         const host = req.get("host") || "localhost:3000";
         const reqOrigin = String(req.headers.origin || "");
@@ -4275,83 +4398,169 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       }
 
       // ====================================================================
-      // 🔴 DEDICATED REDFLIX HLS ENGINE FAST PATH (16 Discrete Audio Tracks)
+      // 🔴 DEDICATED REDFLIX ENGINE FAST PATH (Multi-Audio HLS + Callisto MP4 Matrix)
       // ====================================================================
-      if (isRedFlixUrl(trimmedUrl)) {
-        const rfResult = await extractRedFlixStream(trimmedUrl, skipSubPlaylistProbe, requestedDuration);
-        if (rfResult.success && rfResult.url) {
+      if (isRedFlixUrl(trimmedUrl) || explicitProvider === "REDFLIX") {
+        const allowHevc = req.body?.allowHevc === true || req.query?.allowHevc === "1";
+        const host = req.get("host") || "localhost:3000";
+        const reqOrigin = String(req.headers.origin || "");
+        const isExternalCrossOrigin = Boolean(reqOrigin && !reqOrigin.includes(host) && host.includes("hf.space"));
+        const serverOrigin = isExternalCrossOrigin ? `https://${host}` : "";
+
+        const rfResult = await extractRedFlixStream(
+          trimmedUrl,
+          skipSubPlaylistProbe,
+          requestedDuration,
+          serverOrigin,
+          allowHevc
+        );
+        if (rfResult.success && (rfResult.streamUrl || rfResult.url)) {
           const ttlMs = 25 * 60 * 1000;
           const expiresAt = now + ttlMs;
-          const host = req.get("host") || "localhost:3000";
-          const reqOrigin = String(req.headers.origin || "");
-          const isExternalCrossOrigin = Boolean(reqOrigin && !reqOrigin.includes(host) && host.includes("hf.space"));
-          const serverOrigin = isExternalCrossOrigin ? `https://${host}` : "";
-          const isDirectMp4 = Boolean(
-            rfResult.isDirectVideo ||
-            rfResult.url.includes(".mp4") ||
-            (!rfResult.url.includes(".m3u8") && !rfResult.url.includes("vidbolt.xyz") && !rfResult.url.includes("rousav.tech"))
-          );
           const refParam = `&referer=${encodeURIComponent("https://vidbolt.st/")}`;
-          const proxiedMaster = isDirectMp4
-            ? `${serverOrigin}/api/stream-proxy?url=${encodeURIComponent(rfResult.url)}${refParam}`
-            : `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(rfResult.url)}${refParam}`;
-
+          const rfVideoSources = rfResult.videoSources && typeof rfResult.videoSources === "object" ? rfResult.videoSources : {};
+          const hasMp4Matrix = Boolean(
+            rfResult.kind === "mp4" ||
+            rfResult.isDirectVideo ||
+            Object.keys(rfVideoSources).length > 0
+          );
           const effectivePermanentUrl = trimmedUrl;
+
+          if (hasMp4Matrix) {
+            const rawPrimary = rfResult.rawM3u8Url || rfResult.url || rfResult.streamUrl || "";
+            const chosenStreamUrl = rfResult.streamUrl || rfResult.m3u8Url || (
+              rawPrimary.includes("/api/stream-proxy")
+                ? rawPrimary
+                : `${serverOrigin}/api/stream-proxy?url=${encodeURIComponent(rawPrimary)}${refParam}`
+            );
+            const permanentQualityLinks =
+              rfResult.qualityLinks && Object.keys(rfResult.qualityLinks).length > 0
+                ? rfResult.qualityLinks
+                : { "1080p": chosenStreamUrl };
+            let dlQualities = Array.isArray(rfResult.downloadQualities) ? [...rfResult.downloadQualities] : [];
+            let primarySizeBytes = dlQualities.find((d) => d.sizeBytes > 0)?.sizeBytes || 0;
+            let primarySizeMb = dlQualities.find((d) => d.sizeMb > 0)?.sizeMb || 0;
+
+            if (dlQualities.length === 0 && rawPrimary) {
+              try {
+                const probeTarget = rawPrimary.startsWith("http") ? rawPrimary : "";
+                if (probeTarget) {
+                  const probeResp = await fetch(probeTarget, {
+                    headers: {
+                      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                      "Referer": "https://vidbolt.st/",
+                      "Range": "bytes=0-0"
+                    },
+                    signal: AbortSignal.timeout(4500)
+                  });
+                  const cr = probeResp.headers.get("content-range") || "";
+                  const match = cr.match(/\/(\d+)\s*$/);
+                  primarySizeBytes = match?.[1] ? parseInt(match[1], 10) || 0 : parseInt(probeResp.headers.get("content-length") || "0", 10) || 0;
+                  if (primarySizeBytes > 0) primarySizeMb = Math.max(1, Math.round(primarySizeBytes / (1024 * 1024)));
+                }
+              } catch {}
+              dlQualities = [{
+                id: "1080p",
+                label: "1080p MP4",
+                sizeMb: primarySizeMb,
+                sizeBytes: primarySizeBytes,
+                url: chosenStreamUrl,
+                format: "mp4"
+              }];
+            }
+
+            const qualList = Object.keys(permanentQualityLinks).length > 0 ? Object.keys(permanentQualityLinks) : dlQualities.map((d) => d.id);
+            const finalAudioTracks =
+              Array.isArray(rfResult.audioTracks) && rfResult.audioTracks.length > 0
+                ? rfResult.audioTracks
+                : Object.keys(rfVideoSources).length > 0
+                  ? Object.keys(rfVideoSources)
+                  : ["Original"];
+
+            streamExtractionCache.set(cacheKey, {
+              m3u8Url: chosenStreamUrl,
+              rawM3u8Url: rawPrimary,
+              rawQualityLinks: rfResult.rawQualityLinks || permanentQualityLinks,
+              expiresAt,
+              cachedAt: now,
+              qualities: qualList,
+              qualityLinks: permanentQualityLinks,
+              videoSources: rfVideoSources,
+              downloadQualities: dlQualities,
+              audioTracks: finalAudioTracks,
+              duration: requestedDuration || 0,
+              isRedFlix: true,
+              isDirectVideo: true,
+              kind: "mp4",
+              subServer: rfResult.subServer || "callisto",
+              provider: "REDFLIX",
+              sizeBytes: primarySizeBytes,
+              sizeMb: primarySizeMb,
+              format: "mp4"
+            } as any);
+
+            res.status(200).json({
+              ok: true,
+              success: true,
+              url: chosenStreamUrl,
+              streamUrl: chosenStreamUrl,
+              m3u8Url: chosenStreamUrl,
+              rawM3u8Url: rawPrimary,
+              rawUrl: effectivePermanentUrl,
+              isRedFlix: true,
+              subServer: rfResult.subServer || "callisto",
+              kind: "mp4",
+              isDirectVideo: true,
+              isHls: false,
+              format: "mp4",
+              sizeBytes: primarySizeBytes,
+              sizeMb: primarySizeMb,
+              qualities: qualList,
+              qualityLinks: permanentQualityLinks,
+              rawQualityLinks: rfResult.rawQualityLinks || permanentQualityLinks,
+              videoSources: rfVideoSources,
+              downloadQualities: dlQualities,
+              audioTracks: finalAudioTracks,
+              provider: "REDFLIX",
+              cached: false,
+              expiresAt,
+              remainingSeconds: Math.round(ttlMs / 1000)
+            });
+            return;
+          }
+
+          // HLS Mode (Orion / Dracula / Luna / Direct rousav.tech) — keep videoSources empty
+          const rawHlsUrl = rfResult.rawM3u8Url || rfResult.url || rfResult.streamUrl || "";
+          const proxiedMaster = rawHlsUrl.includes("/proxy/m3u8")
+            ? rawHlsUrl
+            : `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(rawHlsUrl)}${refParam}`;
+
           const permanentQualityLinks: Record<string, string> = {};
-          const dlQualities: Array<{
+          const hlsDlQualities: Array<{
             id: string;
             label: string;
+            language?: string;
             sizeMb: number;
             sizeBytes: number;
             url: string;
             format: string;
+            hevc?: boolean;
           }> = [];
           let detectedAudioTracks: string[] = [];
           let primarySizeBytes = 0;
           let primarySizeMb = 0;
 
-          if (isDirectMp4) {
-            // Direct MP4 1-byte Range probe for exact size
+          if (rfResult.rawQualityLinks && Object.keys(rfResult.rawQualityLinks).length > 0 && Array.isArray(rfResult.audioTracks) && rfResult.audioTracks.length > 0) {
+            Object.assign(permanentQualityLinks, rfResult.qualityLinks || {});
+            detectedAudioTracks = [...rfResult.audioTracks];
+          } else {
+            let parsedVariants: Array<{ quality: string; height: number; bandwidth: number; avgBandwidth: number; url: string }> = [];
             try {
-              const probeResp = await fetch(rfResult.url, {
+              const manifestResp = await fetch(rawHlsUrl, {
                 headers: {
                   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
                   "Referer": "https://vidbolt.st/",
-                  "Range": "bytes=0-0"
-                },
-                signal: AbortSignal.timeout(4500)
-              });
-              const cr = probeResp.headers.get("content-range") || "";
-              const match = cr.match(/\/(\d+)\s*$/);
-              if (match && match[1]) {
-                primarySizeBytes = parseInt(match[1], 10) || 0;
-              } else {
-                primarySizeBytes = parseInt(probeResp.headers.get("content-length") || "0", 10) || 0;
-              }
-              if (primarySizeBytes > 0) {
-                primarySizeMb = Math.max(1, Math.round(primarySizeBytes / (1024 * 1024)));
-              }
-            } catch (pErr) {
-              console.warn("[RedFlix] Direct MP4 size probe note:", pErr);
-            }
-
-            permanentQualityLinks["1080p"] = proxiedMaster;
-            dlQualities.push({
-              id: "1080p",
-              label: "1080p MP4",
-              sizeMb: primarySizeMb,
-              sizeBytes: primarySizeBytes,
-              url: proxiedMaster,
-              format: "mp4"
-            });
-          } else {
-            // HLS Master Playlist Parsing for RedFlix (vidbolt/rousav)
-            let parsedVariants: Array<{ quality: string; height: number; bandwidth: number; avgBandwidth: number; url: string }> = [];
-            try {
-              const manifestResp = await fetch(rfResult.url, {
-                headers: {
-                  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-                  "Referer": "https://vidbolt.st/"
+                  "Origin": "https://vidbolt.st"
                 },
                 signal: AbortSignal.timeout(6000)
               });
@@ -4378,7 +4587,7 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
                     const avgBw = avgBwMatch ? parseInt(avgBwMatch[1], 10) : 0;
                     const fullUrl = nextUrl.startsWith("http://") || nextUrl.startsWith("https://")
                       ? nextUrl
-                      : new URL(nextUrl, rfResult.url).href;
+                      : new URL(nextUrl, rawHlsUrl).href;
                     parsedVariants.push({ quality: q, height: h, bandwidth: bw, avgBandwidth: avgBw, url: fullUrl });
                   } else if (line.startsWith("#EXT-X-MEDIA:TYPE=AUDIO")) {
                     const nameMatch = line.match(/NAME="([^"]+)"/i);
@@ -4412,7 +4621,7 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
                 const durSec = requestedDuration > 0 ? requestedDuration : 1440;
                 const estMb = effectiveBw > 0 ? Math.max(1, Math.round((effectiveBw * durSec) / (8 * 1024 * 1024))) : 0;
                 const estBytes = effectiveBw > 0 ? Math.round((effectiveBw * durSec) / 8) : 0;
-                dlQualities.push({
+                hlsDlQualities.push({
                   id: v.quality,
                   label: `${v.quality} HLS`,
                   sizeMb: estMb,
@@ -4428,7 +4637,7 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             } else {
               const fallbackQ = "720p";
               permanentQualityLinks[fallbackQ] = proxiedMaster;
-              dlQualities.push({
+              hlsDlQualities.push({
                 id: fallbackQ,
                 label: `${fallbackQ} HLS`,
                 sizeMb: 0,
@@ -4439,25 +4648,49 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             }
           }
 
-          const qualList = dlQualities.map(q => q.id);
-          const finalAudioTracks = detectedAudioTracks.length > 0 ? detectedAudioTracks : (rfResult.audioTracks || REDFLIX_16_AUDIO_TRACKS);
+          const prebuiltDl = Array.isArray(rfResult.downloadQualities) ? rfResult.downloadQualities : [];
+          const dlQualities =
+            prebuiltDl.length > 0
+              ? (hlsDlQualities.length > 0
+                  ? [...prebuiltDl.filter((d) => d.format === "mp4"), ...hlsDlQualities]
+                  : prebuiltDl)
+              : hlsDlQualities;
+          if (!primarySizeBytes) {
+            const sized = dlQualities.find((d) => d.sizeBytes > 0);
+            if (sized) {
+              primarySizeBytes = sized.sizeBytes;
+              primarySizeMb = sized.sizeMb;
+            }
+          }
+
+          const qualList = Object.keys(permanentQualityLinks).length > 0
+            ? Object.keys(permanentQualityLinks)
+            : dlQualities.map((q) => q.id);
+          const finalAudioTracks =
+            detectedAudioTracks.length > 0
+              ? detectedAudioTracks
+              : (rfResult.audioTracks && rfResult.audioTracks.length > 0 ? rfResult.audioTracks : REDFLIX_16_AUDIO_TRACKS);
 
           streamExtractionCache.set(cacheKey, {
             m3u8Url: proxiedMaster,
-            rawM3u8Url: rfResult.url,
-            rawQualityLinks: permanentQualityLinks,
+            rawM3u8Url: rawHlsUrl,
+            rawQualityLinks: rfResult.rawQualityLinks || permanentQualityLinks,
             expiresAt,
             cachedAt: now,
             qualities: qualList,
             qualityLinks: permanentQualityLinks,
+            videoSources: {},
             downloadQualities: dlQualities,
             audioTracks: finalAudioTracks,
             duration: requestedDuration || 0,
             isRedFlix: true,
-            isDirectVideo: isDirectMp4,
+            isDirectVideo: false,
+            kind: "hls",
+            subServer: rfResult.subServer || "orion",
+            provider: "REDFLIX",
             sizeBytes: primarySizeBytes,
             sizeMb: primarySizeMb,
-            format: isDirectMp4 ? "mp4" : "m3u8"
+            format: "m3u8"
           } as any);
 
           res.status(200).json({
@@ -4466,17 +4699,20 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             url: proxiedMaster,
             streamUrl: proxiedMaster,
             m3u8Url: proxiedMaster,
-            rawM3u8Url: rfResult.url,
+            rawM3u8Url: rawHlsUrl,
             rawUrl: effectivePermanentUrl,
             isRedFlix: true,
-            isDirectVideo: isDirectMp4,
-            isHls: !isDirectMp4,
-            format: isDirectMp4 ? "mp4" : "m3u8",
+            subServer: rfResult.subServer || "orion",
+            kind: "hls",
+            isDirectVideo: false,
+            isHls: true,
+            format: "m3u8",
             sizeBytes: primarySizeBytes,
             sizeMb: primarySizeMb,
             qualities: qualList,
             qualityLinks: permanentQualityLinks,
-            rawQualityLinks: permanentQualityLinks,
+            rawQualityLinks: rfResult.rawQualityLinks || permanentQualityLinks,
+            videoSources: {},
             downloadQualities: dlQualities,
             audioTracks: finalAudioTracks,
             provider: "REDFLIX",

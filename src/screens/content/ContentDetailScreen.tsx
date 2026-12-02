@@ -794,20 +794,33 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
     const hasS3 = Boolean(
       isValidStreamUrl(content.tertiaryVideoUrl) ||
       isValidStreamUrl(content.tertiaryServerUrl) ||
+      isValidStreamUrl((content as any).redflixUrl) ||
       isValidStreamUrl((content as any).tertiaryUrl) ||
-      Object.keys(extractValidQualityLinksMap(content.tertiaryQualityLinks, content.tertiaryServerQualityLinks)).length > 0 ||
+      Object.keys(extractValidQualityLinksMap(content.tertiaryQualityLinks, content.tertiaryServerQualityLinks, (content as any).redflixQualityLinks)).length > 0 ||
+      hasAnyValidLinkInSources((content as any).tertiaryVideoSources) ||
+      hasAnyValidLinkInSources((content as any).redflixVideoSources) ||
+      (content as any).isRedFlix ||
       isValidStreamUrl((ep0 as any)?.tertiaryServerUrl) ||
       isValidStreamUrl((ep0 as any)?.tertiaryVideoUrl) ||
+      isValidStreamUrl((ep0 as any)?.redflixUrl) ||
       isValidStreamUrl((ep0 as any)?.tertiaryUrl) ||
-      Object.keys(extractValidQualityLinksMap((ep0 as any)?.tertiaryServerQualityLinks, (ep0 as any)?.tertiaryQualityLinks)).length > 0 ||
+      (ep0 as any)?.isRedFlix ||
+      Object.keys(extractValidQualityLinksMap((ep0 as any)?.tertiaryServerQualityLinks, (ep0 as any)?.tertiaryQualityLinks, (ep0 as any)?.redflixQualityLinks)).length > 0 ||
+      hasAnyValidLinkInSources((ep0 as any)?.tertiaryVideoSources) ||
+      hasAnyValidLinkInSources((ep0 as any)?.redflixVideoSources) ||
       (content.videoLinks && content.videoLinks.some((p: any) =>
         typeof p === 'object' &&
         Boolean(
           isValidStreamUrl(p?.tertiaryVideoUrl) ||
           isValidStreamUrl(p?.tertiaryServerUrl) ||
-          isValidStreamUrl(p?.tertiaryUrl)
+          isValidStreamUrl(p?.redflixUrl) ||
+          isValidStreamUrl(p?.tertiaryUrl) ||
+          p?.isRedFlix ||
+          hasAnyValidLinkInSources(p?.tertiaryVideoSources) ||
+          hasAnyValidLinkInSources(p?.redflixVideoSources)
         )
-      ))
+      )) ||
+      (Array.isArray(content.seasonsData) && content.seasonsData.some((s: any) => s.episodes?.some((e: any) => e?.isRedFlix || e?.redflixUrl || e?.tertiaryVideoUrl || e?.tertiaryServerUrl || hasAnyValidLinkInSources(e?.tertiaryVideoSources) || hasAnyValidLinkInSources(e?.redflixVideoSources))))
     );
     const hasS4 = Boolean(
       isValidStreamUrl((content as any).quaternaryVideoUrl) ||
@@ -1701,6 +1714,8 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       );
       if (extraPartObj.tertiaryVideoSources && typeof extraPartObj.tertiaryVideoSources === 'object') {
         tertiaryVideoSources = extraPartObj.tertiaryVideoSources;
+      } else if (extraPartObj.redflixVideoSources && typeof extraPartObj.redflixVideoSources === 'object') {
+        tertiaryVideoSources = extraPartObj.redflixVideoSources;
       }
 
       quaternaryServerQualityLinks = extractNonEmptyQualityMap(
@@ -1789,6 +1804,8 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       );
       if ((currentEpisode as any).tertiaryVideoSources && typeof (currentEpisode as any).tertiaryVideoSources === 'object') {
         tertiaryVideoSources = (currentEpisode as any).tertiaryVideoSources;
+      } else if ((currentEpisode as any).redflixVideoSources && typeof (currentEpisode as any).redflixVideoSources === 'object') {
+        tertiaryVideoSources = (currentEpisode as any).redflixVideoSources;
       }
 
       quaternaryServerQualityLinks = extractNonEmptyQualityMap(
@@ -1927,8 +1944,12 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       );
       if (activeMoviePart.tertiaryVideoSources && typeof activeMoviePart.tertiaryVideoSources === 'object') {
         tertiaryVideoSources = activeMoviePart.tertiaryVideoSources;
+      } else if ((activeMoviePart as any).redflixVideoSources && typeof (activeMoviePart as any).redflixVideoSources === 'object') {
+        tertiaryVideoSources = (activeMoviePart as any).redflixVideoSources;
       } else if ((content as any).tertiaryVideoSources && typeof (content as any).tertiaryVideoSources === 'object') {
         tertiaryVideoSources = (content as any).tertiaryVideoSources;
+      } else if ((content as any).redflixVideoSources && typeof (content as any).redflixVideoSources === 'object') {
+        tertiaryVideoSources = (content as any).redflixVideoSources;
       }
 
       quaternaryServerQualityLinks = extractNonEmptyQualityMap(
@@ -2041,6 +2062,8 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       );
       if ((content as any).tertiaryVideoSources && typeof (content as any).tertiaryVideoSources === 'object') {
         tertiaryVideoSources = (content as any).tertiaryVideoSources;
+      } else if ((content as any).redflixVideoSources && typeof (content as any).redflixVideoSources === 'object') {
+        tertiaryVideoSources = (content as any).redflixVideoSources;
       }
 
       quaternaryServerQualityLinks = extractNonEmptyQualityMap(
@@ -2302,6 +2325,7 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
         playerVideoUrl = secondaryServerUrl;
       }
     } else if (effectiveServer === 'server3' && hasValidS3) {
+      playerVideoSources = hasAnyValidLinkInSources(tertiaryVideoSources) ? tertiaryVideoSources : {};
       if (Object.keys(cleanS3QualityLinks).length > 0) {
         const smartS3 = SmartStreamService.selectSourceUrlForQuality(
           isValidStreamUrl(tertiaryServerUrl) ? tertiaryServerUrl : '',
@@ -2362,6 +2386,11 @@ export const ContentDetailScreen: React.FC<ContentDetailScreenProps> = ({
       }
     } else if (hasValidS2) {
       playerVideoUrl = secondaryServerUrl;
+    } else if (hasValidS3) {
+      playerVideoUrl = tertiaryServerUrl;
+      if (hasAnyValidLinkInSources(tertiaryVideoSources)) {
+        playerVideoSources = tertiaryVideoSources;
+      }
     } else if (hasValidS4) {
       playerVideoUrl = quaternaryServerUrl;
     } else if (hasValidS5) {

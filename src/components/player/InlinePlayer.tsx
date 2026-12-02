@@ -25,6 +25,7 @@ import { useAuth } from '../../context/AuthContext';
 import { SmartStreamService } from '../../services/smartStreamService';
 import { NativeBridgeService } from '../../services/nativeBridgeService';
 import { ClientHlsDownloader } from '../../services/clientHlsDownloader';
+import { isDirectProgressiveStreamUrl } from '../../utils/streamHelpers';
 
 const isQualityLabelKey = (val?: string): boolean => {
   if (!val || typeof val !== 'string') return false;
@@ -1425,6 +1426,7 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
           const isDirectMp4Res =
             lowerRes.includes('/hx?d=') ||
             lowerRes.includes('workers.dev/hx') ||
+            isDirectProgressiveStreamUrl(resolvedUrl) ||
             /\.(mp4|mkv|webm)(\?|$)/i.test(lowerRes);
           const isHlsRes =
             !isDirectMp4Res &&
@@ -1436,6 +1438,7 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
               lowerRes.includes('workers.dev/ep/') ||
               lowerRes.includes('vidbolt.xyz/m/') ||
               lowerRes.includes('stream.vidbolt.xyz/v/'));
+          const qScore = (q: string): number => (/4k/i.test(q) ? 2160 : /2k/i.test(q) ? 1440 : parseInt(q, 10) || 0);
           if (!isHlsRes) {
             const cachedMeta = SmartStreamService.getCachedStreamMeta(activeVideoUrl);
             const vSources = cachedMeta?.videoSources;
@@ -1454,10 +1457,12 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
                   if (q && isQualityLabelKey(q) && q.toLowerCase() !== 'auto') qualSet.add(q.trim());
                 });
               });
+              if (langNames.length > 0) {
+                onDiscoveredAudioTracks?.(langNames);
+              }
               if (allMatrixUrls.size > 1 || langNames.length > 1) {
                 setRuntimeDirectVideoSources(vSources);
-                if (langNames.length > 0) onDiscoveredAudioTracks?.(langNames);
-                const sortedQuals = Array.from(qualSet).sort((a, b) => (parseInt(b) || 0) - (parseInt(a) || 0));
+                const sortedQuals = Array.from(qualSet).sort((a, b) => qScore(b) - qScore(a));
                 if (sortedQuals.length > 0) onDiscoveredQualities?.(sortedQuals);
                 const matchedLangMap = pickLangMapFromSources(vSources, currentLanguage || activeLanguage);
                 if (matchedLangMap) {
@@ -1476,7 +1481,7 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
               const distinctQualLabels = Object.keys(qLinks)
                 .map((q) => q.trim())
                 .filter((q) => q.toLowerCase() !== 'auto' && isQualityLabelKey(q))
-                .sort((a, b) => (parseInt(b) || 0) - (parseInt(a) || 0));
+                .sort((a, b) => qScore(b) - qScore(a));
               if (distinctQualLabels.length > 0) {
                 onDiscoveredQualities?.(distinctQualLabels);
               }
