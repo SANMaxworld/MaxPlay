@@ -1,6 +1,21 @@
-export type ServerSelectionId = 'server1' | 'server2' | 'server3' | 'server4' | 'server5';
+export type ServerSelectionId =
+  | 'server1'
+  | 'server2'
+  | 'server3'
+  | 'server4'
+  | 'server5'
+  | 'server6'
+  | 'server7';
 
-export type StreamProviderKind = 'VOE' | 'BYSE' | 'STREAMTAPE' | 'TOONIX' | 'GHOSTFLIX' | 'DIRECT';
+export type StreamProviderKind =
+  | 'VOE'
+  | 'BYSE'
+  | 'STREAMTAPE'
+  | 'TOONIX'
+  | 'GHOSTFLIX'
+  | 'SEVENREELS'
+  | 'TOONPLAY'
+  | 'DIRECT';
 
 /**
  * Classifies a media source URL into one of MaxPlay's core provider pipelines.
@@ -9,6 +24,20 @@ export function classifyStreamProvider(rawUrl?: string | null): StreamProviderKi
   if (!rawUrl || typeof rawUrl !== 'string') return 'DIRECT';
   const lower = rawUrl.toLowerCase().trim();
   if (!lower) return 'DIRECT';
+
+  if (lower.includes('toonplay.') || lower.includes('streamindia.co.in') || lower.includes('ravok.buzz')) {
+    return 'TOONPLAY';
+  }
+
+  if (
+    lower.includes('7reels.') ||
+    lower.includes('vidrock.net') ||
+    lower.includes('vidy.st') ||
+    lower.includes('vidfast.vc') ||
+    lower.includes('vidlink.pro')
+  ) {
+    return 'SEVENREELS';
+  }
 
   if (
     lower.includes('ghostflix.') ||
@@ -77,7 +106,17 @@ export function isHlsManifestUrl(rawUrl?: string | null): boolean {
   if (!rawUrl || typeof rawUrl !== 'string') return false;
   const lower = rawUrl.toLowerCase().trim();
   if (!lower) return false;
-  if (lower.includes('/hx?d=') || lower.includes('workers.dev/hx') || lower.includes('proxy.vidbolt.xyz/s/')) return false;
+  if (
+    lower.includes('/hx?d=') ||
+    lower.includes('workers.dev/hx') ||
+    lower.includes('vidbolt.xyz/s/') ||
+    lower.includes('rousav.tech/s/') ||
+    lower.includes('vercetti.org/seg/') ||
+    lower.includes('planetaryodyssey.xyz/seg/') ||
+    lower.includes('.mpd')
+  ) {
+    return false;
+  }
   return (
     lower.includes('.m3u8') ||
     lower.includes('m3u8') ||
@@ -86,7 +125,10 @@ export function isHlsManifestUrl(rawUrl?: string | null): boolean {
     lower.includes('/api/stream/s/') ||
     lower.includes('workers.dev/ep/') ||
     lower.includes('proxy.vidbolt.xyz/m/') ||
-    lower.includes('stream.vidbolt.xyz/v/')
+    lower.includes('stream.vidbolt.xyz/v/') ||
+    lower.includes('planetaryodyssey.xyz/movie/') ||
+    lower.includes('planetaryodyssey.xyz/tv/') ||
+    lower.includes('vercetti.org/p/')
   );
 }
 
@@ -97,7 +139,17 @@ export function isHlsManifestUrl(rawUrl?: string | null): boolean {
 export function isDirectProgressiveStreamUrl(rawUrl?: string | null): boolean {
   if (!rawUrl || typeof rawUrl !== 'string') return false;
   const lower = rawUrl.toLowerCase().trim();
-  if (!lower || isHlsManifestUrl(lower) || lower.includes('vidbolt.xyz/s/')) return false;
+  if (
+    !lower ||
+    isHlsManifestUrl(lower) ||
+    lower.includes('vidbolt.xyz/s/') ||
+    lower.includes('rousav.tech/s/') ||
+    lower.includes('vercetti.org/seg/') ||
+    lower.includes('planetaryodyssey.xyz/seg/') ||
+    lower.includes('.mpd')
+  ) {
+    return false;
+  }
   const pathPart = lower.split('?')[0];
   let decoded = lower;
   try { decoded = decodeURIComponent(lower); } catch {}
@@ -148,6 +200,8 @@ export interface DownloadCandidateInput {
   tertiaryVideoUrl?: string;
   quaternaryVideoUrl?: string;
   quinaryVideoUrl?: string;
+  senaryVideoUrl?: string;
+  septenaryVideoUrl?: string;
   selectedServer?: ServerSelectionId;
   preferFallbackRotationIndex?: number;
 }
@@ -164,19 +218,25 @@ export function orderDownloadCandidateUrls(input: DownloadCandidateInput): strin
   const s3 = (input.tertiaryVideoUrl || '').trim();
   const s4 = (input.quaternaryVideoUrl || '').trim();
   const s5 = (input.quinaryVideoUrl || '').trim();
+  const s6 = (input.senaryVideoUrl || '').trim();
+  const s7 = (input.septenaryVideoUrl || '').trim();
   const selected = input.selectedServer || 'server1';
 
   let ordered: string[] = [];
-  if (selected === 'server5') {
-    ordered = [s5, s1, s2, s3, s4];
+  if (selected === 'server7') {
+    ordered = [s7, s1, s2, s3, s4, s5, s6];
+  } else if (selected === 'server6') {
+    ordered = [s6, s1, s2, s3, s4, s5, s7];
+  } else if (selected === 'server5') {
+    ordered = [s5, s1, s2, s3, s4, s6, s7];
   } else if (selected === 'server4') {
-    ordered = [s4, s1, s2, s3, s5];
+    ordered = [s4, s1, s2, s3, s5, s6, s7];
   } else if (selected === 'server3') {
-    ordered = [s3, s1, s2, s4, s5];
+    ordered = [s3, s1, s2, s4, s5, s6, s7];
   } else if (selected === 'server2') {
-    ordered = [s2, s1, s3, s4, s5];
+    ordered = [s2, s1, s3, s4, s5, s6, s7];
   } else {
-    ordered = [s1, s2, s3, s4, s5];
+    ordered = [s1, s2, s3, s4, s5, s6, s7];
   }
 
   // Handle fallback rotation on retries

@@ -19,8 +19,10 @@ export const WatchHistoryGrid: React.FC<WatchHistoryGridProps> = ({ onOpenHistor
         setHistoryItems(items.slice(0, 10));
       });
       return () => unsub();
+    } else {
+      setHistoryItems([]);
     }
-  }, [user]);
+  }, [user?.uid]);
 
   if (historyItems.length === 0) return null;
 

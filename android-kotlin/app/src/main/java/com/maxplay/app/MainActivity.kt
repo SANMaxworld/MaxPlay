@@ -38,7 +38,6 @@ class MainActivity : AppCompatActivity() {
     private var customFullscreenView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     private var fileUploadCallback: android.webkit.ValueCallback<Array<android.net.Uri>>? = null
-    private val bgNotificationScheduler = java.util.concurrent.Executors.newSingleThreadScheduledExecutor()
     @Volatile
     var autoPipEnabled: Boolean = true
     @Volatile
@@ -71,14 +70,16 @@ class MainActivity : AppCompatActivity() {
     fun getScraperContainer(): ViewGroup = rootContainer
 
     companion object {
+        @Volatile
+        var activeMusicSessionToken: android.media.session.MediaSession.Token? = null
         const val ACTION_PIP_PLAY_PAUSE = "com.maxplay.app.ACTION_PIP_PLAY_PAUSE"
         // Primary entry: HTTPS virtual origin mapped to assets/webapp/ inside APK (avoids file:// ES module & path block!)
         const val LOCAL_BUNDLE_URL = "https://appassets.androidplatform.net/index.html"
         const val LOCAL_ADMIN_BUNDLE_URL = "https://appassets.androidplatform.net/admin.html"
         const val LIVE_APP_URL = "https://ais-pre-yzg6gpi5jxavdg2ivlhyef-775675507395.asia-southeast1.run.app"
         const val LIVE_ADMIN_URL = "https://ais-pre-yzg6gpi5jxavdg2ivlhyef-775675507395.asia-southeast1.run.app/admin.html"
-        const val FIRESTORE_MESSAGES_REST_URL =
-            "https://firestore.googleapis.com/v1/projects/gen-lang-client-0291911037/databases/ai-studio-maxplay-e5163e97-7cd5-4a42-875c-8b5dce9fd72d/documents/messages?pageSize=60"
+        const val FIRESTORE_SYNC_MANIFEST_URL =
+            "https://firestore.googleapis.com/v1/projects/gen-lang-client-0291911037/databases/ai-studio-maxplay-e5163e97-7cd5-4a42-875c-8b5dce9fd72d/documents/settings/sync_manifest"
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -88,6 +89,19 @@ class MainActivity : AppCompatActivity() {
         try {
             val prefs = getSharedPreferences("maxplay_native_prefs", MODE_PRIVATE)
             autoPipEnabled = prefs.getBoolean("auto_pip", true)
+        } catch (_: Exception) {}
+
+        // Dynamically keep phones portrait when idle while letting Android TV / Smart TV / tablets run landscape naturally
+        try {
+            val uiModeMgr = getSystemService(android.content.Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+            val isTv = (uiModeMgr?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) ||
+                packageManager.hasSystemFeature("android.software.leanback")
+            val smallestDp = resources.configuration.smallestScreenWidthDp
+            if (isTv) {
+                requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else if (smallestDp < 600) {
+                requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
         } catch (_: Exception) {}
 
         // Keep screen on during streaming & downloads and use deep #0A0A0A status bar
@@ -175,9 +189,8 @@ class MainActivity : AppCompatActivity() {
 
         // Start native background poller & schedule JobService / Alarm for notifications when app is closed / phone is idle
         if (!isAdminApp) {
-            startBackgroundAnnouncementMonitor()
+            MaxPlayNotificationAlarmReceiver.cancelAlarm(applicationContext)
             MaxPlayNotificationJobService.schedule(applicationContext)
-            MaxPlayNotificationAlarmReceiver.scheduleAlarm(applicationContext)
         }
 
         // Check if launched from tapping a status-bar notification
@@ -237,6 +250,42 @@ class MainActivity : AppCompatActivity() {
                         runOnUiThread {
                             webView.evaluateJavascript("window.dispatchEvent(new CustomEvent('MAXPLAY_HARDWARE_VOLUME_DOWN'));", null)
                         }
+                    }
+                }
+            } else {
+                val remoteAction = when (keyCode) {
+                    android.view.KeyEvent.KEYCODE_DPAD_UP -> "up"
+                    android.view.KeyEvent.KEYCODE_DPAD_DOWN -> "down"
+                    android.view.KeyEvent.KEYCODE_DPAD_LEFT -> "left"
+                    android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
+                    android.view.KeyEvent.KEYCODE_DPAD_CENTER,
+                    android.view.KeyEvent.KEYCODE_ENTER,
+                    android.view.KeyEvent.KEYCODE_NUMPAD_ENTER -> "select"
+                    android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "play_pause"
+                    android.view.KeyEvent.KEYCODE_MEDIA_PLAY -> "media_play"
+                    android.view.KeyEvent.KEYCODE_MEDIA_PAUSE -> "media_pause"
+                    android.view.KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "fast_forward"
+                    android.view.KeyEvent.KEYCODE_MEDIA_REWIND -> "rewind"
+                    android.view.KeyEvent.KEYCODE_MEDIA_NEXT -> "next"
+                    android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "prev"
+                    else -> null
+                }
+                if (remoteAction != null) {
+                    val safe = org.json.JSONObject.quote(remoteAction)
+                    runOnUiThread {
+                        try {
+                            webView.evaluateJavascript(
+                                "window.__onMaxPlayTvKey && window.__onMaxPlayTvKey($safe);",
+                                null
+                            )
+                        } catch (_: Exception) {}
+                    }
+                    // Consume TV media buttons natively so OS doesn't steal them; let WebView still see standard D-Pad if unhandled
+                    if (remoteAction.startsWith("media_") || remoteAction == "play_pause" || remoteAction == "fast_forward" || remoteAction == "rewind") {
+                        return true
+                    }
+                    if (remoteAction == "up" || remoteAction == "down" || remoteAction == "left" || remoteAction == "right" || remoteAction == "select") {
+                        return true
                     }
                 }
             }
@@ -939,82 +988,8 @@ class MainActivity : AppCompatActivity() {
     private var isActivityInForeground: Boolean = true
 
     /**
-     * Background poller that checks Firestore `messages` collection every 60 seconds ONLY when minimized
-     * (when foregrounded, JS Firestore onSnapshot handles notifications in real time with zero polling overhead).
+     * Foreground 60s REST poller removed: ContentVault handles foreground sync and MaxPlayNotificationJobService checks 1 manifest doc every 6 hours.
      */
-    private fun startBackgroundAnnouncementMonitor() {
-        bgNotificationScheduler.scheduleWithFixedDelay({
-            try {
-                if (isActivityInForeground) return@scheduleWithFixedDelay
-                if (android.os.Build.VERSION.SDK_INT >= 33) {
-                    if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                        return@scheduleWithFixedDelay
-                    }
-                }
-
-                val prefs = getSharedPreferences("maxplay_native_notifs", MODE_PRIVATE)
-                val isInitialized = prefs.getBoolean("initialized", false)
-                val seenSet = HashSet(prefs.getStringSet("seen_doc_ids", emptySet()) ?: emptySet())
-
-                val req = okhttp3.Request.Builder()
-                    .url(FIRESTORE_MESSAGES_REST_URL)
-                    .header("User-Agent", InbuiltStreamScraper.DEFAULT_USER_AGENT)
-                    .build()
-
-                InbuiltStreamScraper.okHttpClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use
-                    val bodyStr = resp.body?.string() ?: return@use
-                    val root = org.json.JSONObject(bodyStr)
-                    val docs = root.optJSONArray("documents") ?: return@use
-
-                    var newestNewTitle = ""
-                    var newestNewBody = ""
-                    var newestNewImg = ""
-                    var newestTimestamp = ""
-
-                    for (i in 0 until docs.length()) {
-                        val doc = docs.optJSONObject(i) ?: continue
-                        val fullName = doc.optString("name", "")
-                        val docId = fullName.substringAfterLast("/")
-                        if (docId.isBlank()) continue
-
-                        val fields = doc.optJSONObject("fields") ?: continue
-                        val targetType = fields.optJSONObject("targetType")?.optString("stringValue", "all") ?: "all"
-                        if (targetType == "user") continue
-
-                        if (!seenSet.contains(docId)) {
-                            seenSet.add(docId)
-                            val createdAt = fields.optJSONObject("createdAt")?.optString("stringValue", "")
-                                ?: doc.optString("createTime", "")
-                            if (newestNewTitle.isBlank() || createdAt >= newestTimestamp) {
-                                newestTimestamp = createdAt
-                                newestNewTitle = fields.optJSONObject("title")?.optString("stringValue", "") ?: ""
-                                newestNewBody = fields.optJSONObject("body")?.optString("stringValue", "") ?: "New update in MaxPlay"
-                                val bannerUrl = fields.optJSONObject("bannerUrl")?.optString("stringValue", "") ?: ""
-                                val imageUrl = fields.optJSONObject("imageUrl")?.optString("stringValue", "") ?: ""
-                                val attachedFields = fields.optJSONObject("attachedContent")
-                                    ?.optJSONObject("mapValue")
-                                    ?.optJSONObject("fields")
-                                val backdropUrl = attachedFields?.optJSONObject("backdropUrl")?.optString("stringValue", "") ?: ""
-                                val posterUrl = attachedFields?.optJSONObject("posterUrl")?.optString("stringValue", "") ?: ""
-                                newestNewImg = listOf(bannerUrl, imageUrl, backdropUrl, posterUrl).firstOrNull { it.isNotBlank() } ?: ""
-                            }
-                        }
-                    }
-
-                    prefs.edit()
-                        .putBoolean("initialized", true)
-                        .putStringSet("seen_doc_ids", seenSet)
-                        .apply()
-
-                    // Notify immediately when a new announcement is published
-                    if (isInitialized && newestNewTitle.isNotBlank()) {
-                        showNativeStatusNotification(newestNewTitle, newestNewBody, newestNewImg)
-                    }
-                }
-            } catch (_: Throwable) {}
-        }, 30, 60, java.util.concurrent.TimeUnit.SECONDS)
-    }
 
     /**
      * Shares an exported `.maxplay` container file using Android's native Share Sheet (Quick Share / Bluetooth / WhatsApp / Save).
@@ -1967,6 +1942,7 @@ class MainActivity : AppCompatActivity() {
                 })
                 session.isActive = true
                 musicMediaSession = session
+                activeMusicSessionToken = session.sessionToken
             } catch (_: Exception) {}
         }
         if (!musicControlReceiverRegistered) {
@@ -2357,7 +2333,16 @@ class MainActivity : AppCompatActivity() {
                         builder.style = mediaStyle
                     }
 
-                    nm.notify(9105, builder.build())
+                    MaxPlayMusicService.startOrUpdate(
+                        context = applicationContext,
+                        title = title,
+                        artist = artist,
+                        album = album,
+                        isPlaying = isPlaying,
+                        isFavorite = isFavorite,
+                        repeatLabel = repeatLabel,
+                        artworkBitmap = artBitmap
+                    )
                 } catch (_: Exception) {}
             }
         }
@@ -2370,8 +2355,7 @@ class MainActivity : AppCompatActivity() {
                 if (musicWakeLock?.isHeld == true) {
                     musicWakeLock?.release()
                 }
-                val nm = getSystemService(NOTIFICATION_SERVICE) as? android.app.NotificationManager
-                nm?.cancel(9105)
+                MaxPlayMusicService.stopServiceCleanly(applicationContext)
                 musicMediaSession?.isActive = false
             } catch (_: Exception) {}
         }
@@ -2380,7 +2364,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         isActivityInForeground = true
-        try { webView.onResume() } catch (_: Exception) {}
+        try { webView.onResume(); webView.resumeTimers() } catch (_: Exception) {}
     }
 
     override fun onPause() {
@@ -2389,10 +2373,19 @@ class MainActivity : AppCompatActivity() {
             isInPictureInPictureMode
         } else false
 
-        if (!isInPip && !isMusicCurrentlyPlaying && !isVideoCurrentlyPlaying) {
+        if (isMusicCurrentlyPlaying) {
+            try { webView.resumeTimers() } catch (_: Exception) {}
+        } else if (!isInPip && !isVideoCurrentlyPlaying) {
             try { webView.onPause() } catch (_: Exception) {}
         }
         super.onPause()
+    }
+
+    override fun onStop() {
+        if (isMusicCurrentlyPlaying) {
+            try { webView.resumeTimers() } catch (_: Exception) {}
+        }
+        super.onStop()
     }
 
     @Deprecated("Deprecated in Java")
@@ -2564,7 +2557,6 @@ class MainActivity : AppCompatActivity() {
             }
             musicMediaSession?.release()
             closeNativePopunderAd()
-            bgNotificationScheduler.shutdownNow()
             MaxPlayOfflineVault.stopDirectTransferServer()
             try {
                 (webView.parent as? ViewGroup)?.removeView(webView)

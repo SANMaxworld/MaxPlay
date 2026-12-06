@@ -28,9 +28,18 @@ export const ContentCardHorizontal: React.FC<ContentCardHorizontalProps> = ({
   const { user } = useAuth();
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={() => {
         triggerCardPopunder(!!user?.isPremium);
         onPress?.();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          triggerCardPopunder(!!user?.isPremium);
+          onPress?.();
+        }
       }}
       className="flex cursor-pointer items-center justify-between rounded-xl bg-[#121212] p-2.5 transition-all hover:bg-[#1C1C1E] active:scale-[0.98]"
     >

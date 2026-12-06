@@ -158,12 +158,12 @@ class CorsFreeWebViewClient(
             InbuiltStreamScraper.okHttpClient.newBuilder()
                 .socketFactory(highSpeedSocketFactory)
                 .dispatcher(okhttp3.Dispatcher().apply {
-                    maxRequests = 128
+                    maxRequests = 160
                     maxRequestsPerHost = 64
                 })
-                .connectionPool(okhttp3.ConnectionPool(64, 5, java.util.concurrent.TimeUnit.MINUTES))
-                .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
-                .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+                .connectionPool(okhttp3.ConnectionPool(96, 5, java.util.concurrent.TimeUnit.MINUTES))
+                .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(25, java.util.concurrent.TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
                 .build()
         }
@@ -186,9 +186,9 @@ class CorsFreeWebViewClient(
         // NEVER sees 2 concurrent connections on the same token (which triggers infinite buffering/stalls)!
         private val activeProgressiveCall = java.util.concurrent.atomic.AtomicReference<okhttp3.Call?>(null)
 
-        // Dedicated 6-thread parallel look-ahead prefetcher so online HLS & Streamtape MP4 streaming
+        // Dedicated 8-thread parallel look-ahead prefetcher so online HLS & Streamtape MP4 streaming
         // pulls multiple segments/chunks simultaneously (matching Download 4-5 MB/s throughput!).
-        private val prefetchExecutor = java.util.concurrent.Executors.newFixedThreadPool(6) { r ->
+        private val prefetchExecutor = java.util.concurrent.Executors.newFixedThreadPool(8) { r ->
             Thread(r, "MaxPlay-StreamPrefetch").apply { isDaemon = true }
         }
 
@@ -198,9 +198,10 @@ class CorsFreeWebViewClient(
 
         fun putPrefetchedPlaylist(url: String, bytes: ByteArray, finalUrl: String = url, refererUrl: String = "") {
             if (url.isBlank() || bytes.isEmpty() || bytes.size >= 2 * 1024 * 1024) return
-            prefetchedPlaylistCache[url] = PrefetchedPlaylist(bytes, finalUrl, System.currentTimeMillis())
+            val sanitizedBytes = sanitizePlaylistBytesForAndroid(finalUrl, bytes)
+            prefetchedPlaylistCache[url] = PrefetchedPlaylist(sanitizedBytes, finalUrl, System.currentTimeMillis())
             if (finalUrl != url) {
-                prefetchedPlaylistCache[finalUrl] = PrefetchedPlaylist(bytes, finalUrl, System.currentTimeMillis())
+                prefetchedPlaylistCache[finalUrl] = PrefetchedPlaylist(sanitizedBytes, finalUrl, System.currentTimeMillis())
             }
             if (refererUrl.isNotBlank()) {
                 registerStreamReferer(url, refererUrl)
@@ -208,19 +209,188 @@ class CorsFreeWebViewClient(
             }
         }
 
-        private fun stripFakePngTsHeaderIfNeeded(urlLower: String, hostLower: String, bytes: ByteArray): ByteArray {
-            val isVidBoltOrRousavSeg = !hostLower.contains("toonix") &&
-                !hostLower.contains("workers.dev") &&
-                (hostLower.contains("vidbolt.xyz") || hostLower.contains("rousav.tech") || urlLower.contains("/s/"))
-            if (isVidBoltOrRousavSeg &&
-                bytes.size > 64 &&
-                bytes[0] == 0x89.toByte() &&
-                bytes[1] == 0x50.toByte() &&
-                bytes[64] == 0x47.toByte()
-            ) {
-                return bytes.copyOfRange(64, bytes.size)
+        private fun stripAndExtractMpRange(rawUrl: String): Pair<String, String?> {
+            val idx = rawUrl.indexOf("_mp_range=")
+            if (idx < 0) return Pair(rawUrl, null)
+            return try {
+                val m = Regex("""([?&])_mp_range=(\d+-\d+)(?:&|$)""").find(rawUrl)
+                    ?: return Pair(rawUrl, null)
+                val rangeSpec = "bytes=${m.groupValues[2]}"
+                val cleaned = rawUrl.replace(Regex("""[?&]_mp_range=\d+-\d+"""), "")
+                    .replace("?&", "?")
+                    .trimEnd('?', '&')
+                Pair(cleaned, rangeSpec)
+            } catch (_: Exception) {
+                Pair(rawUrl, null)
             }
-            return bytes
+        }
+
+        private fun rewriteByteRangePlaylistForAndroid(rawText: String, playlistUrl: String): String {
+            if (!rawText.contains("#EXT-X-BYTERANGE", ignoreCase = true)) return rawText
+            val out = StringBuilder(rawText.length + 1024)
+            var nextOffset = 0L
+            var pendingRange: String? = null
+            val rangeRegex = Regex("""#EXT-X-BYTERANGE:(\d+)(?:@(\d+))?""", RegexOption.IGNORE_CASE)
+            for (rawLine in rawText.lineSequence()) {
+                val line = rawLine.trimEnd('\r')
+                val trimmed = line.trim()
+                if (trimmed.startsWith("#EXT-X-BYTERANGE:", ignoreCase = true)) {
+                    val m = rangeRegex.find(trimmed)
+                    if (m != null) {
+                        val len = m.groupValues[1].toLongOrNull() ?: 0L
+                        val off = m.groupValues[2].toLongOrNull() ?: nextOffset
+                        if (len > 0L) {
+                            val end = off + len - 1L
+                            nextOffset = off + len
+                            pendingRange = "$off-$end"
+                            continue
+                        }
+                    }
+                }
+                if (pendingRange != null && trimmed.isNotEmpty() && !trimmed.startsWith("#")) {
+                    val absSeg = resolveRelativeHlsUrl(playlistUrl, trimmed)
+                    val joiner = if (absSeg.contains("?")) "&" else "?"
+                    out.append(absSeg).append(joiner).append("_mp_range=").append(pendingRange).append('\n')
+                    pendingRange = null
+                    continue
+                }
+                out.append(line).append('\n')
+            }
+            return out.toString()
+        }
+
+        fun sanitizePlaylistBytesForAndroid(playlistUrl: String, bytes: ByteArray): ByteArray {
+            val rawText = try { String(bytes, Charsets.UTF_8) } catch (_: Exception) { return bytes }
+            var currentText = rawText
+            if (currentText.contains("#EXT-X-STREAM-INF:", ignoreCase = true) &&
+                (currentText.contains("hvc1", ignoreCase = true) || currentText.contains("hev1", ignoreCase = true))
+            ) {
+                val lines = currentText.lines()
+                var nonHevcVariants = 0
+                var hevcVariants = 0
+                var idxProbe = 0
+                while (idxProbe < lines.size) {
+                    val t = lines[idxProbe].trim()
+                    if (t.startsWith("#EXT-X-STREAM-INF:", ignoreCase = true)) {
+                        var nextUri = ""
+                        var k = idxProbe + 1
+                        while (k < lines.size) {
+                            val cand = lines[k].trim()
+                            if (cand.isNotEmpty() && !cand.startsWith("#")) {
+                                nextUri = cand
+                                break
+                            }
+                            k++
+                        }
+                        val isHevc = t.contains("hvc1", ignoreCase = true) ||
+                            t.contains("hev1", ignoreCase = true) ||
+                            nextUri.contains("_hevc", ignoreCase = true)
+                        if (isHevc) hevcVariants++ else nonHevcVariants++
+                    }
+                    idxProbe++
+                }
+                if (hevcVariants > 0 && nonHevcVariants > 0) {
+                    val filtered = ArrayList<String>(lines.size)
+                    var i = 0
+                    while (i < lines.size) {
+                        val ln = lines[i]
+                        val t = ln.trim()
+                        if (t.startsWith("#EXT-X-STREAM-INF:", ignoreCase = true)) {
+                            var uriIdx = -1
+                            var nextUri = ""
+                            var k = i + 1
+                            while (k < lines.size) {
+                                val cand = lines[k].trim()
+                                if (cand.isNotEmpty() && !cand.startsWith("#")) {
+                                    uriIdx = k
+                                    nextUri = cand
+                                    break
+                                }
+                                k++
+                            }
+                            val isHevc = t.contains("hvc1", ignoreCase = true) ||
+                                t.contains("hev1", ignoreCase = true) ||
+                                nextUri.contains("_hevc", ignoreCase = true)
+                            if (isHevc && uriIdx != -1) {
+                                i = uriIdx + 1
+                                continue
+                            }
+                        }
+                        filtered.add(ln)
+                        i++
+                    }
+                    currentText = filtered.joinToString("\n")
+                }
+            }
+            if (!currentText.contains("#EXT-X-BYTERANGE", ignoreCase = true)) {
+                return if (currentText === rawText) bytes else currentText.toByteArray(Charsets.UTF_8)
+            }
+            return rewriteByteRangePlaylistForAndroid(currentText, playlistUrl).toByteArray(Charsets.UTF_8)
+        }
+
+        private data class UnwrappedMediaChunk(val bytes: ByteArray, val detectedMimeType: String?)
+
+        private fun unwrapFakeMediaHeaderIfNeeded(urlLower: String, hostLower: String, bytes: ByteArray): UnwrappedMediaChunk {
+            if (bytes.size <= 16) return UnwrappedMediaChunk(bytes, null)
+            val headText = String(bytes, 0, minOf(bytes.size, 24), Charsets.UTF_8).trimStart()
+            if (headText.startsWith("WEBVTT") || urlLower.contains(".vtt")) {
+                return UnwrappedMediaChunk(bytes, "text/vtt; charset=utf-8")
+            }
+
+            val isPng = bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() && bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()
+            val isJpeg = bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()
+            val isDisguisedHost = !hostLower.contains("toonix") &&
+                !hostLower.contains("workers.dev") &&
+                !hostLower.contains("hakunaymatata") &&
+                (hostLower.contains("vidbolt.xyz") ||
+                    hostLower.contains("rousav.tech") ||
+                    hostLower.contains("planetaryodyssey") ||
+                    hostLower.contains("vercetti.org") ||
+                    hostLower.contains("hscow.com") ||
+                    hostLower.contains("fcxmb.com") ||
+                    hostLower.contains("ngcloud") ||
+                    hostLower.contains("goldenkite") ||
+                    hostLower.contains("darkisland") ||
+                    hostLower.contains("limesail") ||
+                    hostLower.contains("flooderrr") ||
+                    urlLower.contains("/s/") ||
+                    urlLower.contains("/seg/"))
+
+            if (isPng || isJpeg || isDisguisedHost) {
+                val tsLimit = minOf(bytes.size, 8192)
+                for (i in 0 until (tsLimit - 377)) {
+                    if (bytes[i] == 0x47.toByte() && bytes[i + 188] == 0x47.toByte() && bytes[i + 376] == 0x47.toByte()) {
+                        val sliced = if (i == 0) bytes else bytes.copyOfRange(i, bytes.size)
+                        return UnwrappedMediaChunk(sliced, "video/mp2t")
+                    }
+                }
+                val fmp4Limit = minOf(bytes.size, 4096)
+                for (i in 4 until (fmp4Limit - 4)) {
+                    val b0 = bytes[i].toInt() and 0xFF
+                    val b1 = bytes[i + 1].toInt() and 0xFF
+                    val b2 = bytes[i + 2].toInt() and 0xFF
+                    val b3 = bytes[i + 3].toInt() and 0xFF
+                    val isFtyp = b0 == 0x66 && b1 == 0x74 && b2 == 0x79 && b3 == 0x70
+                    val isStyp = b0 == 0x73 && b1 == 0x74 && b2 == 0x79 && b3 == 0x70
+                    val isSidx = b0 == 0x73 && b1 == 0x69 && b2 == 0x64 && b3 == 0x78
+                    val isMoof = b0 == 0x6D && b1 == 0x6F && b2 == 0x6F && b3 == 0x66
+                    if (isFtyp || isStyp || isSidx || isMoof) {
+                        val boxSize = ((bytes[i - 4].toInt() and 0xFF) shl 24) or
+                            ((bytes[i - 3].toInt() and 0xFF) shl 16) or
+                            ((bytes[i - 2].toInt() and 0xFF) shl 8) or
+                            (bytes[i - 1].toInt() and 0xFF)
+                        if (boxSize in 8..65536) {
+                            val start = i - 4
+                            val sliced = if (start == 0) bytes else bytes.copyOfRange(start, bytes.size)
+                            return UnwrappedMediaChunk(sliced, "video/mp4")
+                        }
+                    }
+                }
+                if (isDisguisedHost && bytes.size > 64 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() && bytes[64] == 0x47.toByte()) {
+                    return UnwrappedMediaChunk(bytes.copyOfRange(64, bytes.size), "video/mp2t")
+                }
+            }
+            return UnwrappedMediaChunk(bytes, null)
         }
 
         // Bounded 36MB RAM Ring-Buffer for look-ahead HLS segments (Server 1 VOE — untouched!)
@@ -309,12 +479,15 @@ class CorsFreeWebViewClient(
             val ua = resolveUserAgentForHost(host)
 
             fun doFetch(includeOrigin: Boolean, includeRef: Boolean): okhttp3.Response {
+                val (fetchTarget, mpRange) = stripAndExtractMpRange(url)
+                val blockOrigin = isOriginBlockedCdnHost(host)
                 val b = Request.Builder()
-                    .url(url)
+                    .url(fetchTarget)
                     .header("User-Agent", ua)
                     .header("Accept", "*/*")
                 if (includeRef && effRef.isNotBlank()) b.header("Referer", effRef)
-                if (includeOrigin && effOrigin.isNotBlank()) b.header("Origin", effOrigin)
+                if (includeOrigin && !blockOrigin && effOrigin.isNotBlank()) b.header("Origin", effOrigin)
+                if (!mpRange.isNullOrBlank()) b.header("Range", mpRange)
                 return streamCdnHttpClient.newCall(b.build()).execute()
             }
 
@@ -325,6 +498,11 @@ class CorsFreeWebViewClient(
                 try { resp.close() } catch (_: Exception) {}
                 usedMode = 1
                 resp = doFetch(includeOrigin = false, includeRef = true)
+            }
+            if ((resp.code == 401 || resp.code == 403) && preferredMode != 0 && !isOriginBlockedCdnHost(host)) {
+                try { resp.close() } catch (_: Exception) {}
+                usedMode = 0
+                resp = doFetch(includeOrigin = true, includeRef = true)
             }
             if ((resp.code == 401 || resp.code == 403) && usedMode != 2) {
                 try { resp.close() } catch (_: Exception) {}
@@ -353,8 +531,11 @@ class CorsFreeWebViewClient(
                             val contentLen = r.header("Content-Length")?.toLongOrNull() ?: -1L
                             if (contentLen <= MAX_SINGLE_SEGMENT_BYTES.toLong()) {
                                 val rawCt = r.header("Content-Type") ?: "video/mp2t"
+                                val segPathOnly = segUrl.lowercase().substringBefore("?")
                                 var mime = rawCt.substringBefore(";").trim().ifEmpty { "video/mp2t" }
-                                if (mime.startsWith("image/") || mime.startsWith("text/html") || mime.startsWith("text/plain")) {
+                                if (segPathOnly.endsWith(".m4s") || segPathOnly.endsWith("init.mp4")) {
+                                    mime = "video/mp4"
+                                } else if (mime.startsWith("image/") || mime.startsWith("text/html") || mime.startsWith("text/plain") || mime == "application/octet-stream") {
                                     mime = "video/mp2t"
                                 }
                                 val bodyStream = r.body?.byteStream()
@@ -376,8 +557,10 @@ class CorsFreeWebViewClient(
                                         baos.write(buf, 0, n)
                                     }
                                     if (!overflow && total > 0) {
-                                        val cleanBytes = stripFakePngTsHeaderIfNeeded(segUrl.lowercase(), host, baos.toByteArray())
-                                        val cleanMime = if (cleanBytes.isNotEmpty() && cleanBytes[0] == 0x47.toByte()) "video/mp2t" else mime
+                                        val unwrapped = unwrapFakeMediaHeaderIfNeeded(segUrl.lowercase(), host, baos.toByteArray())
+                                        val cleanBytes = unwrapped.bytes
+                                        val cleanMime = unwrapped.detectedMimeType
+                                            ?: if (cleanBytes.isNotEmpty() && cleanBytes[0] == 0x47.toByte()) "video/mp2t" else mime
                                         val segObj = CachedSegment(cleanBytes, cleanMime, System.currentTimeMillis())
                                         putSegmentInCache(segUrl, segObj)
                                         result = segObj
@@ -403,9 +586,10 @@ class CorsFreeWebViewClient(
             initialPrefetchCount: Int = 3
         ) {
             try {
+                val sanitizedText = rewriteByteRangePlaylistForAndroid(playlistText, playlistUrl)
                 val segList = ArrayList<String>(128)
                 val mapUriRegex = Regex("""URI="([^"]+)"""")
-                for (rawLine in playlistText.lineSequence()) {
+                for (rawLine in sanitizedText.lineSequence()) {
                     val line = rawLine.trim()
                     if (line.isEmpty()) continue
                     if (line.startsWith("#EXT-X-MAP:", ignoreCase = true)) {
@@ -433,12 +617,14 @@ class CorsFreeWebViewClient(
                     segmentLocationMap[segList[i]] = Pair(playlistUrl, i)
                 }
 
-                // For Server 1 (VOE.sx): prefetch the first segment for instant startup!
-                // For Server 3 (SprintCDN/Byse): Direct player-driven stream (ZERO background hoarding)!
+                // For Server 1 (VOE.sx) & rewritten Toonix chunks: prefetch the first segment for instant startup!
+                // For Server 3 (SprintCDN/Byse) and un-rewritten raw byte-range HLS: NEVER prefetch unbounded multi-100MB files!
                 val count = minOf(initialPrefetchCount, segList.size)
                 val plHost = try { android.net.Uri.parse(playlistUrl).host?.lowercase() ?: "" } catch (_: Exception) { "" }
                 val isSprintPl = isSprintOrByseHost(plHost)
-                if (!isSprintPl) {
+                val firstHasMpRange = segList.firstOrNull()?.contains("_mp_range=") == true
+                val isUnrewrittenByteRangePl = !firstHasMpRange && (plHost.contains("groovy.monster") || sanitizedText.contains("#EXT-X-BYTERANGE", ignoreCase = true))
+                if (!isSprintPl && !isUnrewrittenByteRangePl) {
                     for (i in 0 until count) {
                         prefetchSegmentAsync(segList[i], refererUrl)
                     }
@@ -463,7 +649,7 @@ class CorsFreeWebViewClient(
             }
         }
 
-        private fun prefetchSubPlaylistOnlyAsync(subUrl: String, refererUrl: String) {
+        private fun prefetchSubPlaylistOnlyAsync(subUrl: String, refererUrl: String, prefetchFirstSeg: Boolean = false) {
             if (!subUrl.startsWith("http", ignoreCase = true)) return
             val existing = prefetchedPlaylistCache[subUrl]
             if (existing != null && System.currentTimeMillis() - existing.cachedAtMs < 25_000L) return
@@ -477,13 +663,12 @@ class CorsFreeWebViewClient(
                             val finalUrl = r.request.url.toString()
                             val bytes = r.body?.bytes()
                             if (bytes != null && bytes.isNotEmpty() && bytes.size < 1024 * 1024) {
-                                prefetchedPlaylistCache[subUrl] = PrefetchedPlaylist(bytes, finalUrl, System.currentTimeMillis())
+                                val sanitized = sanitizePlaylistBytesForAndroid(finalUrl, bytes)
+                                prefetchedPlaylistCache[subUrl] = PrefetchedPlaylist(sanitized, finalUrl, System.currentTimeMillis())
                                 registerStreamReferer(finalUrl, refererUrl)
-                                val txt = String(bytes, Charsets.UTF_8)
+                                val txt = String(sanitized, Charsets.UTF_8)
                                 if (txt.contains("#EXTINF:")) {
-                                    // Register segment map only (0 segments prefetched here so background backup-server warmup
-                                    // NEVER downloads multi-MB chunks or competes with active playback!)
-                                    registerAndPrefetchMediaPlaylist(finalUrl, txt, refererUrl, initialPrefetchCount = 0)
+                                    registerAndPrefetchMediaPlaylist(finalUrl, txt, refererUrl, initialPrefetchCount = if (prefetchFirstSeg) 1 else 0)
                                 }
                             }
                         }
@@ -492,14 +677,82 @@ class CorsFreeWebViewClient(
             }
         }
 
-        fun prefetchMasterPlaylistAsync(m3u8Url: String, refererUrl: String = "") {
+        fun prefetchMasterPlaylistAsync(m3u8Url: String, refererUrl: String = "", prefetchFirstSeg: Boolean = false) {
             if (!m3u8Url.startsWith("http", ignoreCase = true)) return
             val lower = m3u8Url.lowercase()
             val isToonixPlaylist = lower.contains("/api/stream/s/") || lower.contains("workers.dev/ep/")
-            val isVidBoltPlaylist = lower.contains("vidbolt.xyz/m/")
-            if (!lower.contains(".m3u8") && !lower.contains("master.txt") && !isToonixPlaylist && !isVidBoltPlaylist) return
+            val isVidBoltPlaylist = lower.contains("vidbolt.xyz/m/") || lower.contains("stream.vidbolt.xyz/v/")
+            val isKnownExtPlaylist = lower.contains("rousav.tech") ||
+                lower.contains("vercetti.org") ||
+                lower.contains("ravok.buzz") ||
+                lower.contains("planetaryodyssey") ||
+                lower.contains("megaplay") ||
+                lower.contains("nexabloom") ||
+                lower.contains("pixelnode") ||
+                lower.contains("proxy.vidbolt")
+            if (!lower.contains(".m3u8") && !lower.contains("master.txt") && !isToonixPlaylist && !isVidBoltPlaylist && !isKnownExtPlaylist) return
+
+            fun warmChildrenFromMasterBytes(finalUrl: String, sanitizedBytes: ByteArray, effRef: String) {
+                val text = String(sanitizedBytes, Charsets.UTF_8)
+                if (text.contains("#EXTINF:")) {
+                    registerAndPrefetchMediaPlaylist(finalUrl, text, effRef, initialPrefetchCount = if (prefetchFirstSeg) 1 else 0)
+                } else if (text.contains("#EXT-X-STREAM-INF:")) {
+                    val lines = text.lines().map { it.trim() }
+                    var defaultAudioUrl: String? = null
+                    val uriRegex = Regex("""URI="([^"]+)"""")
+                    val variants = ArrayList<Pair<Int, String>>()
+
+                    for (idx in lines.indices) {
+                        val ln = lines[idx]
+                        if (ln.startsWith("#EXT-X-MEDIA:", ignoreCase = true) &&
+                            ln.contains("TYPE=AUDIO", ignoreCase = true)
+                        ) {
+                            val audioRef = uriRegex.find(ln)?.groupValues?.getOrNull(1)
+                            if (!audioRef.isNullOrBlank()) {
+                                val resolvedAudio = resolveRelativeHlsUrl(finalUrl, audioRef)
+                                if (defaultAudioUrl == null || ln.contains("DEFAULT=YES", ignoreCase = true)) {
+                                    defaultAudioUrl = resolvedAudio
+                                }
+                            }
+                        } else if (ln.startsWith("#EXT-X-STREAM-INF:", ignoreCase = true)) {
+                            val resMatch = Regex("""RESOLUTION=\d+x(\d+)""", RegexOption.IGNORE_CASE).find(ln)
+                            val height = resMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 720
+                            for (j in idx + 1 until lines.size) {
+                                val nextLn = lines[j]
+                                if (nextLn.isNotEmpty() && !nextLn.startsWith("#")) {
+                                    variants.add(Pair(height, resolveRelativeHlsUrl(finalUrl, nextLn)))
+                                    break
+                                }
+                            }
+                        }
+                    }
+
+                    val targetVariant = variants.minByOrNull { kotlin.math.abs(it.first - 720) }?.second
+                        ?: variants.firstOrNull()?.second
+                    if (!targetVariant.isNullOrBlank()) {
+                        prefetchSubPlaylistOnlyAsync(targetVariant, effRef, prefetchFirstSeg)
+                    }
+                    if (!defaultAudioUrl.isNullOrBlank()) {
+                        prefetchSubPlaylistOnlyAsync(defaultAudioUrl, effRef, prefetchFirstSeg)
+                    }
+                }
+            }
+
             val existing = prefetchedPlaylistCache[m3u8Url]
-            if (existing != null && System.currentTimeMillis() - existing.cachedAtMs < 20_000L) return
+            if (existing != null && System.currentTimeMillis() - existing.cachedAtMs < 20_000L) {
+                if (prefetchFirstSeg) {
+                    prefetchExecutor.execute {
+                        try {
+                            val uri = android.net.Uri.parse(existing.finalUrl)
+                            val host = uri.host?.lowercase() ?: ""
+                            val scheme = uri.scheme ?: "https"
+                            val effRef = refererUrl.ifBlank { resolveRefererForHost(host, scheme) }
+                            warmChildrenFromMasterBytes(existing.finalUrl, existing.bytes, effRef)
+                        } catch (_: Exception) {}
+                    }
+                }
+                return
+            }
 
             prefetchExecutor.execute {
                 try {
@@ -516,54 +769,10 @@ class CorsFreeWebViewClient(
                             val finalUrl = r.request.url.toString()
                             val bytes = r.body?.bytes()
                             if (bytes != null && bytes.isNotEmpty() && bytes.size < 1024 * 1024) {
-                                prefetchedPlaylistCache[m3u8Url] = PrefetchedPlaylist(bytes, finalUrl, System.currentTimeMillis())
+                                val sanitized = sanitizePlaylistBytesForAndroid(finalUrl, bytes)
+                                prefetchedPlaylistCache[m3u8Url] = PrefetchedPlaylist(sanitized, finalUrl, System.currentTimeMillis())
                                 registerStreamReferer(finalUrl, effRef, ua)
-
-                                val text = String(bytes, Charsets.UTF_8)
-                                if (text.contains("#EXTINF:")) {
-                                    // Direct media playlist: register segment map only (segments download only when player activates this server!)
-                                    registerAndPrefetchMediaPlaylist(finalUrl, text, effRef, initialPrefetchCount = 0)
-                                } else if (text.contains("#EXT-X-STREAM-INF:")) {
-                                    // Lightweight Master -> Media + Audio Playlist prefetch (~10KB total -> 0ms playlist hit on attach!)
-                                    val lines = text.lines().map { it.trim() }
-                                    var defaultAudioUrl: String? = null
-                                    val uriRegex = Regex("""URI="([^"]+)"""")
-                                    val variants = ArrayList<Pair<Int, String>>()
-
-                                    for (idx in lines.indices) {
-                                        val ln = lines[idx]
-                                        if (ln.startsWith("#EXT-X-MEDIA:", ignoreCase = true) &&
-                                            ln.contains("TYPE=AUDIO", ignoreCase = true)
-                                        ) {
-                                            val audioRef = uriRegex.find(ln)?.groupValues?.getOrNull(1)
-                                            if (!audioRef.isNullOrBlank()) {
-                                                val resolvedAudio = resolveRelativeHlsUrl(finalUrl, audioRef)
-                                                if (defaultAudioUrl == null || ln.contains("DEFAULT=YES", ignoreCase = true)) {
-                                                    defaultAudioUrl = resolvedAudio
-                                                }
-                                            }
-                                        } else if (ln.startsWith("#EXT-X-STREAM-INF:", ignoreCase = true)) {
-                                            val resMatch = Regex("""RESOLUTION=\d+x(\d+)""", RegexOption.IGNORE_CASE).find(ln)
-                                            val height = resMatch?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 720
-                                            for (j in idx + 1 until lines.size) {
-                                                val nextLn = lines[j]
-                                                if (nextLn.isNotEmpty() && !nextLn.startsWith("#")) {
-                                                    variants.add(Pair(height, resolveRelativeHlsUrl(finalUrl, nextLn)))
-                                                    break
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    val targetVariant = variants.minByOrNull { kotlin.math.abs(it.first - 720) }?.second
-                                        ?: variants.firstOrNull()?.second
-                                    if (!targetVariant.isNullOrBlank()) {
-                                        prefetchSubPlaylistOnlyAsync(targetVariant, effRef)
-                                    }
-                                    if (!defaultAudioUrl.isNullOrBlank()) {
-                                        prefetchSubPlaylistOnlyAsync(defaultAudioUrl, effRef)
-                                    }
-                                }
+                                warmChildrenFromMasterBytes(finalUrl, sanitized, effRef)
                             }
                         }
                     }
@@ -597,7 +806,7 @@ class CorsFreeWebViewClient(
                     if (root.isNotEmpty()) {
                         hostRefererMap[root] = "https://ravok.buzz/"
                     }
-                } else if (host.contains("megaplay.buzz") || host.contains("nexabloom") || host.contains("distantdaydreams") || host.contains("emeralddrift")) {
+                } else if (host.contains("megaplay.buzz") || host.contains("nexabloom") || host.contains("distantdaydreams") || host.contains("emeralddrift") || host.contains("pixelnode")) {
                     hostRefererMap[host] = "https://megaplay.buzz/"
                     hostRefererMap["megaplay.buzz"] = "https://megaplay.buzz/"
                     if (root.isNotEmpty()) {
@@ -606,19 +815,41 @@ class CorsFreeWebViewClient(
                 } else if (host.contains("animesalt")) {
                     val s = android.net.Uri.parse(streamUrl).scheme ?: "https"
                     hostRefererMap[host] = "$s://$host/"
+                } else if (host.contains("sssrr.org") || host.contains("abyssplayer")) {
+                    hostRefererMap[host] = "https://player.abyssplayer.com/"
+                    hostRefererMap["sssrr.org"] = "https://player.abyssplayer.com/"
+                    if (root.isNotEmpty()) {
+                        hostRefererMap[root] = "https://player.abyssplayer.com/"
+                    }
                 } else if (host.contains("play.zephyrix.org") || host.contains("zephyrix.org") || host.contains("zn-grid") || host.contains("watchanimeworld")) {
                     hostRefererMap[host] = "https://play.zephyrix.org/"
                     hostRefererMap["play.zephyrix.org"] = "https://play.zephyrix.org/"
                     if (root.isNotEmpty()) {
                         hostRefererMap[root] = "https://play.zephyrix.org/"
                     }
-                } else if (host.contains("rousav.tech") || host.contains("vidbolt.xyz") || host.contains("vidbolt.st") || host.contains("redflix") || host.contains("ghostflix") || host.contains("hakunaymatata")) {
+                } else if (host.contains("rousav.tech") || host.contains("vidbolt.xyz") || host.contains("vidbolt.st") || host.contains("redflix") || host.contains("ghostflix")) {
                     hostRefererMap[host] = "https://vidbolt.st/"
                     hostRefererMap["vidbolt.st"] = "https://vidbolt.st/"
                     if (root.isNotEmpty()) {
                         hostRefererMap[root] = "https://vidbolt.st/"
                     }
-                } else if (host.contains("toonix") || host.contains("workers.dev") || host.contains("media.toonix.bond")) {
+                } else if (host.contains("hakunaymatata")) {
+                    val chosenRef = if (refererUrl.isNotBlank() && !refererUrl.contains("hakunaymatata", ignoreCase = true)) {
+                        refererUrl
+                    } else {
+                        "https://vidbolt.st/"
+                    }
+                    hostRefererMap[host] = chosenRef
+                    if (root.isNotEmpty()) {
+                        hostRefererMap[root] = chosenRef
+                    }
+                } else if (host.contains("planetaryodyssey") || host.contains("vercetti.org") || host.contains("hscow.com") || host.contains("fcxmb.com") || host.contains("ngcloud")) {
+                    hostRefererMap[host] = "https://vidrock.net/"
+                    hostRefererMap["vidrock.net"] = "https://vidrock.net/"
+                    if (root.isNotEmpty()) {
+                        hostRefererMap[root] = "https://vidrock.net/"
+                    }
+                } else if (host.contains("toonix") || host.contains("workers.dev") || host.contains("media.toonix.bond") || host.contains("groovy.monster")) {
                     hostRefererMap[host] = "https://toonix.bond/"
                     hostRefererMap["toonix.bond"] = "https://toonix.bond/"
                     if (root.isNotEmpty()) {
@@ -645,6 +876,19 @@ class CorsFreeWebViewClient(
             return InbuiltStreamScraper.DEFAULT_USER_AGENT
         }
 
+        fun isOriginBlockedCdnHost(host: String): Boolean {
+            val cleanHost = host.lowercase()
+            return cleanHost.contains("as-cdn") ||
+                cleanHost.contains("zn-grid") ||
+                cleanHost.contains("ravok.buzz") ||
+                cleanHost.contains("sssrr.org") ||
+                cleanHost.contains("groovy.monster") ||
+                cleanHost.contains("nexabloom") ||
+                cleanHost.contains("distantdaydreams") ||
+                cleanHost.contains("emeralddrift") ||
+                cleanHost.contains("pixelnode")
+        }
+
         fun resolveRefererForHost(host: String, fallbackScheme: String = "https"): String {
             val cleanHost = host.lowercase()
             hostRefererMap[cleanHost]?.let { return it }
@@ -652,11 +896,50 @@ class CorsFreeWebViewClient(
             if (root.isNotEmpty()) {
                 hostRefererMap[root]?.let { return it }
             }
-            // ── AnimeSalt, Ravok & Megaplay CDN Mapping ──
+            // ── 7Reels, ToonPlay, AnimeSalt, Ravok & Megaplay CDN Mapping ──
+            if (cleanHost.contains("7reels")) {
+                return "https://7reels.cc/"
+            }
+            if (cleanHost.contains("vidrock") || cleanHost.contains("planetaryodyssey") || cleanHost.contains("hscow.com") || cleanHost.contains("vercetti.org") || cleanHost.contains("fcxmb.com") || cleanHost.contains("ngcloud")) {
+                return "https://vidrock.net/"
+            }
+            if (cleanHost.contains("vidy.st") || cleanHost.contains("goldenkite.top") || cleanHost.contains("darkisland.top") || cleanHost.contains("limesail.top") || cleanHost.contains("videasy")) {
+                return "https://player.videasy.net/"
+            }
+            if (cleanHost.contains("vidlink.pro") || cleanHost.contains("flooderrr.store")) {
+                return "https://vidlink.pro/"
+            }
+            if (cleanHost.contains("vidfast.vc")) {
+                return "https://vidfast.vc/"
+            }
+            if (cleanHost.contains("vidup.to")) {
+                return "https://vidup.to/"
+            }
+            if (cleanHost.contains("vidzee.wtf")) {
+                return "https://vidzee.wtf/"
+            }
+            if (cleanHost.contains("vidreal.cc") || cleanHost.contains("vidsrc.mov")) {
+                return "https://vidreal.cc/"
+            }
+            if (cleanHost.contains("vidnest.fun") || cleanHost.contains("animanga.fun")) {
+                return "https://vidnest.fun/"
+            }
+            if (cleanHost.contains("vidcore.net")) {
+                return "https://vidcore.net/"
+            }
+            if (cleanHost.contains("strigil.cc")) {
+                return "https://strigil.cc/"
+            }
+            if (cleanHost.contains("toonplay") || cleanHost.contains("streamindia.co.in")) {
+                return "https://toonplay.in/"
+            }
+            if (cleanHost.contains("flixcloud.cc")) {
+                return "https://flixcloud.cc/"
+            }
             if (cleanHost.contains("rousav.tech") || cleanHost.contains("vidbolt.xyz") || cleanHost.contains("vidbolt.st") || cleanHost.contains("redflix") || cleanHost.contains("ghostflix") || cleanHost.contains("hakunaymatata")) {
                 return "https://vidbolt.st/"
             }
-            if (cleanHost.contains("toonix") || cleanHost.contains("workers.dev") || cleanHost.contains("media.toonix.bond")) {
+            if (cleanHost.contains("toonix") || cleanHost.contains("workers.dev") || cleanHost.contains("media.toonix.bond") || cleanHost.contains("groovy.monster")) {
                 return "https://toonix.bond/"
             }
             if (cleanHost.contains("play.zephyrix.org") || cleanHost.contains("zephyrix.org") || cleanHost.contains("zn-grid") || cleanHost.contains("watchanimeworld")) {
@@ -665,11 +948,14 @@ class CorsFreeWebViewClient(
             if (cleanHost.contains("ravok.buzz") || cleanHost.contains("as-cdn")) {
                 return "https://ravok.buzz/"
             }
-            if (cleanHost.contains("megaplay.buzz") || cleanHost.contains("nexabloom") || cleanHost.contains("distantdaydreams") || cleanHost.contains("emeralddrift")) {
+            if (cleanHost.contains("megaplay.buzz") || cleanHost.contains("nexabloom") || cleanHost.contains("distantdaydreams") || cleanHost.contains("emeralddrift") || cleanHost.contains("pixelnode")) {
                 return "https://megaplay.buzz/"
             }
             if (cleanHost.contains("animesalt")) {
                 return "$fallbackScheme://$cleanHost/"
+            }
+            if (cleanHost.contains("sssrr.org") || cleanHost.contains("abyssplayer")) {
+                return "https://player.abyssplayer.com/"
             }
             if (cleanHost.contains("streamtape") || cleanHost.contains("strtape") ||
                 cleanHost.contains("shavetape") || cleanHost.contains("streamta.pe") ||
@@ -704,6 +990,36 @@ class CorsFreeWebViewClient(
                 cleanHost.contains("zephyrix.org") ||
                 cleanHost.contains("zn-grid") ||
                 cleanHost.contains("watchanimeworld") ||
+                cleanHost.contains("7reels") ||
+                cleanHost.contains("vidrock") ||
+                cleanHost.contains("planetaryodyssey") ||
+                cleanHost.contains("hscow.com") ||
+                cleanHost.contains("vercetti.org") ||
+                cleanHost.contains("fcxmb.com") ||
+                cleanHost.contains("ngcloud") ||
+                cleanHost.contains("vidy.st") ||
+                cleanHost.contains("goldenkite.top") ||
+                cleanHost.contains("darkisland.top") ||
+                cleanHost.contains("limesail.top") ||
+                cleanHost.contains("vidlink.pro") ||
+                cleanHost.contains("flooderrr.store") ||
+                cleanHost.contains("vidfast.vc") ||
+                cleanHost.contains("vidup.to") ||
+                cleanHost.contains("vidzee.wtf") ||
+                cleanHost.contains("vidreal.cc") ||
+                cleanHost.contains("vidsrc.mov") ||
+                cleanHost.contains("vidnest.fun") ||
+                cleanHost.contains("animanga.fun") ||
+                cleanHost.contains("vidcore.net") ||
+                cleanHost.contains("strigil.cc") ||
+                cleanHost.contains("toonplay") ||
+                cleanHost.contains("streamindia.co.in") ||
+                cleanHost.contains("flixcloud.cc") ||
+                cleanHost.contains("megaplay.buzz") ||
+                cleanHost.contains("nexabloom") ||
+                cleanHost.contains("distantdaydreams") ||
+                cleanHost.contains("emeralddrift") ||
+                cleanHost.contains("pixelnode") ||
                 cleanHost.contains("rousav.tech") ||
                 cleanHost.contains("vidbolt.xyz") ||
                 cleanHost.contains("vidbolt.st") ||
@@ -711,9 +1027,12 @@ class CorsFreeWebViewClient(
                 cleanHost.contains("ghostflix") ||
                 cleanHost.contains("hakunaymatata") ||
                 cleanHost.contains("toonix") ||
+                cleanHost.contains("groovy.monster") ||
                 cleanHost.contains("workers.dev") ||
                 cleanHost.contains("hlsfast") ||
                 cleanHost.contains("animesalt.cx") ||
+                cleanHost.contains("sssrr.org") ||
+                cleanHost.contains("abyssplayer") ||
                 cleanHost.contains("sprintcdn") ||
                 cleanHost.contains("owphbf") ||
                 cleanHost.contains("r66nv9ed") ||
@@ -827,6 +1146,12 @@ class CorsFreeWebViewClient(
             val targetUrl = uri.getQueryParameter("url")
             val fallbackTargetUrl = uri.getQueryParameter("fallbackUrl")
             val explicitReferer = uri.getQueryParameter("referer")
+            val mbHost = uri.getQueryParameter("host")
+            val mbPath = uri.getQueryParameter("path")
+            if (targetUrl.isNullOrBlank() && path == "/api/proxy" && !mbHost.isNullOrBlank() && !mbPath.isNullOrBlank()) {
+                val mbUrl = "https://moviebox.streamindia.co.in/api/proxy?${uri.encodedQuery ?: ""}"
+                return proxyExternalUrlWithOkHttp(mbUrl, request, explicitReferer ?: "https://toonplay.in/", null)
+            }
             if (!targetUrl.isNullOrBlank()) {
                 if (isBlockedSsrfTarget(targetUrl)) {
                     return WebResourceResponse(
@@ -1011,18 +1336,30 @@ class CorsFreeWebViewClient(
         val isHlsFmp4Segment =
             lower.contains("/hls/") ||
                 lower.contains("/hls2/") ||
+                path.endsWith(".m4s") ||
                 path.endsWith("init.mp4") ||
                 lower.contains("urlset")
         val isVidBoltDisguisedSegment =
-            host.contains("vidbolt.xyz") && path.startsWith("/s/")
+            (host.contains("vidbolt.xyz") && path.startsWith("/s/")) ||
+                (host.contains("rousav.tech") && path.startsWith("/s/")) ||
+                (host.contains("vercetti.org") && path.startsWith("/seg/")) ||
+                (host.contains("planetaryodyssey") && path.startsWith("/seg/")) ||
+                host.contains("hscow.com") ||
+                host.contains("fcxmb.com") ||
+                host.contains("goldenkite") ||
+                host.contains("darkisland") ||
+                host.contains("limesail") ||
+                host.contains("flooderrr")
         val isToonixHlsOrSegment =
             path.startsWith("/api/stream/s/") ||
+                host.contains("groovy.monster") ||
                 (host.contains("workers.dev") && path.startsWith("/ep/")) ||
                 (host.contains("media.toonix") && path == "/d")
         val isDirectProgressiveMedia =
             !isHlsFmp4Segment && !isToonixHlsOrSegment && !isVidBoltDisguisedSegment && (
                 lower.contains("/get_video") ||
                     host.contains("tapecontent") ||
+                    (host.contains("sssrr.org") && path.contains("/sora/")) ||
                     (host.contains("workers.dev") && path.startsWith("/hx")) ||
                     lower.contains("/hx?d=") ||
                     path.endsWith(".mp4") ||
@@ -1042,8 +1379,14 @@ class CorsFreeWebViewClient(
                 return proxyExternalUrlWithOkHttp(reqUrl, request, toonixRef, null)
             }
             if (host.contains("hakunaymatata")) {
-                registerStreamReferer(reqUrl, "https://vidbolt.st/")
-                return proxyExternalUrlWithOkHttp(reqUrl, request, "https://vidbolt.st/", null)
+                val hakuRef = resolveRefererForHost(host, uri.scheme ?: "https").ifBlank { "https://vidbolt.st/" }
+                registerStreamReferer(reqUrl, hakuRef)
+                return proxyExternalUrlWithOkHttp(reqUrl, request, hakuRef, null)
+            }
+            if (isKnownStreamCdnHost(host) || hostRefererMap.containsKey(host)) {
+                val cdnRef = resolveRefererForHost(host, uri.scheme ?: "https")
+                registerStreamReferer(reqUrl, cdnRef)
+                return proxyExternalUrlWithOkHttp(reqUrl, request, cdnRef, null)
             }
             return null
         }
@@ -1055,6 +1398,7 @@ class CorsFreeWebViewClient(
             isHlsFmp4Segment ||
                 isToonixHlsOrSegment ||
                 lower.contains(".m3u8") ||
+                path.endsWith(".key") ||
                 path.endsWith(".ts") ||
                 path.endsWith(".m4s") ||
                 path.endsWith(".aac") ||
@@ -1143,25 +1487,29 @@ class CorsFreeWebViewClient(
             val pathOnly = (parsedTarget.path ?: "").lowercase()
             // IMPORTANT: Never check lowerUrl.contains("urlset") here because VOE & Filemoon .ts segments
             // reside inside a "...,.urlset/seg-1-v1-a1.ts" parent folder!
-            val isVidBoltKey = host.contains("vidbolt") && pathOnly.endsWith(".key")
-            val isVidBoltSub = host.contains("vidbolt") && (pathOnly.endsWith(".vtt") || pathOnly.endsWith(".srt"))
+            val isVidBoltKey = pathOnly.endsWith(".key")
+            val isVidBoltSub = pathOnly.endsWith(".vtt") || pathOnly.endsWith(".srt") || lowerUrl.contains(".vtt?")
+            val isPrefetchedPlaylistHit = request.method.equals("GET", ignoreCase = true) && prefetchedPlaylistCache.containsKey(targetUrl)
             val isLikelyPlaylist =
                 !isVidBoltKey && !isVidBoltSub && (
-                    pathOnly.endsWith(".m3u8") ||
+                    isPrefetchedPlaylistHit ||
+                        pathOnly.endsWith(".m3u8") ||
                         pathOnly.endsWith("master.txt") ||
                         lowerUrl.contains(".m3u8?") ||
                         lowerUrl.contains("/m3/") ||
                         (host.contains("vidbolt.xyz") && pathOnly.startsWith("/m/")) ||
                         (host.contains("stream.vidbolt.xyz") && pathOnly.startsWith("/v/") && !pathOnly.endsWith(".key")) ||
+                        (host.contains("planetaryodyssey") && (pathOnly.startsWith("/movie/") || pathOnly.startsWith("/tv/"))) ||
+                        (host.contains("vercetti.org") && !pathOnly.startsWith("/seg/")) ||
                         pathOnly.startsWith("/api/stream/s/") ||
                         (host.contains("workers.dev") && pathOnly.startsWith("/ep/")) ||
                         (host.contains("ravok.buzz") && pathOnly.startsWith("/hls/"))
                     )
 
-            // 0ms Instant Hit from Master / Media Playlist Prefetch Cache!
+            // Instant Hit from Master / Media Playlist Prefetch Cache!
             if (isLikelyPlaylist && request.method.equals("GET", ignoreCase = true)) {
                 val cachedPl = prefetchedPlaylistCache[targetUrl]
-                if (cachedPl != null && System.currentTimeMillis() - cachedPl.cachedAtMs < 30_000L) {
+                if (cachedPl != null && System.currentTimeMillis() - cachedPl.cachedAtMs < 180_000L) {
                     val hdrs = buildCorsHeaders("application/vnd.apple.mpegurl").toMutableMap()
                     hdrs["Content-Length"] = cachedPl.bytes.size.toString()
                     return WebResourceResponse(
@@ -1176,11 +1524,22 @@ class CorsFreeWebViewClient(
             }
 
             val customUa = resolveUserAgentForHost(host)
-            val isVidBoltSegment = host.contains("vidbolt.xyz") && pathOnly.startsWith("/s/")
+            val isVidBoltSegment =
+                (host.contains("vidbolt.xyz") && pathOnly.startsWith("/s/")) ||
+                    (host.contains("rousav.tech") && pathOnly.startsWith("/s/")) ||
+                    (host.contains("vercetti.org") && pathOnly.startsWith("/seg/")) ||
+                    (host.contains("planetaryodyssey") && pathOnly.startsWith("/seg/")) ||
+                    host.contains("hscow.com") ||
+                    host.contains("fcxmb.com") ||
+                    host.contains("goldenkite") ||
+                    host.contains("darkisland") ||
+                    host.contains("limesail") ||
+                    host.contains("flooderrr")
             val isDirectProgressiveMedia =
                 !isVidBoltSegment && (
                     lowerUrl.contains("/get_video") ||
                         host.contains("tapecontent") ||
+                        (host.contains("sssrr.org") && pathOnly.contains("/sora/")) ||
                         (host.contains("workers.dev") && pathOnly.startsWith("/hx")) ||
                         lowerUrl.contains("/hx?d=") ||
                         pathOnly.endsWith(".mp4") ||
@@ -1189,10 +1548,14 @@ class CorsFreeWebViewClient(
                     )
             val isHeadMethod = request.method.equals("HEAD", ignoreCase = true)
 
+            val requestRangeHdr = request.requestHeaders?.get("Range") ?: request.requestHeaders?.get("range")
+            val (_, syntheticMpRange) = stripAndExtractMpRange(targetUrl)
+            val bypassSegmentRamCache = syntheticMpRange.isNullOrBlank() && (!requestRangeHdr.isNullOrBlank() || host.contains("groovy.monster"))
+
             // Direct streaming pipeline for HLS segments:
             // - For Server 1 (VOE): lightweight RAM cache + lookahead (100% untouched!).
-            // - For Server 3 (SprintCDN/Byse): direct OkHttp streaming passthrough to Chromium (ZERO thread locks!).
-            if (!isLikelyPlaylist && !isHeadMethod && !isDirectProgressiveMedia) {
+            // - For Server 3 (SprintCDN/Byse) & Server 4 byte-range HLS (groovy.monster): direct OkHttp Range passthrough (ZERO locks/corruption!).
+            if (!isLikelyPlaylist && !isHeadMethod && !isDirectProgressiveMedia && !bypassSegmentRamCache) {
                 if (!isSprintOrByseHost(host)) {
                     triggerLookAheadFromSegment(targetUrl, customReferer)
                 }
@@ -1242,20 +1605,22 @@ class CorsFreeWebViewClient(
                 }
             }
 
+            val blockOriginHeader = isOriginBlockedCdnHost(host)
             fun executeUpstreamRequest(fetchUrl: String, includeOrigin: Boolean, includeReferer: Boolean): okhttp3.Response {
+                val (cleanFetchUrl, mpRange) = stripAndExtractMpRange(fetchUrl)
                 val b = Request.Builder()
-                    .url(fetchUrl)
+                    .url(cleanFetchUrl)
                     .header("User-Agent", customUa)
                     .header("Accept", "*/*")
                 if (includeReferer && customReferer.isNotBlank()) {
                     b.header("Referer", customReferer)
                 }
-                if (includeOrigin && customOrigin.isNotBlank()) {
+                if (includeOrigin && !blockOriginHeader && customOrigin.isNotBlank()) {
                     b.header("Origin", customOrigin)
                 }
-                val rangeHdr = request.requestHeaders?.get("Range") ?: request.requestHeaders?.get("range")
-                if (!rangeHdr.isNullOrBlank()) {
-                    b.header("Range", rangeHdr)
+                val effRange = mpRange ?: requestRangeHdr
+                if (!effRange.isNullOrBlank()) {
+                    b.header("Range", effRange)
                 }
                 if (isHeadMethod) {
                     b.head()
@@ -1267,9 +1632,9 @@ class CorsFreeWebViewClient(
                 return call.execute()
             }
 
-            // Streamtape CDN strictly prefers Referer-only without Origin (Mode 1).
-            // Sending Origin to tapecontent.net triggers 403 Forbidden and concurrent token throttle!
-            val defaultMode = if (isStreamtapeCdn) 1 else 0
+            // Streamtape CDN and origin-blocked hosts (as-cdn*.top, zn-grid*.top, ravok.buzz)
+            // strictly prefer Referer-only without Origin (Mode 1).
+            val defaultMode = if (isStreamtapeCdn || blockOriginHeader) 1 else 0
             val learnedMode = hostHeaderModeCache[host] ?: defaultMode
             var usedMode = learnedMode
             var response = executeUpstreamRequest(
@@ -1282,16 +1647,48 @@ class CorsFreeWebViewClient(
                 usedMode = 1
                 response = executeUpstreamRequest(targetUrl, includeOrigin = false, includeReferer = true)
             }
+            if ((response.code == 401 || response.code == 403) && learnedMode != 0 && !blockOriginHeader) {
+                try { response.close() } catch (_: Exception) {}
+                usedMode = 0
+                response = executeUpstreamRequest(targetUrl, includeOrigin = true, includeReferer = true)
+            }
             if ((response.code == 401 || response.code == 403) && (isDirectProgressiveMedia || usedMode != 2)) {
                 try { response.close() } catch (_: Exception) {}
                 usedMode = 2
                 response = executeUpstreamRequest(targetUrl, includeOrigin = false, includeReferer = false)
+            }
+            if ((response.code == 502 || response.code == 503) && host.contains("vidbolt")) {
+                try { response.close() } catch (_: Exception) {}
+                try { Thread.sleep(200) } catch (_: Exception) {}
+                response = executeUpstreamRequest(targetUrl, includeOrigin = usedMode == 0, includeReferer = usedMode != 2)
             }
             if (response.code >= 400 && !fallbackUrl.isNullOrBlank() &&
                 (fallbackUrl.startsWith("http://") || fallbackUrl.startsWith("https://"))
             ) {
                 try { response.close() } catch (_: Exception) {}
                 response = executeUpstreamRequest(fallbackUrl, includeOrigin = false, includeReferer = true)
+            }
+            // Server 4 (Toonix Hydrax) 6-host failover when a Cloudflare worker returns 410 Gone or 5xx mid-stream
+            val isToonixHydraxWorker = host.contains("hlsfast") && host.contains("workers.dev") && pathOnly.startsWith("/hx")
+            if (isToonixHydraxWorker && (response.code == 410 || response.code >= 500)) {
+                val hydraxPool = listOf(
+                    "v1.hlsfastcdn.workers.dev",
+                    "v2.hlsfastnet.workers.dev",
+                    "v3.hlsfastio.workers.dev",
+                    "v4.hlsfastedge.workers.dev",
+                    "v5.hlsfastcore.workers.dev",
+                    "v6.hlsfasthub.workers.dev"
+                )
+                val pathAndQ = (parsedTarget.encodedPath ?: "") + (parsedTarget.encodedQuery?.let { "?$it" } ?: "")
+                for (altHost in hydraxPool) {
+                    if (altHost.equals(host, ignoreCase = true)) continue
+                    val altUrl = "$scheme://$altHost$pathAndQ"
+                    try { response.close() } catch (_: Exception) {}
+                    try {
+                        response = executeUpstreamRequest(altUrl, includeOrigin = false, includeReferer = true)
+                        if (response.isSuccessful) break
+                    } catch (_: Exception) {}
+                }
             }
 
             val statusCode = response.code
@@ -1307,18 +1704,21 @@ class CorsFreeWebViewClient(
 
             val contentTypeRaw = response.header("Content-Type") ?: guessMediaMimeType(lowerUrl)
             var mimeType = contentTypeRaw.substringBefore(";").trim().ifEmpty { "application/octet-stream" }
+            val isActualPlaylist = isLikelyPlaylist || (!isVidBoltKey && !isVidBoltSub && contentTypeRaw.contains("mpegurl", ignoreCase = true))
 
-            if (isLikelyPlaylist) {
+            if (isActualPlaylist) {
                 mimeType = "application/vnd.apple.mpegurl"
             } else if (isVidBoltKey) {
                 mimeType = "application/octet-stream"
             } else if (isVidBoltSub) {
                 mimeType = "text/vtt"
+            } else if (pathOnly.endsWith(".m4s") || pathOnly.endsWith("init.mp4")) {
+                mimeType = "video/mp4"
             } else if (isDirectProgressiveMedia) {
                 if (mimeType == "application/octet-stream" || mimeType.startsWith("text/") || mimeType.startsWith("image/") || mimeType.contains("matroska")) {
                     mimeType = if (pathOnly.endsWith(".webm")) "video/webm" else "video/mp4"
                 }
-            } else if (!host.contains("hakunaymatata") && (lowerUrl.contains("/hls2/") || lowerUrl.contains("/hls/") || lowerUrl.contains("zn-grid") || isKnownStreamCdnHost(host))) {
+            } else if (!host.contains("hakunaymatata") && !host.contains("groovy.monster") && (lowerUrl.contains("/hls2/") || lowerUrl.contains("/hls/") || lowerUrl.contains("zn-grid") || isKnownStreamCdnHost(host))) {
                 // Normalize disguised segment MIME types (.jpg, .png, .webp, .html, .txt, .js, .css) so hls.js / MSE never rejects segment buffers
                 if (mimeType.startsWith("image/") || mimeType.startsWith("text/html") || mimeType.startsWith("text/plain") ||
                     mimeType.startsWith("text/css") || mimeType.contains("javascript") || mimeType == "application/octet-stream" ||
@@ -1328,9 +1728,17 @@ class CorsFreeWebViewClient(
                 }
             }
 
+            var finalStatusCode = statusCode
+            if (!syntheticMpRange.isNullOrBlank() && finalStatusCode == 206) {
+                finalStatusCode = 200
+            }
+            if (!syntheticMpRange.isNullOrBlank() && host.contains("groovy.monster") && mimeType == "video/mp4") {
+                mimeType = "video/mp2t"
+            }
+
             val responseHeaders = buildCorsHeaders(mimeType).toMutableMap()
             // Allow Chromium HTTP cache to serve immutable media segments on short backward seeks in 0ms!
-            if (!isLikelyPlaylist && statusCode == 200 && !isHeadMethod) {
+            if (!isActualPlaylist && finalStatusCode == 200 && !isHeadMethod) {
                 responseHeaders["Cache-Control"] = "public, max-age=300"
             }
             val acceptRanges = response.header("Accept-Ranges")
@@ -1340,49 +1748,107 @@ class CorsFreeWebViewClient(
                 responseHeaders["Accept-Ranges"] = "bytes"
             }
 
-            val bodyStream = if (isLikelyPlaylist && statusCode == 200) {
+            val bodyStream = if (isActualPlaylist && finalStatusCode == 200) {
                 val finalPlUrl = response.request.url.toString()
                 val rawText = try { response.body?.string() ?: "" } finally { try { response.close() } catch (_: Exception) {} }
                 if (rawText.trimStart().startsWith("WEBVTT")) {
                     mimeType = "text/vtt"
                     responseHeaders["Content-Type"] = "text/vtt"
                 }
-                val sanitizedBytes = rawText.toByteArray(Charsets.UTF_8)
+                val sanitizedBytes = sanitizePlaylistBytesForAndroid(finalPlUrl, rawText.toByteArray(Charsets.UTF_8))
+                val sanitizedText = String(sanitizedBytes, Charsets.UTF_8)
                 responseHeaders["Content-Length"] = sanitizedBytes.size.toString()
+                if (request.method.equals("GET", ignoreCase = true) && sanitizedText.contains("#EXTM3U") && sanitizedBytes.size < 1024 * 1024) {
+                    prefetchedPlaylistCache[targetUrl] = PrefetchedPlaylist(sanitizedBytes, finalPlUrl, System.currentTimeMillis())
+                }
                 // Register media playlist segments & prefetch ONLY seg #0 so 100% bandwidth goes to first frame!
-                if (rawText.contains("#EXTINF:")) {
+                if (sanitizedText.contains("#EXTINF:")) {
                     prefetchExecutor.execute {
-                        registerAndPrefetchMediaPlaylist(finalPlUrl, rawText, customReferer, initialPrefetchCount = 1)
+                        registerAndPrefetchMediaPlaylist(finalPlUrl, sanitizedText, customReferer, initialPrefetchCount = 1)
                     }
                 }
                 ByteArrayInputStream(sanitizedBytes)
+            } else if (isVidBoltSub && finalStatusCode == 200) {
+                val rawBytes = try { response.body?.bytes() ?: ByteArray(0) } finally { try { response.close() } catch (_: Exception) {} }
+                val rawSub = String(rawBytes, Charsets.UTF_8).replace("\uFEFF", "").trimStart()
+                val vttText = if (rawSub.startsWith("WEBVTT")) {
+                    rawSub
+                } else {
+                    "WEBVTT\n\n" + rawSub.replace("\r\n", "\n").replace(Regex("""(\d{2}:\d{2}:\d{2}),(\d{3})"""), "$1.$2")
+                }
+                val vttBytes = vttText.toByteArray(Charsets.UTF_8)
+                mimeType = "text/vtt"
+                responseHeaders["Content-Type"] = "text/vtt; charset=utf-8"
+                responseHeaders["Content-Length"] = vttBytes.size.toString()
+                ByteArrayInputStream(vttBytes)
             } else {
-                val isRedFlixSegment = !isLikelyPlaylist &&
+                val isRedFlixSegment = !isActualPlaylist &&
                     !isVidBoltKey &&
                     !isVidBoltSub &&
                     !host.contains("toonix") &&
                     !host.contains("workers.dev") &&
                     !host.contains("hakunaymatata") &&
-                    (host.contains("vidbolt.xyz") || host.contains("rousav.tech") || lowerUrl.contains("/s/"))
-                if (isRedFlixSegment && statusCode == 200) {
-                    val rawBytes = try { response.body?.bytes() ?: ByteArray(0) } finally { try { response.close() } catch (_: Exception) {} }
-                    val bodyBytes = stripFakePngTsHeaderIfNeeded(lowerUrl, host, rawBytes)
-                    responseHeaders["Content-Length"] = bodyBytes.size.toString()
-                    val headSample = if (bodyBytes.isNotEmpty()) String(bodyBytes, 0, minOf(bodyBytes.size, 16), Charsets.UTF_8).trimStart() else ""
-                    if (headSample.startsWith("WEBVTT")) {
-                        mimeType = "text/vtt"
-                        responseHeaders["Content-Type"] = "text/vtt; charset=utf-8"
-                    } else {
-                        mimeType = "video/mp2t"
-                        responseHeaders["Content-Type"] = "video/mp2t"
-                    }
-                    ByteArrayInputStream(bodyBytes)
-                } else {
-                    response.header("Content-Length")?.let { responseHeaders["Content-Length"] = it }
-                    response.header("Content-Range")?.let { responseHeaders["Content-Range"] = it }
+                    (host.contains("vidbolt.xyz") ||
+                        host.contains("rousav.tech") ||
+                        host.contains("planetaryodyssey") ||
+                        host.contains("vercetti.org") ||
+                        host.contains("hscow.com") ||
+                        host.contains("fcxmb.com") ||
+                        host.contains("ngcloud") ||
+                        host.contains("goldenkite") ||
+                        host.contains("darkisland") ||
+                        host.contains("limesail") ||
+                        host.contains("flooderrr") ||
+                        host.contains("as-cdn") ||
+                        host.contains("zn-grid") ||
+                        lowerUrl.contains("/s/") ||
+                        lowerUrl.contains("/seg/"))
+                if (isRedFlixSegment && (finalStatusCode == 200 || finalStatusCode == 206)) {
                     val rawStream = response.body?.byteStream()
                     if (rawStream != null) {
-                        object : java.io.BufferedInputStream(rawStream, 64 * 1024) {
+                        // Zero-buffer streaming disguised header unwrapper: read ONLY up to 8192 bytes head, then stream at full speed!
+                        val headBuf = ByteArray(8192)
+                        var headRead = 0
+                        while (headRead < headBuf.size) {
+                            val n = rawStream.read(headBuf, headRead, headBuf.size - headRead)
+                            if (n <= 0) break
+                            headRead += n
+                        }
+                        val exactHead = if (headRead == headBuf.size) headBuf else headBuf.copyOfRange(0, headRead)
+                        val unwrapped = unwrapFakeMediaHeaderIfNeeded(lowerUrl, host, exactHead)
+                        val bodyHead = unwrapped.bytes
+                        val strippedBytes = (headRead - bodyHead.size).coerceAtLeast(0).toLong()
+                        val resolvedChunkMime = unwrapped.detectedMimeType ?: mimeType
+                        mimeType = resolvedChunkMime.substringBefore(";").trim().ifEmpty { "video/mp2t" }
+                        responseHeaders["Content-Type"] = resolvedChunkMime
+                        val upstreamLen = response.header("Content-Length")?.toLongOrNull() ?: -1L
+                        if (upstreamLen > strippedBytes) {
+                            responseHeaders["Content-Length"] = (upstreamLen - strippedBytes).toString()
+                        } else {
+                            responseHeaders.remove("Content-Length")
+                        }
+                        val combinedStream = java.io.SequenceInputStream(
+                            ByteArrayInputStream(bodyHead),
+                            java.io.BufferedInputStream(rawStream, 256 * 1024)
+                        )
+                        object : java.io.FilterInputStream(combinedStream) {
+                            override fun close() {
+                                try { super.close() } catch (_: Exception) {}
+                                try { response.close() } catch (_: Exception) {}
+                            }
+                        }
+                    } else {
+                        try { response.close() } catch (_: Exception) {}
+                        ByteArrayInputStream(ByteArray(0))
+                    }
+                } else {
+                    response.header("Content-Length")?.let { responseHeaders["Content-Length"] = it }
+                    if (syntheticMpRange.isNullOrBlank()) {
+                        response.header("Content-Range")?.let { responseHeaders["Content-Range"] = it }
+                    }
+                    val rawStream = response.body?.byteStream()
+                    if (rawStream != null) {
+                        object : java.io.BufferedInputStream(rawStream, 256 * 1024) {
                             override fun close() {
                                 try { super.close() } catch (_: Exception) {}
                                 try { response.close() } catch (_: Exception) {}
@@ -1394,16 +1860,20 @@ class CorsFreeWebViewClient(
                     }
                 }
             }
-            val encoding = if (isLikelyPlaylist) "UTF-8" else null
+            val encoding = if (isActualPlaylist || isVidBoltSub) "UTF-8" else null
 
-            val reasonPhrase = response.message.ifEmpty {
-                if (statusCode == 206) "Partial Content" else "OK"
+            val reasonPhrase = if (finalStatusCode == 200) {
+                "OK"
+            } else {
+                response.message.ifEmpty {
+                    if (finalStatusCode == 206) "Partial Content" else "OK"
+                }
             }
 
             WebResourceResponse(
                 mimeType,
                 encoding,
-                statusCode,
+                finalStatusCode,
                 reasonPhrase,
                 responseHeaders,
                 bodyStream

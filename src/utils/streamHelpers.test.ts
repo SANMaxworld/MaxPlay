@@ -59,7 +59,7 @@ describe('streamHelpers', () => {
         videoUrl: stape,
         secondaryVideoUrl: voe,
         tertiaryVideoUrl: byse,
-        selectedServer: 'server3',
+        selectedServer: 'server1',
       }),
       [stape, voe, byse]
     );
@@ -175,6 +175,32 @@ describe('streamHelpers', () => {
         selectedServer: 'server3',
       }),
       [redflixWatch, 'https://voe.sx/a', 'https://ghostflix.st/play?id=84773&type=tv']
+    );
+  });
+
+  it('isolates 7Reels (Server 6) and ToonPlay (Server 7) and blocks disguised /s/ or .mpd segments', () => {
+    assert.equal(classifyStreamProvider('https://7reels.cc/tv/278481/watch?s=1&e=1'), 'SEVENREELS');
+    assert.equal(classifyStreamProvider('https://vidrock.net/movie/299536'), 'SEVENREELS');
+    assert.equal(classifyStreamProvider('https://toonplay.in/watch/chhota-bheem-UEsAPSfhQM7?season=4&ep=1'), 'TOONPLAY');
+    assert.equal(classifyStreamProvider('https://toonplay.in/watch/series-demon-slayer-kimetsu-no-yaiba?season=1&ep=1'), 'TOONPLAY');
+
+    assert.equal(isDirectProgressiveStreamUrl('https://img.rousav.tech/s/abc.mp4'), false);
+    assert.equal(isDirectProgressiveStreamUrl('https://vercetti.org/seg/1.mp4'), false);
+    assert.equal(isDirectProgressiveStreamUrl('https://cdn.example.com/movie.mpd'), false);
+    assert.equal(isHlsManifestUrl('https://cdn.example.com/movie.mpd'), false);
+
+    assert.deepEqual(
+      orderDownloadCandidateUrls({
+        videoUrl: 'https://voe.sx/a',
+        senaryVideoUrl: 'https://7reels.cc/movie/299536/watch',
+        septenaryVideoUrl: 'https://toonplay.in/watch/chhota-bheem-UEsAPSfhQM7?season=4&ep=1',
+        selectedServer: 'server7',
+      }),
+      [
+        'https://toonplay.in/watch/chhota-bheem-UEsAPSfhQM7?season=4&ep=1',
+        'https://voe.sx/a',
+        'https://7reels.cc/movie/299536/watch',
+      ]
     );
   });
 });

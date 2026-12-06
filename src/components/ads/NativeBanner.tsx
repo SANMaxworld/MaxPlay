@@ -1,9 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
-import { collection, query, where, onSnapshot, doc } from 'firebase/firestore';
-import { db } from '../../services/firebase';
 import { ExternalLink, Sparkles, X, Check } from 'lucide-react';
 import { NativeBridgeService } from '../../services/nativeBridgeService';
+import { ContentVault } from '../../services/contentVault';
 
 interface NativeBannerProps {
   className?: string;
@@ -39,91 +38,32 @@ export const NativeBanner: React.FC<NativeBannerProps> = ({ className = '', scre
     return null;
   });
 
-  // 1. Real-time Firebase Sync for Active Admin Custom Event Banners
+  // 1. Vault Singleton Sync for Active Admin Custom Event Banners (0 per-instance onSnapshot!)
   useEffect(() => {
-    let unsubs: Array<() => void> = [];
-    try {
-      // Primary: settings/event_banners (guaranteed permissions under settings/*)
-      const unsubSettings = onSnapshot(
-        doc(db, 'settings', 'event_banners'),
-        (docSnap) => {
-          if (docSnap.exists()) {
-            const data = docSnap.data();
-            const activeBanner =
-              data.activeBanner ||
-              (data.active ? data : null) ||
-              (Array.isArray(data.banners) ? data.banners.find((b: any) => b.active) : null);
-
-            if (activeBanner && activeBanner.imageUrl && activeBanner.targetUrl && activeBanner.active !== false) {
-              const bannerData: ActiveEventBannerItem = {
-                id: activeBanner.id || 'primary_event',
-                title: activeBanner.title || 'Featured Event',
-                imageUrl: activeBanner.imageUrl,
-                targetUrl: activeBanner.targetUrl,
-                themeColor: activeBanner.themeColor || activeBanner.color || '#8B5CF6',
-                screenBanners: (activeBanner.screenBanners && typeof activeBanner.screenBanners === 'object') ? activeBanner.screenBanners : undefined,
-              };
-              setActiveEventBanner(bannerData);
-              try {
-                localStorage.setItem('maxplay_cached_event_banner', JSON.stringify(bannerData));
-                const preloadImg = new Image();
-                preloadImg.src = bannerData.imageUrl;
-              } catch {}
-              return;
-            }
-          }
-
-          // If settings doc doesn't have an active banner, query collection as secondary fallback
+    ContentVault.initialize().catch(() => {});
+    return ContentVault.subscribeConfig<ActiveEventBannerItem | null>(
+      'event_banners',
+      null,
+      (bannerData) => {
+        if (bannerData && bannerData.imageUrl && bannerData.targetUrl) {
+          setActiveEventBanner(bannerData);
           try {
-            const q = query(collection(db, 'event_banners'), where('active', '==', true));
-            const unsubColl = onSnapshot(
-              q,
-              (snapshot) => {
-                if (!snapshot.empty) {
-                  const firstDoc = snapshot.docs[0].data();
-                  if (firstDoc.imageUrl && firstDoc.targetUrl) {
-                    const bannerData: ActiveEventBannerItem = {
-                      id: snapshot.docs[0].id,
-                      title: firstDoc.title || 'Featured Event',
-                      imageUrl: firstDoc.imageUrl,
-                      targetUrl: firstDoc.targetUrl,
-                      themeColor: firstDoc.themeColor || firstDoc.color || '#8B5CF6',
-                      screenBanners: (firstDoc.screenBanners && typeof firstDoc.screenBanners === 'object') ? firstDoc.screenBanners : undefined,
-                    };
-                    setActiveEventBanner(bannerData);
-                    try {
-                      localStorage.setItem('maxplay_cached_event_banner', JSON.stringify(bannerData));
-                      const preloadImg = new Image();
-                      preloadImg.src = bannerData.imageUrl;
-                    } catch {}
-                    return;
-                  }
-                }
-                setActiveEventBanner(null);
-                try {
-                  localStorage.removeItem('maxplay_cached_event_banner');
-                } catch {}
-              },
-              () => {
-                setActiveEventBanner(null);
-              }
-            );
-            unsubs.push(unsubColl);
-          } catch {
+            localStorage.setItem('maxplay_cached_event_banner', JSON.stringify(bannerData));
+            const preloadImg = new Image();
+            preloadImg.src = bannerData.imageUrl;
+          } catch {}
+        } else if (bannerData === null) {
+          // Only clear if Vault explicitly synced a null config
+          const cfg = ContentVault.getConfig<ActiveEventBannerItem | null | undefined>('event_banners', undefined);
+          if (cfg === null) {
             setActiveEventBanner(null);
+            try {
+              localStorage.removeItem('maxplay_cached_event_banner');
+            } catch {}
           }
-        },
-        () => {
-          setActiveEventBanner(null);
         }
-      );
-      unsubs.push(unsubSettings);
-    } catch {
-      setActiveEventBanner(null);
-    }
-    return () => {
-      unsubs.forEach((u) => u());
-    };
+      }
+    );
   }, []);
 
   // 2. Load Ad Provider iframe when no custom event banner is active

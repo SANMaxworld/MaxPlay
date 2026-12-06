@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
-import { doc, onSnapshot, getDoc, getDocs, collection } from 'firebase/firestore';
-import { db } from '../services/firebase';
-import { subscribeToAnnouncements, MESSAGES_COLLECTION } from '../services/contentService';
+import { ContentVault } from '../services/contentVault';
+import { subscribeToAnnouncements } from '../services/contentService';
 
 export const DEFAULT_INSTALLED_APK_VERSION = 'v2.6.0';
 
@@ -186,218 +185,250 @@ export interface AdminUpdateMessageInfo {
   senderAvatar?: string;
 }
 
+interface SingletonSettingsState {
+  maintenanceMode: boolean;
+  appName: string;
+  customLogoUrl: string;
+  installedAppVersion: string;
+  generalDownloadUrl: string;
+  shareDownloadUrlState: string;
+  officialWebsiteUrlState: string;
+  settingsLatestVersion: string;
+  settingsForceUpdate: boolean;
+  settingsMinRequiredVersion: string;
+  settingsReleaseNotes: string;
+  settingsUpdateActive: boolean;
+  settingsRedBlinkEnabled: boolean;
+  withdrawnVersions: string[];
+  announcements: any[];
+  legalDoc: Record<string, any> | null;
+  lastCheckedAt: number;
+  initialized: boolean;
+}
+
+const settingsStore: SingletonSettingsState = {
+  maintenanceMode: false,
+  appName: 'MaxPlay',
+  customLogoUrl: '',
+  installedAppVersion: DEFAULT_INSTALLED_APK_VERSION,
+  generalDownloadUrl: '',
+  shareDownloadUrlState: '',
+  officialWebsiteUrlState: 'https://maxplay.app',
+  settingsLatestVersion: '',
+  settingsForceUpdate: false,
+  settingsMinRequiredVersion: '',
+  settingsReleaseNotes: '',
+  settingsUpdateActive: true,
+  settingsRedBlinkEnabled: true,
+  withdrawnVersions: [],
+  announcements: [],
+  legalDoc: null,
+  lastCheckedAt: Date.now(),
+  initialized: false,
+};
+
+const settingsListeners = new Set<() => void>();
+
+function notifySettingsListeners() {
+  settingsListeners.forEach((cb) => {
+    try {
+      cb();
+    } catch {}
+  });
+}
+
+function applyUpdateConfigToStore(data: Record<string, any> | null, isDedicatedUpdateDoc: boolean) {
+  if (!data || typeof data !== 'object') return;
+  if (data.updateActive !== undefined) {
+    settingsStore.settingsUpdateActive = Boolean(data.updateActive);
+  }
+  if (data.redBlinkEnabled !== undefined) {
+    settingsStore.settingsRedBlinkEnabled = Boolean(data.redBlinkEnabled);
+  }
+  if (Array.isArray(data.withdrawnVersions)) {
+    settingsStore.withdrawnVersions = data.withdrawnVersions
+      .map((v: any) => cleanVersionDigits(String(v)))
+      .filter(Boolean);
+  }
+
+  const dedicatedVer =
+    data.apkVersion ||
+    data.latestVersion ||
+    data.updateVersion ||
+    (isDedicatedUpdateDoc ? data.appVersion || data.version : '') ||
+    '';
+  if (dedicatedVer !== undefined && (dedicatedVer || isDedicatedUpdateDoc)) {
+    settingsStore.settingsLatestVersion = String(dedicatedVer || '').trim();
+  }
+
+  const link =
+    data.apkUrl ??
+    data.apkDownloadUrl ??
+    data.apkLink ??
+    data.updateUrl ??
+    data.downloadUrl;
+  if (link !== undefined) {
+    settingsStore.generalDownloadUrl = String(link || '').trim();
+  }
+
+  if (
+    data.forceUpdate !== undefined ||
+    data.isForceUpdate !== undefined ||
+    data.disableOldVersions !== undefined
+  ) {
+    settingsStore.settingsForceUpdate = Boolean(
+      data.forceUpdate || data.isForceUpdate || data.disableOldVersions
+    );
+  }
+
+  const minVer = data.minRequiredVersion ?? data.minVersion;
+  if (minVer !== undefined) {
+    settingsStore.settingsMinRequiredVersion = String(minVer || '').trim();
+  }
+
+  const notes =
+    data.updateNotes ??
+    data.releaseNotes ??
+    data.updateMessage ??
+    data.apkDescription;
+  if (notes !== undefined) {
+    settingsStore.settingsReleaseNotes = String(notes || '').trim();
+  }
+}
+
+function ensureSettingsSingleton() {
+  if (settingsStore.initialized || typeof window === 'undefined') return;
+  settingsStore.initialized = true;
+
+  ContentVault.initialize().catch(() => {});
+
+  ContentVault.subscribeConfig<Record<string, any> | null>('general', null, (data) => {
+    if (data && typeof data === 'object') {
+      settingsStore.maintenanceMode = Boolean(data.maintenanceMode);
+      if (data.appName) settingsStore.appName = data.appName;
+      if (data.customLogoUrl !== undefined) {
+        settingsStore.customLogoUrl = data.customLogoUrl || '';
+      }
+      if (data.appVersion) {
+        settingsStore.installedAppVersion = formatVersionTag(String(data.appVersion));
+      }
+      const shareLink =
+        data.shareDownloadUrl || data.downloadUrl || data.apkDownloadUrl || data.apkUrl || '';
+      if (shareLink) {
+        settingsStore.shareDownloadUrlState = String(shareLink).trim();
+      }
+      const webLink = data.officialWebsiteUrl || data.websiteUrl || '';
+      if (webLink && String(webLink).trim()) {
+        settingsStore.officialWebsiteUrlState = String(webLink).trim();
+      }
+      applyUpdateConfigToStore(data, false);
+      notifySettingsListeners();
+    }
+  });
+
+  ContentVault.subscribeConfig<Record<string, any> | null>('update', null, (data) => {
+    if (data && typeof data === 'object') {
+      applyUpdateConfigToStore(data, true);
+      notifySettingsListeners();
+    }
+  });
+
+  ContentVault.subscribeConfig<Record<string, any> | null>('legal', null, (data) => {
+    if (data && typeof data === 'object') {
+      settingsStore.legalDoc = data;
+      if (data.customLogoUrl && !settingsStore.customLogoUrl) {
+        settingsStore.customLogoUrl = data.customLogoUrl;
+      }
+      notifySettingsListeners();
+    }
+  });
+
+  subscribeToAnnouncements(undefined, (msgs) => {
+    settingsStore.announcements = Array.isArray(msgs) ? msgs : [];
+    notifySettingsListeners();
+  });
+}
+
 export function useGeneralSettings() {
-  const [maintenanceMode, setMaintenanceMode] = useState(false);
-  const [appName, setAppName] = useState('MaxPlay');
-  const [customLogoUrl, setCustomLogoUrl] = useState('');
-
-  // The baseline version shown in Me -> Settings -> Check Update (from settings/general.appVersion or v2.6.0)
-  const [installedAppVersion, setInstalledAppVersion] = useState<string>(DEFAULT_INSTALLED_APK_VERSION);
-  const [generalDownloadUrl, setGeneralDownloadUrl] = useState<string>('');
-  const [shareDownloadUrlState, setShareDownloadUrlState] = useState<string>('');
-  const [officialWebsiteUrlState, setOfficialWebsiteUrlState] = useState<string>('https://maxplay.app');
-
-  // Optional direct update fields from settings/update or settings/general
-  const [settingsLatestVersion, setSettingsLatestVersion] = useState<string>('');
-  const [settingsForceUpdate, setSettingsForceUpdate] = useState<boolean>(false);
-  const [settingsMinRequiredVersion, setSettingsMinRequiredVersion] = useState<string>('');
-  const [settingsReleaseNotes, setSettingsReleaseNotes] = useState<string>('');
-  const [settingsUpdateActive, setSettingsUpdateActive] = useState<boolean>(true);
-  const [settingsRedBlinkEnabled, setSettingsRedBlinkEnabled] = useState<boolean>(true);
-  const [withdrawnVersions, setWithdrawnVersions] = useState<string[]>([]);
-
-  // Announcements from Admin Panel (`messages` collection)
-  const [announcements, setAnnouncements] = useState<any[]>([]);
-  const [lastCheckedAt, setLastCheckedAt] = useState<number>(() => Date.now());
+  ensureSettingsSingleton();
+  const [, setTick] = useState(0);
 
   useEffect(() => {
-    const applyUpdateConfigFields = (data: Record<string, any>, isDedicatedUpdateDoc: boolean) => {
-      if (data.updateActive !== undefined) {
-        setSettingsUpdateActive(Boolean(data.updateActive));
-      }
-      if (data.redBlinkEnabled !== undefined) {
-        setSettingsRedBlinkEnabled(Boolean(data.redBlinkEnabled));
-      }
-      if (Array.isArray(data.withdrawnVersions)) {
-        setWithdrawnVersions(data.withdrawnVersions.map((v: any) => cleanVersionDigits(String(v))).filter(Boolean));
-      }
-
-      // Dedicated update fields
-      const dedicatedVer =
-        data.apkVersion ||
-        data.latestVersion ||
-        data.updateVersion ||
-        (isDedicatedUpdateDoc ? data.appVersion || data.version : '') ||
-        '';
-      if (dedicatedVer !== undefined && (dedicatedVer || isDedicatedUpdateDoc)) {
-        setSettingsLatestVersion(String(dedicatedVer || '').trim());
-      }
-
-      const link =
-        data.apkUrl ??
-        data.apkDownloadUrl ??
-        data.apkLink ??
-        data.updateUrl ??
-        data.downloadUrl;
-      if (link !== undefined) {
-        setGeneralDownloadUrl(String(link || '').trim());
-      }
-
-      if (
-        data.forceUpdate !== undefined ||
-        data.isForceUpdate !== undefined ||
-        data.disableOldVersions !== undefined
-      ) {
-        setSettingsForceUpdate(
-          Boolean(data.forceUpdate || data.isForceUpdate || data.disableOldVersions)
-        );
-      }
-
-      const minVer = data.minRequiredVersion ?? data.minVersion;
-      if (minVer !== undefined) {
-        setSettingsMinRequiredVersion(String(minVer || '').trim());
-      }
-
-      const notes =
-        data.updateNotes ??
-        data.releaseNotes ??
-        data.updateMessage ??
-        data.apkDescription;
-      if (notes !== undefined) {
-        setSettingsReleaseNotes(String(notes || '').trim());
-      }
-    };
-
-    const unsubGen = onSnapshot(
-      doc(db, 'settings', 'general'),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data();
-          setMaintenanceMode(Boolean(data.maintenanceMode));
-          if (data.appName) setAppName(data.appName);
-          if (data.customLogoUrl !== undefined) {
-            setCustomLogoUrl(data.customLogoUrl || '');
-          }
-          // `appVersion` in `settings/general` is the baseline version displayed in Me -> Settings -> Check update
-          if (data.appVersion) {
-            setInstalledAppVersion(formatVersionTag(String(data.appVersion)));
-          }
-          const shareLink = data.shareDownloadUrl || data.downloadUrl || data.apkDownloadUrl || data.apkUrl || '';
-          if (shareLink) {
-            setShareDownloadUrlState(String(shareLink).trim());
-          }
-          const webLink = data.officialWebsiteUrl || data.websiteUrl || '';
-          if (webLink && String(webLink).trim()) {
-            setOfficialWebsiteUrlState(String(webLink).trim());
-          }
-          applyUpdateConfigFields(data, false);
-        }
-      },
-      (error) => {
-        console.warn('General settings listener note:', error?.message || error);
-      }
-    );
-
-    const unsubUpdate = onSnapshot(
-      doc(db, 'settings', 'update'),
-      (snap) => {
-        if (snap.exists()) {
-          applyUpdateConfigFields(snap.data(), true);
-        }
-      },
-      () => {}
-    );
-
-    const unsubLegal = onSnapshot(
-      doc(db, 'settings', 'legal'),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data();
-          if (data.customLogoUrl) {
-            setCustomLogoUrl((prev) => prev || data.customLogoUrl);
-          }
-        }
-      },
-      () => {}
-    );
-
-    const unsubMsgs = subscribeToAnnouncements(undefined, (msgs) => {
-      setAnnouncements(Array.isArray(msgs) ? msgs : []);
-    });
-
+    const cb = () => setTick((t) => t + 1);
+    settingsListeners.add(cb);
     return () => {
-      unsubGen();
-      unsubUpdate();
-      unsubLegal();
-      unsubMsgs();
+      settingsListeners.delete(cb);
     };
   }, []);
 
-  // Manual trigger to re-verify update status from Firestore on demand (used by Me -> Settings -> Check update)
+  // Manual trigger uses 1-read Vault delta manifest sync instead of scanning multiple collections!
   const triggerManualUpdateCheck = useCallback(async () => {
-    let computedHasUpdate = false;
-    let computedLatestVer = cleanVersionDigits(installedAppVersion) || '2.6.0';
-    const currentCleanVer = cleanVersionDigits(installedAppVersion) || '2.6.0';
     try {
-      const [genSnap, updSnap, msgSnap] = await Promise.allSettled([
-        getDoc(doc(db, 'settings', 'general')),
-        getDoc(doc(db, 'settings', 'update')),
-        getDocs(collection(db, MESSAGES_COLLECTION)),
-      ]);
-
-      let baseVer = installedAppVersion;
-      let activeFlag = settingsUpdateActive;
-      if (genSnap.status === 'fulfilled' && genSnap.value.exists()) {
-        const d = genSnap.value.data();
-        if (d.appVersion) {
-          baseVer = formatVersionTag(String(d.appVersion));
-          setInstalledAppVersion(baseVer);
-        }
-        if (d.downloadUrl !== undefined || d.apkUrl !== undefined) {
-          setGeneralDownloadUrl(String(d.downloadUrl || d.apkUrl || '').trim());
-        }
-        if (d.officialWebsiteUrl || d.websiteUrl) {
-          setOfficialWebsiteUrlState(String(d.officialWebsiteUrl || d.websiteUrl).trim());
-        }
-        if (d.updateActive !== undefined) {
-          activeFlag = Boolean(d.updateActive);
-          setSettingsUpdateActive(activeFlag);
-        }
-        if (d.redBlinkEnabled !== undefined) {
-          setSettingsRedBlinkEnabled(Boolean(d.redBlinkEnabled));
-        }
-      }
-      if (updSnap.status === 'fulfilled' && updSnap.value.exists()) {
-        const d = updSnap.value.data();
-        const ver = d.apkVersion || d.latestVersion || d.updateVersion || d.appVersion || d.version || '';
-        setSettingsLatestVersion(String(ver).trim());
-        if (d.downloadUrl !== undefined || d.apkUrl !== undefined) {
-          setGeneralDownloadUrl(String(d.downloadUrl || d.apkUrl || '').trim());
-        }
-        if (d.updateActive !== undefined) {
-          activeFlag = Boolean(d.updateActive);
-          setSettingsUpdateActive(activeFlag);
-        }
-        if (d.redBlinkEnabled !== undefined) {
-          setSettingsRedBlinkEnabled(Boolean(d.redBlinkEnabled));
-        }
-        if (activeFlag && ver && isVersionNewer(String(ver), baseVer)) {
-          computedHasUpdate = true;
-          computedLatestVer = cleanVersionDigits(String(ver));
-        }
-      }
-      if (msgSnap.status === 'fulfilled') {
-        const list = msgSnap.value.docs.map((docItem) => ({ id: docItem.id, ...docItem.data() }));
-        setAnnouncements(list);
-      }
-      setLastCheckedAt(Date.now());
+      await ContentVault.syncWithCloudManifest({ force: true });
+      const genData = ContentVault.getConfig<Record<string, any> | null>('general', null);
+      if (genData) applyUpdateConfigToStore(genData, false);
+      const updData = ContentVault.getConfig<Record<string, any> | null>('update', null);
+      if (updData) applyUpdateConfigToStore(updData, true);
+      settingsStore.lastCheckedAt = Date.now();
+      notifySettingsListeners();
     } catch {}
+
+    const currentCleanVer = cleanVersionDigits(settingsStore.installedAppVersion) || '2.6.0';
+    const settingsVer = settingsStore.settingsLatestVersion;
+    const hasSettingsNew =
+      settingsStore.settingsUpdateActive &&
+      Boolean(settingsVer) &&
+      !settingsStore.withdrawnVersions.includes(cleanVersionDigits(settingsVer)) &&
+      isVersionNewer(settingsVer, settingsStore.installedAppVersion);
+
+    let msgNewVer = '';
+    if (settingsStore.settingsUpdateActive && settingsStore.announcements.length > 0) {
+      for (const msg of settingsStore.announcements) {
+        if (msg.isWithdrawn === true || msg.updateActive === false || msg.recalled === true) continue;
+        const mv = extractVersionFromAdminMessage(msg);
+        if (
+          mv &&
+          !settingsStore.withdrawnVersions.includes(cleanVersionDigits(mv)) &&
+          isVersionNewer(mv, settingsStore.installedAppVersion)
+        ) {
+          if (!msgNewVer || isVersionNewer(mv, msgNewVer)) msgNewVer = mv;
+        }
+      }
+    }
+
+    const computedHasUpdate = hasSettingsNew || Boolean(msgNewVer);
+    const computedLatestVer = hasSettingsNew
+      ? msgNewVer && isVersionNewer(msgNewVer, settingsVer)
+        ? cleanVersionDigits(msgNewVer)
+        : cleanVersionDigits(settingsVer)
+      : cleanVersionDigits(msgNewVer) || currentCleanVer;
+
     return {
       hasUpdate: computedHasUpdate,
       latestVer: computedLatestVer,
       currentVer: currentCleanVer,
     };
-  }, [installedAppVersion, settingsUpdateActive]);
+  }, []);
+
+  const {
+    maintenanceMode,
+    appName,
+    customLogoUrl,
+    installedAppVersion,
+    generalDownloadUrl,
+    shareDownloadUrlState,
+    officialWebsiteUrlState,
+    settingsLatestVersion,
+    settingsForceUpdate,
+    settingsMinRequiredVersion,
+    settingsReleaseNotes,
+    settingsUpdateActive,
+    settingsRedBlinkEnabled,
+    withdrawnVersions,
+    announcements,
+    legalDoc,
+    lastCheckedAt,
+  } = settingsStore;
 
   // Evaluate Admin Messages (newest-first) against the version in Me -> Settings -> Check Update (`installedAppVersion`)
   let matchedAdminUpdateMsg: AdminUpdateMessageInfo | null = null;
@@ -506,6 +537,8 @@ export function useGeneralSettings() {
     updateReleaseNotes,
     updateBannerUrl,
     adminUpdateMessage: matchedAdminUpdateMsg,
+    announcements,
+    legalDoc,
     lastCheckedAt,
     triggerManualUpdateCheck,
   };

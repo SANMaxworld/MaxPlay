@@ -20,8 +20,7 @@ import {
   X
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../../services/firebase';
+import { ContentVault } from '../../services/contentVault';
 import { LegalDocScreen, LegalDocType } from './LegalDocScreen';
 import { MaxPlayLogo } from '../../components/common/MaxPlayLogo';
 import { NativeBanner } from '../../components/ads/NativeBanner';
@@ -126,9 +125,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack, onLogout
   useEffect(() => {
     const fetchGeneralSettings = async () => {
       try {
-        const snap = await getDoc(doc(db, 'settings', 'general'));
-        if (snap.exists()) {
-          const data = snap.data();
+        const data = await ContentVault.fetchDocCached<any>('settings', 'general', 'general');
+        if (data) {
           if (data.appLanguages && Array.isArray(data.appLanguages)) {
             setAppLanguages(data.appLanguages);
           } else if (data.appLanguages) {
@@ -144,9 +142,8 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack, onLogout
 
     const fetchLegalContent = async () => {
       try {
-        const snap = await getDoc(doc(db, 'settings', 'legal'));
-        if (snap.exists()) {
-          const data = snap.data();
+        const data = await ContentVault.fetchDocCached<any>('settings', 'legal', 'legal');
+        if (data) {
           setLegalContent(data as any);
           
           const serverUpdated = data.updatedAt;

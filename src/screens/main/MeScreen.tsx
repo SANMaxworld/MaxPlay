@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../hooks/useAuth';
-import { subscribeToAnnouncements, getUserComments } from '../../services/contentService';
-import { db } from '../../services/firebase';
-import { collection, query, where, onSnapshot, doc, getDoc } from 'firebase/firestore';
+import { FeedbackStore } from '../../services/feedbackStore';
 import { LogoPlaceholder } from '../../components/common/LogoPlaceholder';
 import {
   ListChecks,
@@ -49,7 +47,7 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   onPlayContent,
 }) => {
   const { user } = useAuth();
-  const { currentApkVersion, officialWebsiteUrl } = useGeneralSettings();
+  const { currentApkVersion, officialWebsiteUrl, announcements, legalDoc } = useGeneralSettings();
   const [showAnnouncement, setShowAnnouncement] = useState(true);
   const [showCopied, setShowCopied] = useState(false);
   const [modalInfo, setModalInfo] = useState<{ title: string; body: string } | null>(null);
@@ -81,63 +79,55 @@ export const MeScreen: React.FC<MeScreenProps> = ({
   };
 
   useEffect(() => {
-    const unsub = subscribeToAnnouncements(user?.uid, (msgs) => {
-      setLatestMsgsCache(msgs);
-      recomputeUnreadMessages(msgs, currentApkVersion);
-    });
-    return () => unsub();
-  }, [user?.uid, currentApkVersion]);
-
-  useEffect(() => {
-    recomputeUnreadMessages(latestMsgsCache, currentApkVersion);
-  }, [currentApkVersion, latestMsgsCache]);
-
-  useEffect(() => {
-    if (!user?.uid) return;
-    const unsub = onSnapshot(
-      query(collection(db, 'feedbacks'), where('userId', '==', user.uid)),
-      (snapshot) => {
-        try {
-          const saved = localStorage.getItem('maxplay_read_feedbacks');
-          const readIds = saved ? JSON.parse(saved) : [];
-          let hasUnread = false;
-          const allRepliedIds: string[] = [];
-          snapshot.forEach(docSnap => {
-            const data = docSnap.data();
-            if (data.adminReply) {
-              allRepliedIds.push(docSnap.id);
-              if (!readIds.includes(docSnap.id)) {
-                hasUnread = true;
-              }
-            }
-          });
-          setLatestFeedbackIdsCache(allRepliedIds);
-          setHasUnreadFeedback(hasUnread);
-        } catch (e) {}
-      }
+    const filtered = (Array.isArray(announcements) ? announcements : []).filter(
+      (m: any) => !m?.targetUserId || m.targetUserId === 'all' || m.targetUserId === user?.uid
     );
+    setLatestMsgsCache(filtered);
+    recomputeUnreadMessages(filtered, currentApkVersion);
+  }, [announcements, user?.uid, currentApkVersion]);
+
+  useEffect(() => {
+    if (!user?.uid) {
+      setLatestFeedbackIdsCache([]);
+      setHasUnreadFeedback(false);
+      return;
+    }
+    const unsub = FeedbackStore.subscribeFeedbacks(user.uid, (list) => {
+      try {
+        const saved = localStorage.getItem('maxplay_read_feedbacks');
+        const readIds = saved ? JSON.parse(saved) : [];
+        let hasUnread = false;
+        const allRepliedIds: string[] = [];
+        list.forEach((data) => {
+          if (data.adminReply) {
+            allRepliedIds.push(data.id);
+            if (!readIds.includes(data.id)) {
+              hasUnread = true;
+            }
+          }
+        });
+        setLatestFeedbackIdsCache(allRepliedIds);
+        setHasUnreadFeedback(hasUnread);
+      } catch (e) {}
+    });
     return () => unsub();
   }, [user?.uid]);
 
-  const checkLegalDocs = async () => {
+  const checkLegalDocs = () => {
     try {
-      const snap = await getDoc(doc(db, 'settings', 'legal'));
-      if (snap.exists()) {
-        const data = snap.data();
-        const serverUpdated = data.updatedAt;
-        const localRead = localStorage.getItem('maxplay_legal_read');
-        if (serverUpdated && (!localRead || new Date(serverUpdated) > new Date(localRead))) {
-          setHasUnreadLegal(true);
-        } else {
-          setHasUnreadLegal(false);
-        }
+      const serverUpdated = legalDoc?.updatedAt;
+      const localRead = localStorage.getItem('maxplay_legal_read');
+      if (serverUpdated && (!localRead || new Date(serverUpdated) > new Date(localRead))) {
+        setHasUnreadLegal(true);
+      } else {
+        setHasUnreadLegal(false);
       }
     } catch (err) {}
   };
 
   useEffect(() => {
     checkLegalDocs();
-  }, []);
+  }, [legalDoc?.updatedAt]);
 
   // Re-evaluate unread badges whenever a sub-screen marks notifications as read
   useEffect(() => {

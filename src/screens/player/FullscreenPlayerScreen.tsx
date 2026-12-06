@@ -16,9 +16,12 @@ import {
   ShieldCheck,
   RefreshCw,
   Loader2,
+  Flag,
 } from 'lucide-react';
 import { saveUserProgress } from '../../services/contentService';
 import { useAuthContext } from '../../context/AuthContext';
+import { submitPlaybackIssueReport } from '../../services/feedbackStore';
+import { CreativeBufferingLoader } from '../../components/player/CreativeBufferingLoader';
 import { ChunkEngine, ChunkProgress } from '../../services/ChunkEngine';
 import { SubtitleEngine } from '../../services/SubtitleEngine';
 import { VideoChunkPlayer } from '../../components/player/VideoChunkPlayer';
@@ -223,6 +226,8 @@ export const FullscreenPlayerScreen: React.FC<FullscreenPlayerScreenProps> = ({
       chunkEngineRef.current.seekTo(targetTime);
     }
 
+    let lastLocalProgressSaveMs = 0;
+
     // Subscribe to ChunkEngine events
     const unsubProgress = chunkEngineRef.current.on('progress', (data: ChunkProgress) => {
       setCurrentTime(data.currentTime);
@@ -235,8 +240,10 @@ export const FullscreenPlayerScreen: React.FC<FullscreenPlayerScreenProps> = ({
         setActiveSubtitleText(null);
       }
 
-      // Save watch progress to Firestore and localStorage every 5s
-      if (Math.floor(data.currentTime) % 5 === 0) {
+      // Save watch progress 100% locally via LocalUserVault (throttled to >= 5s intervals)
+      const nowMs = Date.now();
+      if (nowMs - lastLocalProgressSaveMs >= 5000) {
+        lastLocalProgressSaveMs = nowMs;
         try {
           if (user?.uid) {
             saveUserProgress(user.uid, episodeData.contentId || episodeData.id, {
@@ -441,29 +448,52 @@ export const FullscreenPlayerScreen: React.FC<FullscreenPlayerScreenProps> = ({
           visible={showOverlay}
         />
 
-        {/* Buffering Spinning Arrow Loader */}
+        {/* Creative Google-inspired Morphing Buffering Loader */}
         {isBuffering && (
           <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/50 backdrop-blur-xs pointer-events-none">
-            <div className="flex flex-col items-center gap-2.5 p-4 sm:p-5 rounded-2xl bg-black/75 border border-white/10 shadow-2xl backdrop-blur-md">
-              <Loader2 className="h-10 w-10 sm:h-12 sm:w-12 animate-spin text-[#8B5CF6] drop-shadow-[0_0_12px_rgba(139,92,246,0.6)]" />
-              <span className="text-xs font-bold text-white/90 tracking-wide">
-                Buffering...
-              </span>
-            </div>
+            <CreativeBufferingLoader
+              variant="pill"
+              subLabel="Buffering stream..."
+            />
           </div>
         )}
 
         {/* Error State Overlay */}
         {errorMessage && (
-          <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/85 p-6 text-center">
-            <p className="text-sm font-bold text-red-400 mb-2">{errorMessage}</p>
-            <button
-              onClick={() => {
-                setErrorMessage(null);
-                const chunks = episodeData.qualities[currentQuality] || [];
-                chunkEngineRef.current.initialize(chunks);
-              }}
-              className="flex items-center gap-2 rounded-xl bg-[#8B5CF6] px-5 py-2.5 text-xs font-bold text-white shadow-lg hover:bg-[#7C3AED] transition cursor-pointer"
+          <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/90 p-6 text-center">
+            <p className="text-sm font-bold text-red-400 mb-2 max-w-md">{errorMessage}</p>
+            <div className="flex flex-wrap items-center justify-center gap-3 mt-1">
+              <button
+                onClick={() => {
+                  setErrorMessage(null);
+                  const chunks = episodeData.qualities[currentQuality] || [];
+                  chunkEngineRef.current.initialize(chunks);
+                }}
+                className="flex items-center gap-2 rounded-xl bg-[#8B5CF6] px-5 py-2.5 text-xs font-bold text-white shadow-lg hover:bg-[#7C3AED] transition cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Retry Stream
+              </button>
+              <button
+                onClick={async () => {
+                  await submitPlaybackIssueReport({
+                    title: episodeData.title || 'Fullscreen Player',
+                    contentId: episodeData.contentId || episodeData.episodeId,
+                    quality: currentQuality,
+                    language: currentLanguage,
+                    exactError: errorMessage,
+                    user,
+                  });
+                  setErrorMessage(`${errorMessage} (Reported to Admin ✓)`);
+                }}
+                className="flex items-center gap-2 rounded-xl bg-amber-600/90 hover:bg-amber-500 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition cursor-pointer"
+              >
+                <Flag className="h-3.5 w-3.5" />
+                Report to Admin
+              </button>
+            </div>
+          </div>
+        )}
             >
               <RefreshCw className="h-4 w-4" />
               <span>Retry Chunk Stream</span>

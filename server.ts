@@ -364,6 +364,8 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
   let globalRedFlixBaseDomain = "https://redflix.st";
   let globalToonixBaseDomain = "https://toonix.bond";
   let globalGhostFlixBaseDomain = "https://ghostflix.st";
+  let globalSevenReelsBaseDomain = "https://7reels.cc";
+  let globalToonPlayBaseDomain = "https://toonplay.in";
 
   // Security: Global SSRF & Private/Metadata Network Guard for all proxy / probe / extract endpoints
   const isBlockedSsrfUrl = (raw: unknown): boolean => {
@@ -2605,6 +2607,99 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     return JSON.parse(decrypted.toString("utf-8"));
   }
 
+  async function extractAbyssPlayerSources(
+    abyssUrl: string,
+    pageReferer: string = "https://animesalt.cx/"
+  ): Promise<{ qualityUrls: Record<string, string>; qualitySizes: Record<string, number> } | null> {
+    const md5Str = (s: string) => crypto.createHash("md5").update(s, "utf8").digest("hex");
+    const md5Num = (n: number | string) => {
+      const bytes = Buffer.from(String(n).split("").map((ch) => {
+        const d = ch.charCodeAt(0) - 48;
+        return d >= 0 && d <= 9 ? d : 0;
+      }));
+      return crypto.createHash("md5").update(bytes).digest("hex");
+    };
+    const aesCtr = (mode: "dec" | "enc", hexKey: string, data: Buffer): Buffer => {
+      const kb = Buffer.from(hexKey, "utf8");
+      const iv = kb.subarray(0, 16);
+      const c = mode === "dec"
+        ? crypto.createDecipheriv("aes-256-ctr", kb, iv)
+        : crypto.createCipheriv("aes-256-ctr", kb, iv);
+      return Buffer.concat([c.update(data), c.final()]);
+    };
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetchUpstreamWithRetry(
+          abyssUrl,
+          {
+            headers: {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+              "Referer": pageReferer
+            }
+          },
+          { timeoutMs: 12000, maxRetries: 1, label: "AbyssPlayer embed" }
+        );
+        if (!res.ok) continue;
+        const html = await res.text();
+        const dm = html.match(/datas\s*=\s*["']([^"']+)["']/);
+        if (!dm?.[1]) return null;
+        const dObj = JSON.parse(Buffer.from(dm[1], "base64").toString("latin1"));
+        const slug = String(dObj.slug || "").trim();
+        const md5Id = String(dObj.md5_id ?? "").trim();
+        const userId = String(dObj.user_id ?? "").trim();
+        const mediaStr = String(dObj.media || "");
+        if (!slug || !md5Id || !userId || !mediaStr) return null;
+
+        const mediaBytes = Buffer.from(Array.from(mediaStr, (c) => c.charCodeAt(0) & 0xff));
+        const mediaPlain = aesCtr("dec", md5Str(`${userId}:${slug}:${md5Id}`), mediaBytes).toString("utf8");
+        const mediaJson = JSON.parse(mediaPlain);
+        const mp4 = mediaJson?.mp4;
+        const domains: string[] = Array.isArray(mp4?.domains) ? mp4.domains.filter(Boolean) : [];
+        const rawSources: any[] = Array.isArray(mp4?.sources) ? mp4.sources : [];
+        if (domains.length === 0 || rawSources.length === 0) return null;
+
+        const filtered = rawSources.filter((s) => {
+          const lbl = String(s?.label || "").trim().toLowerCase();
+          return lbl && s?.res_id !== undefined && Number(s?.size) > 0 && !["origin", "1440p", "2160p"].includes(lbl);
+        });
+        const hasNonAv1 = filtered.some((s) => String(s?.codec || "").toLowerCase() !== "av1");
+        const bestByLabel: Record<string, any> = {};
+        for (const s of filtered) {
+          const codec = String(s?.codec || "").toLowerCase();
+          if (hasNonAv1 && codec === "av1") continue;
+          const lbl = String(s.label).trim();
+          const prev = bestByLabel[lbl];
+          if (!prev || (!prev.status && Boolean(s.status))) {
+            bestByLabel[lbl] = s;
+          }
+        }
+        const order = ["1080p", "720p", "480p", "360p"];
+        const labels = Object.keys(bestByLabel).sort((a, b) => {
+          const ia = order.indexOf(a.toLowerCase());
+          const ib = order.indexOf(b.toLowerCase());
+          return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+        });
+
+        const qualityUrls: Record<string, string> = {};
+        const qualitySizes: Record<string, number> = {};
+        for (const lbl of labels) {
+          const s = bestByLabel[lbl];
+          const size = Number(s.size);
+          const sub = String(s.sub || "");
+          const dom = domains.find((d) => sub && d.includes(sub)) || domains[size % domains.length];
+          const ct = aesCtr("enc", md5Num(size), Buffer.from(`/mp4/${md5Id}/${s.res_id}/${size}?v=${slug}`, "utf8"));
+          const b1 = ct.toString("base64").replace(/=/g, "");
+          const tok = Buffer.from(b1, "latin1").toString("base64").replace(/=/g, "");
+          qualityUrls[lbl] = `https://${dom}/sora/${size}/${tok}`;
+          qualitySizes[lbl] = size;
+        }
+        if (Object.keys(qualityUrls).length > 0) return { qualityUrls, qualitySizes };
+      } catch {}
+    }
+    return null;
+  }
+
   async function extractMegaplayEmbedStream(embedUrl: string): Promise<{ masterUrl: string; tracks?: any[] }> {
     const embedRes = await fetchUpstreamWithRetry(
       embedUrl,
@@ -2721,7 +2816,13 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     ok: boolean;
     m3u8Url?: string;
     rawM3u8Url?: string;
+    streamUrl?: string;
+    kind?: string;
+    isDirectVideo?: boolean;
     qualities?: string[];
+    qualityLinks?: Record<string, string>;
+    rawQualityLinks?: Record<string, string>;
+    videoSources?: Record<string, Record<string, string>>;
     audioTracks?: string[];
     downloadQualities?: any[];
     duration?: number;
@@ -2736,6 +2837,7 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       let audioTracks: string[] = [];
       let qualities: string[] = [];
       let ravokVideoId: string | null = null;
+      const discoveredAbyssEmbeds: Array<{ lang: string; url: string }> = [];
       let manifestReferer = "https://ravok.buzz/";
       let rawEffectiveUrl = trimmed;
       let correctedUrl: string | undefined = undefined;
@@ -2769,6 +2871,10 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
         if (megaRes.masterUrl) {
           masterUrl = megaRes.masterUrl;
         }
+      }
+      // Case 3b: abyssplayer.com URL directly
+      else if (trimmed.includes("abyssplayer.com")) {
+        discoveredAbyssEmbeds.push({ lang: "Default", url: trimmed });
       }
       // Case 4: AnimeSalt page URL
       else if (trimmed.includes("animesalt.")) {
@@ -2860,6 +2966,12 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
                   const rm = candUrl.match(/(?:video|embed)\/([a-f0-9]+)/i);
                   if (rm) ravokVideoId = rm[1];
                 }
+                if (candUrl.includes("abyssplayer.com")) {
+                  const langKey = (rawL && typeof rawL === "string" && rawL.trim()) || `Track ${discoveredAbyssEmbeds.length + 1}`;
+                  if (!discoveredAbyssEmbeds.some((x) => x.lang.toLowerCase() === langKey.toLowerCase())) {
+                    discoveredAbyssEmbeds.push({ lang: langKey, url: candUrl });
+                  }
+                }
                 if (!masterUrl && candUrl.includes(".m3u8")) {
                   masterUrl = candUrl;
                 }
@@ -2868,6 +2980,15 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
           } catch (e: any) {
             console.warn("[AnimeSalt] Decode player.php data warning:", e?.message);
           }
+        }
+        if (discoveredAbyssEmbeds.length === 0) {
+          const abyssMatches = Array.from(html.matchAll(/https?:\/\/(?:www\.)?player\.abyssplayer\.com\/[a-zA-Z0-9_-]+/gi)).map((m) => m[0]);
+          abyssMatches.forEach((au, idx) => {
+            const langKey = audioTracks[idx] || "Default";
+            if (!discoveredAbyssEmbeds.some((x) => x.url === au)) {
+              discoveredAbyssEmbeds.push({ lang: langKey, url: au });
+            }
+          });
         }
       }
 
@@ -2894,8 +3015,66 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
         }
       }
 
+      if (!masterUrl && discoveredAbyssEmbeds.length > 0) {
+        const settled = await Promise.all(
+          discoveredAbyssEmbeds.map(async ({ lang, url: embedUrl }) => ({
+            lang,
+            res: await extractAbyssPlayerSources(embedUrl, "https://animesalt.cx/")
+          }))
+        );
+        const videoSources: Record<string, Record<string, string>> = {};
+        const downloadQualities: any[] = [];
+        const finalAudios: string[] = [];
+        for (const item of settled) {
+          if (!item.res) continue;
+          videoSources[item.lang] = item.res.qualityUrls;
+          if (!item.lang.toLowerCase().startsWith("default") && !finalAudios.some((x) => x.toLowerCase() === item.lang.toLowerCase())) {
+            finalAudios.push(item.lang);
+          }
+          for (const [q, u] of Object.entries(item.res.qualityUrls)) {
+            const bytes = item.res.qualitySizes[q] || 0;
+            const mb = bytes > 0 ? Math.max(1, Math.round(bytes / (1024 * 1024))) : 0;
+            downloadQualities.push({
+              id: item.lang === "Default" ? q : `${item.lang}-${q}`,
+              label: item.lang === "Default" ? q : `${q} · ${item.lang}`,
+              language: item.lang,
+              sizeMb: mb,
+              sizeBytes: bytes,
+              url: u,
+              format: "mp4"
+            });
+          }
+        }
+        const primaryLangKey = Object.keys(videoSources).find((k) => k.toLowerCase() === "hindi") || Object.keys(videoSources)[0];
+        if (primaryLangKey) {
+          const primaryLinks = videoSources[primaryLangKey];
+          const primaryUrl = primaryLinks["720p"] || primaryLinks["1080p"] || primaryLinks["480p"] || Object.values(primaryLinks)[0];
+          const finalDur = requestedDuration > 0 ? requestedDuration : (trimmed.toLowerCase().includes("/episode/") ? 1440 : 6240);
+          return {
+            ok: true,
+            m3u8Url: primaryUrl,
+            streamUrl: primaryUrl,
+            rawM3u8Url: primaryUrl,
+            kind: "mp4",
+            isDirectVideo: true,
+            qualities: Object.keys(primaryLinks),
+            qualityLinks: primaryLinks,
+            rawQualityLinks: primaryLinks,
+            videoSources,
+            audioTracks: finalAudios.length > 0 ? finalAudios : audioTracks,
+            downloadQualities,
+            duration: finalDur,
+            correctedUrl,
+            headers: {
+              "Referer": "https://player.abyssplayer.com/",
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+            }
+          };
+        }
+      }
+
       if (!masterUrl) {
-        return { ok: false, error: "Could not locate Ravok embed, Megaplay stream, or master .m3u8 on this AnimeSalt page" };
+        return { ok: false, error: "Could not locate Ravok embed, Megaplay stream, AbyssPlayer embed, or master .m3u8 on this AnimeSalt page" };
       }
 
       const normalizeAsLang = (raw: string): string => {
@@ -3227,10 +3406,46 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
 
   // ============================================================================
   // ============================================================================
+  // ⚡ DEDICATED 7REELS (Server 6) & 🌀 TOONPLAY (Server 7) URL ISOLATION
+  // ============================================================================
+  function isToonPlayUrl(rawUrl: string): boolean {
+    if (!rawUrl || typeof rawUrl !== "string") return false;
+    const lower = rawUrl.toLowerCase().trim();
+    return (
+      lower.includes("toonplay.") ||
+      lower.includes("streamindia.co.in") ||
+      lower.includes("flixcloud.cc")
+    );
+  }
+
+  function isSevenReelsUrl(rawUrl: string): boolean {
+    if (!rawUrl || typeof rawUrl !== "string") return false;
+    if (isToonPlayUrl(rawUrl)) return false;
+    const lower = rawUrl.toLowerCase().trim();
+    return (
+      lower.includes("7reels.") ||
+      lower.includes("vidrock.net") ||
+      lower.includes("hscow.com") ||
+      lower.includes("vercetti.org") ||
+      lower.includes("fcxmb.com") ||
+      lower.includes("vidy.st") ||
+      lower.includes("vidfast.vc") ||
+      lower.includes("vidlink.pro") ||
+      lower.includes("vidzee.wtf") ||
+      lower.includes("vidreal.cc") ||
+      lower.includes("vidnest.fun") ||
+      lower.includes("vidcore.net") ||
+      lower.includes("vidup.to") ||
+      lower.includes("strigil.cc")
+    );
+  }
+
+  // ============================================================================
   // 👻 DEDICATED GHOSTFLIX 6-SERVER + MP4 MATRIX GUARD (Server 5)
   // ============================================================================
   function isGhostFlixUrl(rawUrl: string): boolean {
     if (!rawUrl || typeof rawUrl !== "string") return false;
+    if (isSevenReelsUrl(rawUrl) || isToonPlayUrl(rawUrl)) return false;
     const lower = rawUrl.toLowerCase().trim();
     return (
       lower.includes("ghostflix.") ||
@@ -3350,6 +3565,46 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     };
   }
 
+  const vidBoltTokenCache = new Map<string, { token: string; pageRef: string; expiresAt: number }>();
+
+  async function getVidBoltPageToken(
+    ua: string,
+    mediaType: "tv" | "movie",
+    tmdbId: string,
+    season: string,
+    episode: string
+  ): Promise<{ token: string; pageRef: string }> {
+    const pagePath = mediaType === "tv" ? `tv/${tmdbId}/${season}/${episode}` : `movie/${tmdbId}`;
+    const pageRef = `https://vidbolt.st/${pagePath}?theme=E50914&autoPlay=true`;
+    const cached = vidBoltTokenCache.get(pagePath);
+    if (cached && Date.now() < cached.expiresAt) {
+      return { token: cached.token, pageRef: cached.pageRef };
+    }
+    try {
+      const resp = await fetch(pageRef, {
+        headers: {
+          "User-Agent": ua,
+          "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "en-US,en;q=0.9",
+          "Referer": "https://redflix.st/",
+          "Sec-Fetch-Dest": "iframe",
+          "Sec-Fetch-Mode": "navigate",
+          "Sec-Fetch-Site": "cross-site"
+        },
+        signal: AbortSignal.timeout(6000)
+      });
+      if (resp.ok) {
+        const html = await resp.text();
+        const m = html.match(/window\.__vbTok\s*=\s*["']([^"']+)["']/);
+        if (m && m[1]) {
+          vidBoltTokenCache.set(pagePath, { token: m[1], pageRef, expiresAt: Date.now() + 10 * 60 * 1000 });
+          return { token: m[1], pageRef };
+        }
+      }
+    } catch {}
+    return { token: "", pageRef };
+  }
+
   async function resolveVidBoltStreams(params: {
     tmdbId: string;
     mediaType: "tv" | "movie";
@@ -3385,12 +3640,13 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
 
     const refParam = `&referer=${encodeURIComponent("https://vidbolt.st/")}`;
     const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-    const queue = explicitOnly ? [explicitOnly] : serverQueue;
+    // Use smart auto-resolve + &exclude= failover (caps burst to avoid 429 & eliminates sequential 8-server waits!)
+    const attempts = explicitOnly ? [explicitOnly] : ["_auto_", "_exclude_1_", "_exclude_2_", "callisto"];
     const typesToTry: Array<"tv" | "movie"> = allowAlternateTypeFallback
       ? [mediaType, mediaType === "movie" ? "tv" : "movie"]
       : [mediaType];
 
-    let bestHlsSource: { server: string; url: string; subtitles?: any[] } | null = null;
+    let bestHlsSource: { server: string; url: string; subtitles?: any[]; masterText?: string } | null = null;
     let callistoSources: any[] = [];
     let activeMediaType: "tv" | "movie" = mediaType;
     let hitRateLimit = false;
@@ -3398,36 +3654,71 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     for (const currentType of typesToTry) {
       if (hitRateLimit || bestHlsSource || callistoSources.length > 0) break;
       activeMediaType = currentType;
-      const headers = {
+      const { token: vbToken, pageRef } = await getVidBoltPageToken(ua, currentType, tmdbId, season, episode);
+      const headers: Record<string, string> = {
         "User-Agent": ua,
-        "Accept": "application/json",
-        "Referer": `https://vidbolt.st/${currentType === "tv" ? `tv/${tmdbId}/${season}/${episode}` : `movie/${tmdbId}`}?theme=E50914&autoPlay=true`,
-        "Origin": "https://vidbolt.st"
+        "Accept": "*/*",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Referer": pageRef,
+        "Origin": "https://vidbolt.st",
+        "Sec-Fetch-Dest": "empty",
+        "Sec-Fetch-Mode": "cors",
+        "Sec-Fetch-Site": "same-origin",
+        ...(vbToken ? { "X-VB-Token": vbToken } : {})
       };
 
-      for (let i = 0; i < queue.length; i++) {
-        const srv = queue[i];
-        if (i > 0) await new Promise((r) => setTimeout(r, 450));
-        const qs = new URLSearchParams({ type: currentType, id: tmdbId, hevc: allowHevc ? "1" : "0", only: srv });
+      const triedServers = new Set<string>();
+      const excludedServers = new Set<string>();
+      for (let i = 0; i < attempts.length; i++) {
+        const tokenStep = attempts[i];
+        const isExcludeStep = tokenStep.startsWith("_exclude_");
+        if (isExcludeStep && excludedServers.size === 0) break;
+        const srv = (tokenStep === "_auto_" || isExcludeStep) ? "" : tokenStep;
+        if (srv && triedServers.has(srv)) continue;
+        if (i > 0) await new Promise((r) => setTimeout(r, 80));
+        const qs = new URLSearchParams({ type: currentType, id: tmdbId, hevc: allowHevc ? "1" : "0" });
+        if (srv) {
+          qs.set("only", srv);
+        } else if (isExcludeStep && excludedServers.size > 0) {
+          qs.set("exclude", Array.from(excludedServers).join(","));
+        }
         if (currentType === "tv") {
           qs.set("season", season);
           qs.set("episode", episode);
         }
 
         try {
-          const resp = await fetch(`https://vidbolt.st/api/resolve?${qs.toString()}`, { headers, signal: AbortSignal.timeout(9000) });
-          if (resp.status === 429) {
-            console.warn(`${logTag} VidBolt 429 rate-limit at server '${srv}', halting further burst.`);
+          const resp = await fetch(`https://vidbolt.st/api/resolve?${qs.toString()}`, { headers, signal: AbortSignal.timeout(5500) });
+          if (resp.status === 429 || (resp.status === 403 && !vbToken)) {
+            console.warn(`${logTag} VidBolt ${resp.status} at server '${srv || "auto"}', halting burst.`);
             hitRateLimit = true;
             break;
           }
-          if (!resp.ok) continue;
+          if (!resp.ok) {
+            if (srv) excludedServers.add(srv);
+            continue;
+          }
           const data = await resp.json().catch(() => null);
+          const actualSrv = String(data?.stream?.server || srv || "orion").toLowerCase();
+          triedServers.add(actualSrv);
           const sources: any[] = data?.stream?.sources || [];
-          if (sources.length === 0) continue;
+          if (sources.length === 0) {
+            if (actualSrv) excludedServers.add(actualSrv);
+            continue;
+          }
 
-          if (srv === "callisto" || sources[0].kind === "mp4") {
+          if (actualSrv === "callisto" || sources[0].kind === "mp4") {
             callistoSources = sources;
+            const hasNonHevcCallisto = sources.some(
+              (s) => !String(s?.url || "").toLowerCase().includes("/h265/") && !Boolean(s?.hevc)
+            );
+            // RedFlix (S3) prioritizes Multi-Audio HLS (Orion/Luna/Dracula) over single-language Callisto;
+            // and if Callisto only returned HEVC when !allowHevc, exclude it so &exclude=callisto picks H.264 HLS!
+            if (!srv && (isRedFlix || (!allowHevc && !hasNonHevcCallisto))) {
+              excludedServers.add("callisto");
+              continue;
+            }
+            if (!srv) break; // Auto-resolve already picked valid Callisto MP4!
           } else {
             const hlsCandidate = sources.find(
               (s) =>
@@ -3443,15 +3734,92 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
               if (hMatch && kMatch && resolvedHlsUrl.includes("rousav.tech")) {
                 resolvedHlsUrl = `https://img.rousav.tech/media/${hMatch[1]}/index.m3u8?api_key=${kMatch[1]}`;
               }
-              bestHlsSource = { server: srv, url: resolvedHlsUrl, subtitles: data?.stream?.subtitles };
-              if ((srv === "dracula" || srv === "orion" || srv === "luna") && callistoSources.length === 0) {
-                await new Promise((r) => setTimeout(r, 450));
+
+              // Skip pure HEVC / unlabeled init.mp4 HEVC masters when !allowHevc so H.264 servers win
+              let skipForHevc = false;
+              let prefetchedMasterTxt = "";
+              try {
+                const mCheck = await fetch(resolvedHlsUrl, {
+                  headers: { "User-Agent": ua, Referer: "https://vidbolt.st/", Origin: "https://vidbolt.st" },
+                  signal: AbortSignal.timeout(3500)
+                });
+                if (!mCheck.ok) {
+                  if (actualSrv) excludedServers.add(actualSrv);
+                  continue;
+                }
+                prefetchedMasterTxt = await mCheck.text();
+                if (!prefetchedMasterTxt.includes("#EXTM3U")) {
+                  if (actualSrv) excludedServers.add(actualSrv);
+                  continue;
+                }
+                if (!allowHevc) {
+                  const mLines = prefetchedMasterTxt.split("\n").map((l) => l.trim());
+                  let tot = 0;
+                  let hevcCnt = 0;
+                  let hasCodecsAttr = false;
+                  let firstChildRel = "";
+                  for (let mi = 0; mi < mLines.length; mi++) {
+                    const ml = mLines[mi];
+                    if (ml.startsWith("#EXT-X-STREAM-INF:")) {
+                      tot++;
+                      if (/CODECS=/i.test(ml)) hasCodecsAttr = true;
+                      let uri = "";
+                      for (let mj = mi + 1; mj < mLines.length; mj++) {
+                        if (mLines[mj] && !mLines[mj].startsWith("#")) {
+                          uri = mLines[mj];
+                          break;
+                        }
+                      }
+                      if (!firstChildRel && uri) firstChildRel = uri;
+                      if (/hvc1|hev1/i.test(ml) || /_hevc/i.test(uri)) hevcCnt++;
+                    }
+                  }
+                  if (tot > 0 && hevcCnt === tot) {
+                    skipForHevc = true;
+                  } else if (tot > 0 && !hasCodecsAttr && firstChildRel) {
+                    try {
+                      const childAbs = new URL(firstChildRel, resolvedHlsUrl).href;
+                      const cCheck = await fetch(childAbs, {
+                        headers: { "User-Agent": ua, Referer: "https://vidbolt.st/", Origin: "https://vidbolt.st" },
+                        signal: AbortSignal.timeout(2500)
+                      });
+                      if (cCheck.ok) {
+                        const cTxt = await cCheck.text();
+                        const mapM = cTxt.match(/#EXT-X-MAP:[^\r\n]*URI="([^"]+)"/i);
+                        if (mapM?.[1]) {
+                          const initAbs = new URL(mapM[1], childAbs).href;
+                          const iResp = await fetch(initAbs, {
+                            headers: { "User-Agent": ua, Referer: "https://vidbolt.st/", Origin: "https://vidbolt.st", Range: "bytes=0-4095" },
+                            signal: AbortSignal.timeout(2200)
+                          });
+                          if (iResp.ok) {
+                            const iStr = Buffer.from(await iResp.arrayBuffer()).toString("latin1");
+                            if ((iStr.includes("hev1") || iStr.includes("hvc1")) && !iStr.includes("avc1")) {
+                              skipForHevc = true;
+                            }
+                          }
+                        }
+                      }
+                    } catch {}
+                  }
+                }
+              } catch {}
+              if (skipForHevc) {
+                console.log(`${logTag} Skipping HEVC-only HLS stream on '${actualSrv}', excluding via &exclude=...`);
+                if (actualSrv) excludedServers.add(actualSrv);
+                continue;
+              }
+
+              bestHlsSource = { server: actualSrv, url: resolvedHlsUrl, subtitles: data?.stream?.subtitles, masterText: prefetchedMasterTxt };
+              // Skip extra blocking only=callisto probe during fast playback startup
+              if (!skipSizeProbe && actualSrv !== "callisto" && callistoSources.length === 0 && !triedServers.has("callisto")) {
+                await new Promise((r) => setTimeout(r, 80));
                 const cQs = new URLSearchParams({ type: currentType, id: tmdbId, hevc: allowHevc ? "1" : "0", only: "callisto" });
                 if (currentType === "tv") {
                   cQs.set("season", season);
                   cQs.set("episode", episode);
                 }
-                const cResp = await fetch(`https://vidbolt.st/api/resolve?${cQs.toString()}`, { headers, signal: AbortSignal.timeout(8000) }).catch(() => null);
+                const cResp = await fetch(`https://vidbolt.st/api/resolve?${cQs.toString()}`, { headers, signal: AbortSignal.timeout(3500) }).catch(() => null);
                 if (cResp?.ok) {
                   const cJson = await cResp.json().catch(() => null);
                   if (Array.isArray(cJson?.stream?.sources)) callistoSources = cJson.stream.sources;
@@ -3502,12 +3870,15 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       const hlsAudioTracks: string[] = [];
       const hlsDlQualities: VidBoltMatrixExtractResult["downloadQualities"] = [];
       try {
-        const mResp = await fetch(bestHlsSource.url, {
-          headers: { "User-Agent": ua, Referer: "https://vidbolt.st/", Origin: "https://vidbolt.st" },
-          signal: AbortSignal.timeout(6000)
-        });
-        if (mResp.ok) {
-          const txt = await mResp.text();
+        let txt = bestHlsSource.masterText || "";
+        if (!txt) {
+          const mResp = await fetch(bestHlsSource.url, {
+            headers: { "User-Agent": ua, Referer: "https://vidbolt.st/", Origin: "https://vidbolt.st" },
+            signal: AbortSignal.timeout(4500)
+          });
+          if (mResp.ok) txt = await mResp.text();
+        }
+        if (txt) {
           const lines = txt.split("\n");
           for (let i = 0; i < lines.length; i++) {
             const line = lines[i].trim();
@@ -3520,6 +3891,9 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
               for (let j = i + 1; j < lines.length; j++) {
                 const nl = lines[j].trim();
                 if (nl && !nl.startsWith("#")) {
+                  if (!allowHevc && (/hvc1|hev1/i.test(line) || /_hevc/i.test(nl))) {
+                    break;
+                  }
                   const abs = nl.startsWith("http") ? nl : new URL(nl, bestHlsSource.url).href;
                   if (!rawQLinks[q]) {
                     rawQLinks[q] = abs;
@@ -3615,7 +3989,7 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
   // ============================================================================
   function isRedFlixUrl(rawUrl: string): boolean {
     if (!rawUrl || typeof rawUrl !== "string") return false;
-    if (isGhostFlixUrl(rawUrl)) return false;
+    if (isGhostFlixUrl(rawUrl) || isSevenReelsUrl(rawUrl) || isToonPlayUrl(rawUrl)) return false;
     const lower = rawUrl.toLowerCase().trim();
     return (
       lower.includes("redflix.") ||
@@ -3747,14 +4121,14 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       if (eParam) episode = eParam[1];
       if (onlyParam) explicitOnly = onlyParam[1].toLowerCase();
 
-      const pathTv = trimmed.match(/\/tv\/([0-9]+)(?:\/([0-9]+))?(?:\/([0-9]+))?/);
+      const pathTv = trimmed.match(/\/(?:embed\/)?tv\/([0-9]+)(?:\/([0-9]+))?(?:\/([0-9]+))?/);
       if (pathTv) {
         tmdbId = pathTv[1];
         mediaType = "tv";
         if (pathTv[2]) season = pathTv[2];
         if (pathTv[3]) episode = pathTv[3];
       }
-      const pathMovie = trimmed.match(/\/movie\/([0-9]+)/);
+      const pathMovie = trimmed.match(/\/(?:embed\/)?movie\/([0-9]+)/);
       if (pathMovie) {
         tmdbId = pathMovie[1];
         mediaType = "movie";
@@ -3817,6 +4191,18 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
 
       if (tmdbId) {
         const effType: "tv" | "movie" = mediaType === "movie" ? "movie" : "tv";
+        const saPromise = !explicitOnly
+          ? resolveStayawayxFallbackServer({
+              tmdbId,
+              mediaType: effType,
+              season,
+              episode,
+              serverOrigin,
+              allowHevc,
+              isRedFlix: true,
+              logTag: "[RedFlix PlayAPI]"
+            }).catch(() => null)
+          : null;
         const resolved = await resolveVidBoltStreams({
           tmdbId,
           mediaType: effType,
@@ -3826,7 +4212,7 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
           serverOrigin,
           allowHevc,
           requestedDuration,
-          skipSizeProbe: false,
+          skipSizeProbe: _skipSubPlaylistProbe,
           explicitOnly,
           fallbackAudioTracks: REDFLIX_16_AUDIO_TRACKS,
           allowAlternateTypeFallback: !mediaType,
@@ -3835,6 +4221,21 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
         });
         if (resolved.success) {
           return resolved;
+        }
+        const saFallback = saPromise
+          ? await saPromise
+          : await resolveStayawayxFallbackServer({
+              tmdbId,
+              mediaType: effType,
+              season,
+              episode,
+              serverOrigin,
+              allowHevc,
+              isRedFlix: true,
+              logTag: "[RedFlix PlayAPI]"
+            });
+        if (saFallback?.success) {
+          return saFallback;
         }
       }
 
@@ -3861,10 +4262,87 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     );
   }
 
+  const TOONIX_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Referer": "https://toonix.bond/",
+    "Origin": "https://toonix.bond"
+  };
+
+  async function probeToonixDirectMp4(mp4Url: string): Promise<number> {
+    try {
+      const resp = await fetch(mp4Url, {
+        method: "GET",
+        headers: { ...TOONIX_HEADERS, "Range": "bytes=0-0" },
+        signal: AbortSignal.timeout(4500)
+      });
+      try { await resp.body?.cancel(); } catch {}
+      if (!resp.ok || resp.status >= 400) return 0;
+      const cr = resp.headers.get("content-range") || "";
+      const match = cr.match(/\/(\d+)\s*$/);
+      if (match && match[1]) return parseInt(match[1], 10) || 0;
+      const cl = parseInt(resp.headers.get("content-length") || "0", 10) || 0;
+      // Accept 200/206 only if content-type looks like video/octet-stream or has nonzero size
+      const ct = (resp.headers.get("content-type") || "").toLowerCase();
+      if (ct.includes("text/html")) return 0;
+      return cl > 0 ? cl : 1;
+    } catch {
+      return 0;
+    }
+  }
+
+  async function verifyToonixHlsSegmentOk(masterUrl: string): Promise<boolean> {
+    try {
+      const mRes = await fetch(masterUrl, {
+        headers: { ...TOONIX_HEADERS, "Accept": "*/*" },
+        signal: AbortSignal.timeout(2800)
+      });
+      if (!mRes.ok) return false;
+      const finalMasterUrl = mRes.url || masterUrl;
+      const masterText = await mRes.text();
+      if (!masterText.includes("#EXTM3U")) return false;
+
+      let mediaUrl = finalMasterUrl;
+      let mediaText = masterText;
+      if (!masterText.includes("#EXTINF:")) {
+        const subRel = masterText.split(/\r?\n/).map(l => l.trim()).find(l => l && !l.startsWith("#"));
+        if (!subRel) return false;
+        mediaUrl = new URL(subRel, finalMasterUrl).href;
+        const sRes = await fetch(mediaUrl, {
+          headers: { ...TOONIX_HEADERS, "Accept": "*/*" },
+          signal: AbortSignal.timeout(2600)
+        });
+        if (!sRes.ok) return false;
+        mediaUrl = sRes.url || mediaUrl;
+        mediaText = await sRes.text();
+        if (!mediaText.includes("#EXTM3U") || !mediaText.includes("#EXTINF:")) return false;
+      }
+
+      const firstSeg = mediaText.split(/\r?\n/).map(l => l.trim()).find(l => l && !l.startsWith("#"));
+      if (!firstSeg) return false;
+      const segUrl = new URL(firstSeg, mediaUrl).href;
+      const segRes = await fetch(segUrl, {
+        method: "GET",
+        headers: { ...TOONIX_HEADERS, "Accept": "*/*", "Range": "bytes=0-15" },
+        signal: AbortSignal.timeout(2600)
+      });
+      try { await segRes.body?.cancel(); } catch {}
+      return segRes.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  function toToonixDirectSsrUrl(rawSsrUrl: string): string | null {
+    if (!/\/api\/stream\/s\/[A-Za-z0-9]+/.test(rawSsrUrl)) return null;
+    if (/[?&](v|m|direct)=/.test(rawSsrUrl)) return null;
+    return rawSsrUrl + (rawSsrUrl.includes("?") ? "&" : "?") + "direct=1";
+  }
+
   async function extractToonixStream(rawUrl: string): Promise<{
     streamUrl: string;
     tier: 'SSR_HLS' | 'WORKER_HLS' | 'DIRECT_MP4';
     qualityLinks?: Record<string, string>;
+    probedSizes?: Record<string, number>;
     isDirectMp4: boolean;
   }> {
     let targetUrl = rawUrl.trim();
@@ -3873,84 +4351,142 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       targetUrl = `${base}${targetUrl}`;
     }
 
-    // Direct stream URLs
+    // Direct stream URLs — try &direct=1 first (bypasses dead media.toonix.bond 522 relay -> groovy.monster HLS!)
     if (targetUrl.includes("/api/stream/s/") && !targetUrl.includes("&v=") && (targetUrl.includes("?t=") || targetUrl.includes("&t="))) {
+      const directSsr = toToonixDirectSsrUrl(targetUrl);
+      if (directSsr && await verifyToonixHlsSegmentOk(directSsr)) {
+        return { streamUrl: directSsr, tier: 'SSR_HLS', isDirectMp4: false };
+      }
+      const ok = await verifyToonixHlsSegmentOk(targetUrl);
+      if (!ok) {
+        throw new Error("Toonix direct SSR HLS stream failed segment health check (522/timeout)");
+      }
       return { streamUrl: targetUrl, tier: 'SSR_HLS', isDirectMp4: false };
     }
     if (targetUrl.includes("workers.dev/ep/")) {
+      const ok = await verifyToonixHlsSegmentOk(targetUrl);
+      if (!ok) {
+        throw new Error("Toonix Worker HLS stream failed segment health check (522/timeout)");
+      }
       return { streamUrl: targetUrl, tier: 'WORKER_HLS', isDirectMp4: false };
     }
     if (targetUrl.includes("workers.dev/hx") || targetUrl.includes(".mp4")) {
-      return { streamUrl: targetUrl, tier: 'DIRECT_MP4', isDirectMp4: true };
+      const sz = await probeToonixDirectMp4(targetUrl);
+      if (sz <= 0) {
+        throw new Error("Toonix Direct MP4 stream failed probe (410/timeout)");
+      }
+      return { streamUrl: targetUrl, tier: 'DIRECT_MP4', probedSizes: { "720p": sz }, isDirectMp4: true };
     }
 
     const response = await fetchUpstreamWithRetry(
       targetUrl,
       {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-          "Referer": "https://toonix.bond/",
-          "Origin": "https://toonix.bond"
-        }
+        headers: TOONIX_HEADERS
       },
-      { timeoutMs: 15000, maxRetries: 2, label: "Toonix Stream Page" }
+      { timeoutMs: 8000, maxRetries: 1, label: "Toonix Stream Page" }
     );
 
     const html = await response.text();
+    const seenCandidates = new Set<string>();
 
     // Tier 1: Next.js SSR Master Manifest (/api/stream/s/<id>?t=...)
-    const ssrMatch = html.match(/\/api\/stream\/s\/[^\s"'<>\\]+/);
-    if (ssrMatch) {
-      const rawStream = ssrMatch[0].replace(/&amp;/g, "&");
+    // Prefer &direct=1 (returns groovy.monster HLS directly, avoiding dead media.toonix.bond 522 relay)
+    for (const m of html.matchAll(/\/api\/stream\/s\/[^\s"'<>\\]+/g)) {
+      const rawStream = m[0].replace(/\\u0026/g, "&").replace(/&amp;/g, "&");
       const stream = rawStream.startsWith("http") ? rawStream : `https://toonix.bond${rawStream}`;
-      return { streamUrl: stream, tier: 'SSR_HLS', isDirectMp4: false };
+      if (seenCandidates.has(stream)) continue;
+      seenCandidates.add(stream);
+      const directStream = toToonixDirectSsrUrl(stream);
+      if (directStream && await verifyToonixHlsSegmentOk(directStream)) {
+        return { streamUrl: directStream, tier: 'SSR_HLS', isDirectMp4: false };
+      }
+      if (await verifyToonixHlsSegmentOk(stream)) {
+        return { streamUrl: stream, tier: 'SSR_HLS', isDirectMp4: false };
+      }
+      console.warn(`[Toonix] Tier 1 SSR HLS failed segment check (522/timeout), falling back: ${stream.substring(0, 80)}`);
     }
 
     // Tier 2: Cloudflare Edge Worker HLS Manifest (/ep/<epId>?t=...)
-    const workerEpMatch = html.match(/https?:\/\/[a-zA-Z0-9.-]+\.workers\.dev\/ep\/[^\s"'<>\\]+/);
-    if (workerEpMatch) {
-      const stream = workerEpMatch[0].replace(/&amp;/g, "&");
-      return { streamUrl: stream, tier: 'WORKER_HLS', isDirectMp4: false };
+    for (const m of html.matchAll(/https?:\/\/[a-zA-Z0-9.-]+\.workers\.dev\/ep\/[^\s"'<>\\]+/g)) {
+      const stream = m[0].replace(/\\u0026/g, "&").replace(/&amp;/g, "&");
+      if (seenCandidates.has(stream)) continue;
+      seenCandidates.add(stream);
+      if (await verifyToonixHlsSegmentOk(stream)) {
+        return { streamUrl: stream, tier: 'WORKER_HLS', isDirectMp4: false };
+      }
+      console.warn(`[Toonix] Tier 2 Worker HLS failed segment check, falling back: ${stream.substring(0, 80)}`);
     }
 
     // Tier 3: Cloudflare FastCore Worker Direct MP4 (/hx?d=...)
     const workerHxMatch = html.match(/https?:\/\/[a-zA-Z0-9.-]+\.workers\.dev\/hx\?[^\s"'<>\\]+/);
     if (workerHxMatch) {
-      const stream = workerHxMatch[0].replace(/&amp;/g, "&");
-      return { streamUrl: stream, tier: 'DIRECT_MP4', isDirectMp4: true };
+      const stream = workerHxMatch[0].replace(/\\u0026/g, "&").replace(/&amp;/g, "&");
+      const sz = await probeToonixDirectMp4(stream);
+      if (sz > 0) {
+        return { streamUrl: stream, tier: 'DIRECT_MP4', probedSizes: { "1080p": sz }, isDirectMp4: true };
+      }
     }
 
-    // Tier 3B: Hydrax API Endpoint (/api/hydrax/<id>?t=...) -> yields workers.dev/hx?d=
+    // Tier 3B: Hydrax API Endpoint (/api/hydrax/<id>?t=...) -> yields workers.dev/hx?d= with hosts failover & dead-quality filtering
     const hydraxMatch = html.match(/\/api\/hydrax\/[^\s"'<>\\]+/);
     if (hydraxMatch) {
-      const hydraxRaw = hydraxMatch[0].replace(/&amp;/g, "&");
+      const hydraxRaw = hydraxMatch[0].replace(/\\u0026/g, "&").replace(/&amp;/g, "&");
       const hydraxUrl = hydraxRaw.startsWith("http") ? hydraxRaw : `https://toonix.bond${hydraxRaw}`;
       try {
         const hRes = await fetchUpstreamWithRetry(
           hydraxUrl,
-          {
-            headers: {
-              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-              "Referer": "https://toonix.bond/",
-              "Origin": "https://toonix.bond"
-            }
-          },
+          { headers: TOONIX_HEADERS },
           { timeoutMs: 10000, maxRetries: 2, label: "Toonix Hydrax API" }
         );
         if (hRes.ok) {
           const hData = await hRes.json();
+          const altHosts: string[] = Array.isArray(hData.hosts)
+            ? hData.hosts.map((h: any) => String(h || "").trim().replace(/\/+$/, "")).filter((h: string) => h.startsWith("http"))
+            : [];
           if (Array.isArray(hData.qualities) && hData.qualities.length > 0) {
-            const qLinks: Record<string, string> = {};
-            hData.qualities.forEach((q: any) => {
-              if (q.label && q.src) qLinks[q.label] = q.src;
-            });
-            const topStream = hData.qualities[0].src;
-            return {
-              streamUrl: topStream,
-              tier: 'DIRECT_MP4',
-              qualityLinks: qLinks,
-              isDirectMp4: true
-            };
+            const probed = await Promise.all(
+              hData.qualities
+                .filter((q: any) => q && q.label && q.src)
+                .map(async (q: any) => {
+                  const label = String(q.label).trim();
+                  let workingSrc = String(q.src).trim();
+                  let sizeBytes = await probeToonixDirectMp4(workingSrc);
+                  if (sizeBytes <= 0 && altHosts.length > 0) {
+                    try {
+                      const u = new URL(workingSrc);
+                      const pq = `${u.pathname}${u.search}`;
+                      for (const ah of altHosts) {
+                        const cand = `${ah}${pq}`;
+                        const altSz = await probeToonixDirectMp4(cand);
+                        if (altSz > 0) {
+                          workingSrc = cand;
+                          sizeBytes = altSz;
+                          break;
+                        }
+                      }
+                    } catch {}
+                  }
+                  return { label, src: workingSrc, sizeBytes };
+                })
+            );
+            const working = probed
+              .filter(p => p.sizeBytes > 0)
+              .sort((a, b) => (parseInt(b.label.replace(/\D/g, ""), 10) || 0) - (parseInt(a.label.replace(/\D/g, ""), 10) || 0));
+            if (working.length > 0) {
+              const qLinks: Record<string, string> = {};
+              const probedSizes: Record<string, number> = {};
+              for (const w of working) {
+                qLinks[w.label] = w.src;
+                probedSizes[w.label] = w.sizeBytes;
+              }
+              return {
+                streamUrl: working[0].src,
+                tier: 'DIRECT_MP4',
+                qualityLinks: qLinks,
+                probedSizes,
+                isDirectMp4: true
+              };
+            }
           }
         }
       } catch (err) {
@@ -3958,7 +4494,7 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       }
     }
 
-    throw new Error("Unable to locate Toonix stream manifest from page content");
+    throw new Error("Unable to locate healthy Toonix stream from page content");
   }
 
   async function extractGhostFlixStream(
@@ -4058,7 +4594,20 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       };
     }
 
-    return resolveVidBoltStreams({
+    const saPromise = !explicitOnly
+      ? resolveStayawayxFallbackServer({
+          tmdbId,
+          mediaType,
+          season,
+          episode,
+          serverOrigin,
+          allowHevc,
+          isRedFlix: false,
+          logTag: "[GhostFlix PlayAPI]"
+        }).catch(() => null)
+      : null;
+
+    const vbRes = await resolveVidBoltStreams({
       tmdbId,
       mediaType,
       season,
@@ -4074,6 +4623,945 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       isRedFlix: false,
       logTag: "[GhostFlix]"
     });
+    if (vbRes.success) return vbRes;
+    if (saPromise) {
+      const saRes = await saPromise;
+      if (saRes?.success) return saRes;
+    }
+    return resolveStayawayxFallbackServer({
+      tmdbId,
+      mediaType,
+      season,
+      episode,
+      serverOrigin,
+      allowHevc,
+      isRedFlix: false,
+      logTag: "[GhostFlix PlayAPI]"
+    });
+  }
+
+  async function resolveStayawayxFallbackServer(params: {
+    tmdbId: string;
+    mediaType: "tv" | "movie";
+    season: string;
+    episode: string;
+    serverOrigin: string;
+    allowHevc: boolean;
+    isRedFlix: boolean;
+    logTag: string;
+  }): Promise<VidBoltMatrixExtractResult> {
+    const { tmdbId, mediaType, season, episode, serverOrigin, allowHevc, isRedFlix, logTag } = params;
+    const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    const fail: VidBoltMatrixExtractResult = {
+      success: false,
+      streamUrl: "",
+      subServer: "",
+      kind: "hls",
+      isDirectMp4: false,
+      qualityLinks: {},
+      videoSources: {},
+      audioTracks: [],
+      downloadQualities: []
+    };
+    try {
+      const apiType = mediaType === "tv" ? "series" : "movie";
+      const url = apiType === "series"
+        ? `https://tmdb-embed-api.stayawayx.workers.dev/api/streams/series/${tmdbId}?season=${season}&episode=${episode}`
+        : `https://tmdb-embed-api.stayawayx.workers.dev/api/streams/movie/${tmdbId}`;
+      const resp = await fetch(url, {
+        headers: { "User-Agent": ua, Accept: "application/json, */*", Referer: "https://playapi.cyou/", Origin: "https://playapi.cyou" },
+        signal: AbortSignal.timeout(9500)
+      });
+      if (!resp.ok) return fail;
+      const json: any = await resp.json().catch(() => null);
+      const streams: any[] = Array.isArray(json?.streams) ? json.streams : [];
+      if (streams.length === 0) return fail;
+
+      const refParam = `&referer=${encodeURIComponent("https://playapi.cyou/")}`;
+      const qualityLinks: Record<string, string> = {};
+      const rawQualityLinks: Record<string, string> = {};
+      const videoSources: Record<string, Record<string, string>> = {};
+      const audioSet = new Set<string>();
+      const downloadQualities: any[] = [];
+      let bestRawUrl = "";
+      let bestIsMp4 = false;
+      let bestScore = -1;
+
+      for (const st of streams) {
+        const raw = String(st?.url || "").trim();
+        if (!raw.startsWith("http")) continue;
+        const low = raw.toLowerCase();
+        if (!allowHevc && (low.includes("/h265/") || low.includes("hevc"))) continue;
+        const isMkv = low.split("?")[0].endsWith(".mkv");
+        const isMp4 = low.split("?")[0].endsWith(".mp4") || isMkv;
+        const qLabel = inferQualityLabel(raw, String(st?.quality || "720p"));
+        const rawLangTxt = `${st?.language || ""} ${st?.name || ""} ${st?.title || ""}`;
+        let lang = "English";
+        if (/hindi/i.test(rawLangTxt)) lang = "Hindi";
+        else if (/tamil/i.test(rawLangTxt)) lang = "Tamil";
+        else if (/telugu/i.test(rawLangTxt)) lang = "Telugu";
+        else if (/bengali/i.test(rawLangTxt)) lang = "Bengali";
+        else if (st?.language) lang = normalizeSevenReelsLang(String(st.language));
+
+        const proxied = isMp4
+          ? `${serverOrigin}/api/stream-proxy?url=${encodeURIComponent(raw)}${refParam}`
+          : `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(raw)}${refParam}`;
+        audioSet.add(lang);
+        if (!videoSources[lang]) videoSources[lang] = {};
+        if (!videoSources[lang][qLabel]) videoSources[lang][qLabel] = proxied;
+        if (!qualityLinks[qLabel] || lang === "Hindi" || lang === "English") {
+          qualityLinks[qLabel] = proxied;
+          rawQualityLinks[qLabel] = raw;
+        }
+        downloadQualities.push({
+          id: `${lang}_${qLabel}`.toLowerCase(),
+          label: `${qLabel} · ${lang} (${st?.provider || "PlayAPI"})`,
+          language: lang,
+          format: isMp4 ? "mp4" : "hls",
+          sizeMb: 0,
+          url: proxied
+        });
+        const score = (lang === "Hindi" ? 50 : lang === "English" ? 40 : 20) +
+          (!isMkv ? 30 : 5) + (!isMp4 ? 20 : 15) + (qLabel === "1080p" ? 10 : qLabel === "720p" ? 8 : 4);
+        if (score > bestScore) {
+          bestScore = score;
+          bestRawUrl = raw;
+          bestIsMp4 = isMp4;
+        }
+      }
+      if (!bestRawUrl) return fail;
+      const bestProxied = bestIsMp4
+        ? `${serverOrigin}/api/stream-proxy?url=${encodeURIComponent(bestRawUrl)}${refParam}`
+        : `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(bestRawUrl)}${refParam}`;
+      const audioTracks = Array.from(audioSet);
+      console.log(`${logTag} Resolved via PlayAPI (${bestIsMp4 ? "mp4" : "hls"}, tracks: ${audioTracks.join(",")})`);
+      return {
+        success: true,
+        ok: true,
+        url: bestRawUrl,
+        streamUrl: bestProxied,
+        m3u8Url: bestProxied,
+        rawStreamUrl: bestRawUrl,
+        rawM3u8Url: bestRawUrl,
+        subServer: "playapi",
+        kind: bestIsMp4 ? "mp4" : "hls",
+        isDirectMp4: bestIsMp4,
+        isDirectVideo: bestIsMp4,
+        isRedFlix,
+        qualityLinks,
+        rawQualityLinks,
+        videoSources: bestIsMp4 ? videoSources : {},
+        audioTracks: audioTracks.length > 0 ? audioTracks : ["English"],
+        downloadQualities
+      };
+    } catch {
+      return fail;
+    }
+  }
+
+  // ============================================================================
+  // ⚡ DEDICATED 7REELS HYBRID EXTRACTOR (Server 6 — VidBolt + AdRock AES-GCM + Embed Failover)
+  // ============================================================================
+  const VIDROCK_AES_KEY = Buffer.from("7f3e9c2a8b5d1f4e6a9c3b7d2e5f8a1c4b6d9e2f5a8c1b4d7e9f2a5c8b1d4e7f", "hex");
+
+  function decryptVidRockUrl(b64u: string): string {
+    let s = b64u.replace(/-/g, "+").replace(/_/g, "/");
+    if (s.length % 4 === 2) s += "==";
+    else if (s.length % 4 === 3) s += "=";
+    const raw = Buffer.from(s, "base64");
+    if (raw.length < 28) throw new Error("VidRock ciphertext too short");
+    const iv = raw.subarray(0, 12);
+    const ct = raw.subarray(12, raw.length - 16);
+    const tag = raw.subarray(raw.length - 16);
+    const decipher = crypto.createDecipheriv("aes-256-gcm", VIDROCK_AES_KEY, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ct), decipher.final()]).toString("utf8");
+  }
+
+  function normalizeSevenReelsLang(raw: string): string {
+    const clean = (raw || "").trim();
+    if (!clean || /^original/i.test(clean)) return "English";
+    const m: Record<string, string> = {
+      en: "English", eng: "English", english: "English",
+      hi: "Hindi", hin: "Hindi", hindi: "Hindi",
+      ta: "Tamil", tam: "Tamil", tamil: "Tamil",
+      te: "Telugu", tel: "Telugu", telugu: "Telugu",
+      ml: "Malayalam", kan: "Kannada", kn: "Kannada", bn: "Bengali",
+      ja: "Japanese", jpn: "Japanese", ko: "Korean", es: "Spanish", fr: "French"
+    };
+    return m[clean.toLowerCase()] || (clean.charAt(0).toUpperCase() + clean.slice(1));
+  }
+
+  function inferQualityLabel(rawUrl: string, fallback = "1080p"): string {
+    const u = (rawUrl || "").toLowerCase();
+    if (/2160|\/4k\b|_4k/i.test(u)) return "4K";
+    if (/1440|2k/i.test(u)) return "1440p";
+    if (/1080|\/1080\//i.test(u)) return "1080p";
+    if (/720|\/720\//i.test(u)) return "720p";
+    if (/480|\/480\//i.test(u)) return "480p";
+    if (/360|\/360\//i.test(u)) return "360p";
+    return fallback;
+  }
+
+  function parseSevenReelsParams(rawUrl: string): {
+    tmdbId: string;
+    mediaType: "tv" | "movie";
+    season: string;
+    episode: string;
+    serverParam: string;
+    normalizedUrl: string;
+  } {
+    let target = rawUrl.trim();
+    const base = (globalSevenReelsBaseDomain || "https://7reels.cc").replace(/\/+$/, "");
+    if (target.startsWith("/")) target = `${base}${target}`;
+    try {
+      const u = new URL(target);
+      const tvM = u.pathname.match(/\/(?:embed\/)?(?:tv|series)\/(\d+)(?:\/(\d+))?(?:\/(\d+))?/i);
+      const movM = u.pathname.match(/\/(?:embed\/)?movie\/(\d+)/i);
+      const typeQ = (u.searchParams.get("type") || "").toLowerCase();
+      const idQ = u.searchParams.get("id") || "";
+      const mediaType: "tv" | "movie" = movM ? "movie" : (tvM ? "tv" : (typeQ === "movie" ? "movie" : "tv"));
+      const tmdbId = movM?.[1] || tvM?.[1] || idQ || "";
+      const season = u.searchParams.get("s") || u.searchParams.get("season") || tvM?.[2] || "1";
+      const episode = u.searchParams.get("e") || u.searchParams.get("episode") || tvM?.[3] || "1";
+      const serverParam = (u.searchParams.get("server") || u.searchParams.get("only") || "").trim().toLowerCase();
+      return {
+        tmdbId,
+        mediaType,
+        season: String(season),
+        episode: String(episode),
+        serverParam,
+        normalizedUrl: tmdbId
+          ? (mediaType === "tv"
+              ? `${base}/tv/${tmdbId}/watch?s=${season}&e=${episode}`
+              : `${base}/movie/${tmdbId}/watch`)
+          : target
+      };
+    } catch {
+      return { tmdbId: "", mediaType: "movie", season: "1", episode: "1", serverParam: "", normalizedUrl: target };
+    }
+  }
+
+  async function extractSevenReelsStream(
+    rawUrl: string,
+    serverOrigin: string,
+    allowHevc: boolean = false,
+    requestedDuration: number = 0,
+    skipSizeProbe: boolean = false
+  ): Promise<VidBoltMatrixExtractResult & { subtitles?: Array<{ url: string; language: string; lang?: string }> }> {
+    const params = parseSevenReelsParams(rawUrl);
+    const ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+    if (!params.tmdbId) {
+      return {
+        success: false,
+        streamUrl: "",
+        subServer: "",
+        kind: "hls",
+        isDirectMp4: false,
+        qualityLinks: {},
+        videoSources: {},
+        audioTracks: [],
+        downloadQualities: [],
+        error: "Unable to parse TMDB ID from 7Reels URL"
+      };
+    }
+
+    // Run VidBolt Matrix, AES-256-GCM AdRock/VidRock, and PlayAPI hedge CONCURRENTLY for ultra-fast startup
+    const vbPreferFirst = !params.serverParam || params.serverParam === "auto" || params.serverParam === "vidbolt" ||
+      ["orion", "dracula", "callisto", "luna", "quantum", "vega"].includes(params.serverParam);
+    const tryAdRock = !params.serverParam || params.serverParam === "auto" || params.serverParam === "adrock" || params.serverParam === "vidrock" || vbPreferFirst;
+    const explicitOnly = ["orion", "dracula", "callisto", "luna", "quantum", "vega"].includes(params.serverParam)
+      ? params.serverParam
+      : "";
+
+    const vbPromise = vbPreferFirst
+      ? resolveVidBoltStreams({
+          tmdbId: params.tmdbId,
+          mediaType: params.mediaType,
+          season: params.season,
+          episode: params.episode,
+          serverQueue: ["orion", "dracula", "callisto", "luna", "quantum", "vega"],
+          serverOrigin,
+          allowHevc,
+          requestedDuration,
+          skipSizeProbe,
+          explicitOnly,
+          fallbackAudioTracks: ["English", "Hindi"],
+          allowAlternateTypeFallback: true,
+          isRedFlix: false,
+          logTag: "[7Reels]"
+        }).catch(() => null)
+      : Promise.resolve(null);
+
+    const adRockPromise = tryAdRock
+      ? (async () => {
+          try {
+            const vrEndpoint = params.mediaType === "tv"
+              ? `https://vidrock.net/api/tv/${params.tmdbId}/${params.season}/${params.episode}`
+              : `https://vidrock.net/api/movie/${params.tmdbId}`;
+            const vrRes = await fetchUpstreamWithRetry(
+              vrEndpoint,
+              { headers: { "User-Agent": ua, "Referer": "https://vidrock.net/", "Origin": "https://vidrock.net" } },
+              { timeoutMs: 7000, maxRetries: 1, label: "7Reels AdRock API" }
+            );
+            if (!vrRes.ok) return null;
+            const vrJson: any = await vrRes.json().catch(() => ({}));
+            const vrSources: Record<string, Record<string, string>> = {};
+            const vrAudioSet = new Set<string>();
+            const vrDownloads: any[] = [];
+            const vrRawLinks: Record<string, string> = {};
+            const vrProxiedLinks: Record<string, string> = {};
+            let primaryHls = "";
+            let primaryMp4 = "";
+            let primaryHlsRef = "https://vidrock.net/";
+
+            for (const [srvName, entry] of Object.entries<any>(vrJson || {})) {
+              if (!entry || typeof entry !== "object" || !entry.url) continue;
+              try {
+                const decUrl = decryptVidRockUrl(String(entry.url)).trim();
+                if (!decUrl.startsWith("http")) continue;
+                const lowerDec = decUrl.toLowerCase();
+                if (!allowHevc && (/\/h265\/|hevc/i.test(lowerDec))) continue;
+
+                const lang = normalizeSevenReelsLang(String(entry.language || "English"));
+                const qLabel = inferQualityLabel(decUrl, String(entry.type || "").toLowerCase() === "mp4" ? "1080p" : "720p");
+                const ref = resolveMediaReferer(decUrl, "https://vidrock.net/");
+                const refParam = `&referer=${encodeURIComponent(ref)}`;
+                const isMp4 = String(entry.type || "").toLowerCase() === "mp4" || /\.(mp4|mkv|webm)(\?|$)/i.test(lowerDec);
+                const wrappedUrl = isMp4
+                  ? `${serverOrigin}/api/stream-proxy?url=${encodeURIComponent(decUrl)}${refParam}`
+                  : `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(decUrl)}${refParam}`;
+
+                vrAudioSet.add(lang);
+                if (!vrSources[lang]) vrSources[lang] = {};
+                if (!vrSources[lang][qLabel]) vrSources[lang][qLabel] = wrappedUrl;
+
+                if (!vrProxiedLinks[qLabel] || lang === "English" || lang === "Hindi") {
+                  vrProxiedLinks[qLabel] = wrappedUrl;
+                  vrRawLinks[qLabel] = decUrl;
+                }
+                vrDownloads.push({
+                  id: `${lang}_${qLabel}`.toLowerCase(),
+                  label: `${qLabel} · ${lang} (${srvName})`,
+                  language: lang,
+                  quality: qLabel,
+                  format: isMp4 ? "mp4" : "hls",
+                  sizeMb: 0,
+                  url: wrappedUrl
+                });
+
+                if (!isMp4 && (!primaryHls || lowerDec.includes("hscow.com") || lowerDec.includes("fcxmb.com") || lang === "Hindi" || lang === "English")) {
+                  if (!primaryHls || lang === "English") {
+                    primaryHls = decUrl;
+                    primaryHlsRef = ref;
+                  }
+                }
+                if (isMp4 && !primaryMp4) {
+                  primaryMp4 = wrappedUrl;
+                }
+              } catch {}
+            }
+            if (!primaryHls && !primaryMp4) return null;
+            const adLanguages = Array.from(vrAudioSet);
+            const chosenUrl = primaryHls
+              ? `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(primaryHls)}&referer=${encodeURIComponent(primaryHlsRef)}`
+              : primaryMp4;
+            const isMp4Primary = !primaryHls;
+            return {
+              success: true,
+              ok: true,
+              url: primaryHls || primaryMp4,
+              streamUrl: chosenUrl,
+              m3u8Url: chosenUrl,
+              rawStreamUrl: primaryHls || Object.values(vrRawLinks)[0] || chosenUrl,
+              rawM3u8Url: primaryHls || Object.values(vrRawLinks)[0] || chosenUrl,
+              subServer: "adrock",
+              kind: (isMp4Primary ? "mp4" : "hls") as "mp4" | "hls",
+              isDirectMp4: isMp4Primary,
+              isDirectVideo: isMp4Primary,
+              qualityLinks: vrProxiedLinks,
+              rawQualityLinks: vrRawLinks,
+              videoSources: isMp4Primary ? vrSources : {},
+              audioTracks: adLanguages.length > 0 ? adLanguages : ["English"],
+              downloadQualities: vrDownloads,
+              subtitles: [] as Array<{ url: string; language: string; lang?: string }>
+            };
+          } catch (e: any) {
+            console.warn(`[7Reels] AdRock probe skipped: ${e?.message || e}`);
+            return null;
+          }
+        })()
+      : Promise.resolve(null);
+
+    const saPromise = (!params.serverParam || params.serverParam === "auto")
+      ? resolveStayawayxFallbackServer({
+          tmdbId: params.tmdbId,
+          mediaType: params.mediaType,
+          season: params.season,
+          episode: params.episode,
+          serverOrigin,
+          allowHevc,
+          isRedFlix: false,
+          logTag: "[7Reels PlayAPI]"
+        }).catch(() => null)
+      : Promise.resolve(null);
+
+    const [vb, adRes] = await Promise.all([vbPromise, adRockPromise]);
+    let bestResult: (VidBoltMatrixExtractResult & { subtitles?: Array<{ url: string; language: string; lang?: string }> }) | null =
+      vb && vb.success && vb.streamUrl ? { ...vb, subtitles: [] } : null;
+
+    if (adRes) {
+      if (!bestResult || params.serverParam === "adrock" || params.serverParam === "vidrock") {
+        bestResult = adRes;
+      } else {
+        bestResult.audioTracks = Array.from(new Set([...(bestResult.audioTracks || []), ...(adRes.audioTracks || [])]));
+        if (adRes.downloadQualities?.length) {
+          bestResult.downloadQualities = [...(bestResult.downloadQualities || []), ...adRes.downloadQualities];
+        }
+      }
+    }
+
+    if (bestResult && bestResult.success && bestResult.streamUrl) {
+      return bestResult;
+    }
+
+    const sa7Reels = await saPromise;
+    if (sa7Reels && sa7Reels.success) {
+      return { ...sa7Reels, subtitles: [] };
+    }
+
+    return {
+      success: false,
+      streamUrl: "",
+      subServer: "",
+      kind: "hls",
+      isDirectMp4: false,
+      qualityLinks: {},
+      videoSources: {},
+      audioTracks: [],
+      downloadQualities: [],
+      error: "No playable 7Reels streams resolved (VidBolt, AdRock & PlayAPI unavailable for this TMDB ID)"
+    };
+  }
+
+  // ============================================================================
+  // 🌀 DEDICATED TOONPLAY TRI-ENGINE EXTRACTOR (Server 7: AnimeSalt/Ravok + ReAnime + MovieBox)
+  // ============================================================================
+  const TOONPLAY_ANIMESALT_API = "https://animesalt.streamindia.co.in/api";
+  const TOONPLAY_EXTRACT_API = "https://anime.streamindia.co.in/api/extract";
+  const TOONPLAY_MOVIEBOX_API = "https://moviebox.streamindia.co.in";
+
+  function parseToonPlayParams(rawUrl: string): {
+    normalizedUrl: string;
+    slug: string;
+    season: number;
+    ep: number;
+    engineGuess: "animesalt" | "reanime" | "moviebox";
+    preferredServer: string;
+  } {
+    const base = (globalToonPlayBaseDomain || "https://toonplay.in").replace(/\/+$/, "");
+    let fullUrl = rawUrl.trim();
+    if (!fullUrl.startsWith("http")) {
+      fullUrl = `${base}${fullUrl.startsWith("/") ? "" : "/watch/"}${fullUrl.replace(/^\/+/, "")}`;
+    }
+    const u = new URL(fullUrl);
+    const parts = u.pathname.split("/").filter(Boolean);
+    const slug = decodeURIComponent(parts[1] || parts[0] || "").trim();
+    const season = Math.max(1, parseInt(u.searchParams.get("season") || u.searchParams.get("s") || "1", 10) || 1);
+    const ep = Math.max(1, parseInt(u.searchParams.get("ep") || u.searchParams.get("e") || "1", 10) || 1);
+    const preferredServer = (u.searchParams.get("server") || "").trim().toLowerCase();
+
+    let engineGuess: "animesalt" | "reanime" | "moviebox" = "animesalt";
+    if (/^(anime|series|movies)[-_]/i.test(slug)) {
+      engineGuess = "animesalt";
+    } else if (/^\d+$/.test(slug)) {
+      engineGuess = "moviebox";
+    } else {
+      const tail = slug.split("-").pop() || "";
+      if (tail && /[A-Z]/.test(tail)) engineGuess = "moviebox";
+      else if (tail) engineGuess = "reanime";
+    }
+    return { normalizedUrl: u.toString(), slug, season, ep, engineGuess, preferredServer };
+  }
+
+  async function resolveToonPlayJson(url: string, opts: { method?: string; origin?: string; referer?: string; headers?: Record<string, string>; body?: string } = {}): Promise<{ ok: boolean; status: number; data: any }> {
+    const res = await fetchUpstreamWithRetry(
+      url,
+      {
+        method: opts.method || "GET",
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+          "Accept": "application/json, text/plain, */*",
+          "Origin": opts.origin || "https://toonplay.in",
+          "Referer": opts.referer || "https://toonplay.in/",
+          ...(opts.headers || {})
+        },
+        body: opts.body
+      },
+      { timeoutMs: 7000, maxRetries: 1, label: "ToonPlay API" }
+    );
+    const data = await res.json().catch(() => null);
+    return { ok: res.ok, status: res.status, data };
+  }
+
+  async function extractToonPlayStream(
+    rawUrl: string,
+    serverOrigin: string,
+    allowHevc: boolean = false,
+    requestedDuration: number = 0
+  ): Promise<{
+    success: boolean;
+    ok?: boolean;
+    streamUrl: string;
+    rawStreamUrl?: string;
+    m3u8Url?: string;
+    rawM3u8Url?: string;
+    subServer: string;
+    toonPlayEngine: "animesalt" | "reanime" | "moviebox";
+    kind: "hls" | "mp4" | "dash";
+    isDirectMp4: boolean;
+    qualityLinks: Record<string, string>;
+    rawQualityLinks: Record<string, string>;
+    videoSources: Record<string, Record<string, string>>;
+    audioTracks: string[];
+    downloadQualities: any[];
+    subtitles: Array<{ url: string; label?: string; language: string; lang?: string }>;
+    duration: number;
+    error?: string;
+  }> {
+    const parsed = parseToonPlayParams(rawUrl);
+    const subtitles: Array<{ url: string; label?: string; language: string; lang?: string }> = [];
+    const origin = (globalToonPlayBaseDomain || "https://toonplay.in").replace(/\/+$/, "");
+
+    // Helper: try MovieBox engine cleanly (with ?q= fallback when subjectId omitted on series)
+    const tryMovieBox = async (fallbackQueryTitle?: string): Promise<any | null> => {
+      const infoRes = fallbackQueryTitle
+        ? null
+        : await resolveToonPlayJson(`${TOONPLAY_MOVIEBOX_API}/api/info?detailPath=${encodeURIComponent(parsed.slug)}`, {
+            origin: TOONPLAY_MOVIEBOX_API,
+            referer: `${origin}/`
+          }).catch(() => null);
+      const anime = infoRes?.data?.anime || (fallbackQueryTitle ? { title: fallbackQueryTitle, subjectId: "" } : null);
+      if (!anime) return null;
+
+      let subjectId = String(anime.subjectId || "").trim();
+      if (!subjectId && anime.episodes) {
+        const sMap = anime.episodes[String(parsed.season)] || anime.episodes["1"] || Object.values(anime.episodes)[0];
+        const epItem: any = Array.isArray(sMap)
+          ? (sMap.find((e: any) => Number(e?.number) === parsed.ep) || sMap[0])
+          : (sMap?.[String(parsed.ep)] || Object.values(sMap || {})[0]);
+        if (epItem?.id) {
+          const sidM = String(epItem.id).match(/(\d{10,})/);
+          if (sidM) subjectId = sidM[1];
+        }
+      }
+
+      let mbData: any = null;
+      if (subjectId) {
+        const sRes = await resolveToonPlayJson(
+          `${TOONPLAY_MOVIEBOX_API}/api/stream?subjectId=${encodeURIComponent(subjectId)}&detailPath=${encodeURIComponent(parsed.slug)}&se=${parsed.season}&ep=${parsed.ep}`,
+          { origin: TOONPLAY_MOVIEBOX_API, referer: `${origin}/` }
+        ).catch(() => null);
+        mbData = sRes?.data?.data;
+      }
+
+      // Dynamic subjectId lookup via ?q=<title> or /api/search if direct info had no subjectId or 0 streams
+      if ((!mbData?.streams || mbData.streams.length === 0) && anime.title) {
+        const qRes = await resolveToonPlayJson(
+          `${TOONPLAY_MOVIEBOX_API}/api/stream?q=${encodeURIComponent(anime.title)}&se=${parsed.season}&ep=${parsed.ep}`,
+          { origin: TOONPLAY_MOVIEBOX_API, referer: `${origin}/` }
+        ).catch(() => null);
+        let qSid = qRes?.data?.data?.subjectId;
+        if (qRes?.data?.data?.streams?.length > 0) {
+          mbData = qRes.data.data;
+        } else {
+          if (!qSid) {
+            const shortQ = String(anime.title).split(/\s+/).slice(0, 2).join(" ");
+            const sListRes = await resolveToonPlayJson(
+              `${TOONPLAY_MOVIEBOX_API}/api/search?q=${encodeURIComponent(shortQ)}`,
+              { origin: TOONPLAY_MOVIEBOX_API, referer: `${origin}/` }
+            ).catch(() => null);
+            const hits: any[] = Array.isArray(sListRes?.data?.data) ? sListRes.data.data : [];
+            const titleTokens = String(anime.title).toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+            const matchedHit = hits.find((h) => {
+              const ht = String(h?.title || "").toLowerCase();
+              return titleTokens.filter((tk) => ht.includes(tk)).length >= Math.min(2, titleTokens.length);
+            }) || hits[0];
+            if (matchedHit?.subjectId) qSid = matchedHit.subjectId;
+          }
+          if (qSid && String(qSid) !== subjectId) {
+            const retryRes = await resolveToonPlayJson(
+              `${TOONPLAY_MOVIEBOX_API}/api/stream?subjectId=${encodeURIComponent(qSid)}&detailPath=${encodeURIComponent(parsed.slug)}&se=${parsed.season}&ep=${parsed.ep}`,
+              { origin: TOONPLAY_MOVIEBOX_API, referer: `${origin}/` }
+            ).catch(() => null);
+            if (retryRes?.data?.data?.streams?.length > 0) {
+              mbData = retryRes.data.data;
+            }
+          }
+        }
+      }
+
+      const rawStreams: any[] = Array.isArray(mbData?.streams) ? mbData.streams : [];
+      if (rawStreams.length === 0) return null;
+
+      // Sort strictly: non-HEVC H.264 MP4/HLS > HEVC MP4/HLS > non-HEVC DASH > HEVC DASH
+      const rankStream = (s: any): number => {
+        const isDash = String(s.format || "").toUpperCase() === "DASH" || /\.mpd/i.test(String(s.url || ""));
+        const isHevc = String(s.codecName || "").toLowerCase() === "hevc" || /h265|hevc/i.test(String(s.url || ""));
+        if (isHevc && !allowHevc && rawStreams.some((x) => String(x.codecName || "").toLowerCase() !== "hevc")) return -100;
+        let score = isDash ? 20 : 100;
+        if (!isHevc) score += 50;
+        score += (parseInt(String(s.resolutions || "0"), 10) || 0) / 100;
+        return score;
+      };
+      const sorted = [...rawStreams].filter((s) => s?.url).sort((a, b) => rankStream(b) - rankStream(a));
+      const primary = sorted[0];
+      if (!primary?.url) return null;
+
+      const qualityLinks: Record<string, string> = {};
+      const rawQualityLinks: Record<string, string> = {};
+      const downloadQualities: any[] = [];
+      const refParam = `&referer=${encodeURIComponent("https://toonplay.in/")}`;
+
+      for (const s of sorted) {
+        const isDash = String(s.format || "").toUpperCase() === "DASH" || /\.mpd/i.test(String(s.url));
+        const isHls = String(s.format || "").toUpperCase() === "HLS" || /\.m3u8/i.test(String(s.url));
+        const isHevc = String(s.codecName || "").toLowerCase() === "hevc" || /h265|hevc/i.test(String(s.url));
+        const qLabel = s.resolutions ? `${s.resolutions}p` : "HD";
+        const proxied = isDash
+          ? `${serverOrigin}/api/proxy?url=${encodeURIComponent(s.url)}${refParam}`
+          : isHls
+          ? `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(s.url)}${refParam}`
+          : `${serverOrigin}/api/stream-proxy?url=${encodeURIComponent(s.url)}${refParam}`;
+        if (!qualityLinks[qLabel]) {
+          qualityLinks[qLabel] = proxied;
+          rawQualityLinks[qLabel] = s.url;
+        }
+        downloadQualities.push({
+          id: `${qLabel}_${isDash ? "dash" : isHls ? "hls" : "mp4"}`.toLowerCase(),
+          label: `${qLabel} ${s.format || "Stream"}${isHevc ? " (HEVC)" : " (H.264)"}`,
+          sizeMb: Math.round(Number(s.size || 0) / (1024 * 1024)),
+          sizeBytes: Number(s.size || 0),
+          hevc: isHevc,
+          format: isDash ? "dash" : isHls ? "hls" : "mp4",
+          url: proxied
+        });
+        if (Array.isArray(s.captions?.extCaptions)) {
+          for (const c of s.captions.extCaptions) {
+            if (c?.url && !subtitles.find((x) => x.url === c.url)) {
+              const subUrl = `${serverOrigin}/proxy/ts?url=${encodeURIComponent(c.url)}${refParam}`;
+              const subLabel = String(c.lanName || c.lan || "Subtitles");
+              subtitles.push({
+                url: subUrl,
+                label: subLabel,
+                language: subLabel,
+                lang: String(c.lan || "en")
+              });
+            }
+          }
+        }
+      }
+
+      const pIsDash = String(primary.format || "").toUpperCase() === "DASH" || /\.mpd/i.test(String(primary.url));
+      const pIsHls = String(primary.format || "").toUpperCase() === "HLS" || /\.m3u8/i.test(String(primary.url));
+      const primaryQ = primary.resolutions ? `${primary.resolutions}p` : "HD";
+      const chosenUrl = qualityLinks[primaryQ] || Object.values(qualityLinks)[0];
+      const audioList: string[] = Array.isArray(mbData?.audioOptions) && mbData.audioOptions.length > 0
+        ? mbData.audioOptions.map((a: any) => String(a?.language || a?.name || a)).filter(Boolean)
+        : ["Original"];
+
+      return {
+        success: true,
+        ok: true,
+        streamUrl: chosenUrl,
+        m3u8Url: chosenUrl,
+        rawStreamUrl: primary.url,
+        rawM3u8Url: primary.url,
+        subServer: pIsDash ? "moviebox_dash" : pIsHls ? "moviebox_hls" : "moviebox_mp4",
+        toonPlayEngine: "moviebox" as const,
+        kind: (pIsDash ? "dash" : pIsHls ? "hls" : "mp4") as "hls" | "mp4" | "dash",
+        isDirectMp4: !pIsHls && !pIsDash,
+        qualityLinks,
+        rawQualityLinks,
+        videoSources: (!pIsHls && !pIsDash) ? { [audioList[0] || "Original"]: qualityLinks } : {},
+        audioTracks: audioList,
+        downloadQualities,
+        subtitles,
+        duration: requestedDuration || (Number(anime.episodeDuration || 0) * 60) || 1440
+      };
+    };
+
+    // Helper: try AnimeSalt (Ravok + AbyssPlayer) or ReAnime (MegaPlay / FlixCloud)
+    const tryAnimeSaltOrReAnime = async (): Promise<any | null> => {
+      const infoRes = await resolveToonPlayJson(`${TOONPLAY_ANIMESALT_API}/info?id=${encodeURIComponent(parsed.slug)}`).catch(() => null);
+      const anime = infoRes?.data?.anime;
+      if (!anime || String(anime.title || "") === "404") return null;
+
+      // Engine 2: ReAnime when anilist_id exists and no watchServers override
+      if (anime.anilist_id && !Array.isArray(anime.watchServers)) {
+        const sRes = await resolveToonPlayJson(`${TOONPLAY_ANIMESALT_API}/stream?anilist_id=${encodeURIComponent(anime.anilist_id)}&episode=${parsed.ep}`).catch(() => null);
+        const servers: any[] = Array.isArray(sRes?.data?.servers) ? sRes.data.servers : [];
+        const audioTracks: string[] = [];
+        const qLinks: Record<string, string> = {};
+        const rawQLinks: Record<string, string> = {};
+        const vSources: Record<string, Record<string, string>> = {};
+        const dlQualities: any[] = [];
+        let firstPlayable = "";
+        let firstRaw = "";
+
+        const megaEntries = await Promise.all(
+          servers
+            .filter((srv) => String(srv?.dataLink || "").trim() && String(srv?.serverName || "").toLowerCase().includes("megaplay"))
+            .map(async (srv) => {
+              const sLink = String(srv.dataLink).trim();
+              const langLabel = normalizeSevenReelsLang(String(srv?.dataType || "Japanese") === "jap" ? "Japanese" : String(srv?.dataType || "English"));
+              try {
+                const mp = await extractMegaplayEmbedStream(sLink);
+                return mp?.masterUrl ? { langLabel, mp } : null;
+              } catch {
+                return null;
+              }
+            })
+        );
+
+        for (const entry of megaEntries) {
+          if (!entry) continue;
+          const { langLabel, mp } = entry;
+          const refParam = `&referer=${encodeURIComponent("https://megaplay.buzz/")}`;
+          const proxied = `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(mp.masterUrl)}${refParam}`;
+          if (!audioTracks.includes(langLabel)) audioTracks.push(langLabel);
+          if (!vSources[langLabel]) {
+            vSources[langLabel] = {
+              auto: proxied,
+              "1080p": proxied,
+              "720p": proxied,
+              "480p": proxied,
+              "360p": proxied
+            };
+            dlQualities.push(
+              { id: `${langLabel.toLowerCase()}_1080p`, label: `1080p · ${langLabel} (HLS)`, language: langLabel, sizeMb: 380, url: proxied },
+              { id: `${langLabel.toLowerCase()}_720p`, label: `720p · ${langLabel} (HLS)`, language: langLabel, sizeMb: 210, url: proxied }
+            );
+          }
+          if (!firstPlayable) {
+            firstPlayable = proxied;
+            firstRaw = mp.masterUrl;
+          }
+          if (Array.isArray(mp.tracks)) {
+            for (const t of mp.tracks) {
+              if (t?.file && String(t?.kind || "captions").toLowerCase() !== "thumbnails") {
+                const subUrl = `${serverOrigin}/proxy/ts?url=${encodeURIComponent(t.file)}${refParam}`;
+                subtitles.push({ url: subUrl, language: t.label || "Subtitles" });
+              }
+            }
+          }
+        }
+        if (firstPlayable) {
+          for (const q of ["1080p", "720p", "480p", "360p"]) {
+            qLinks[q] = firstPlayable;
+            rawQLinks[q] = firstRaw;
+          }
+          return {
+            success: true,
+            ok: true,
+            streamUrl: firstPlayable,
+            m3u8Url: firstPlayable,
+            rawStreamUrl: firstRaw,
+            rawM3u8Url: firstRaw,
+            subServer: "megaplay",
+            toonPlayEngine: "reanime" as const,
+            kind: "hls" as const,
+            isDirectMp4: false,
+            qualityLinks: qLinks,
+            rawQualityLinks: rawQLinks,
+            videoSources: vSources,
+            audioTracks: audioTracks.length > 0 ? Array.from(new Set(audioTracks)) : ["Japanese", "English"],
+            downloadQualities: dlQualities.length > 0 ? dlQualities : [
+              { id: "1080p", label: "1080p Full HD", sizeMb: 380, url: firstPlayable },
+              { id: "720p", label: "720p HD", sizeMb: 210, url: firstPlayable },
+              { id: "480p", label: "480p Standard", sizeMb: 110, url: firstPlayable }
+            ],
+            subtitles,
+            duration: requestedDuration || 1440
+          };
+        }
+      }
+
+      // Engine 1: AnimeSalt / Ravok multi-audio HLS + /api/ravok-languages
+      let watchServers: any[] = Array.isArray(anime.watchServers) ? [...anime.watchServers] : [];
+      if (watchServers.length === 0) {
+        let targetAsUrl = "";
+        if (Array.isArray(anime.seasonsList)) {
+          const sObj = anime.seasonsList.find((s: any) => Number(s?.season) === parsed.season) || anime.seasonsList[0];
+          const epObj = Array.isArray(sObj?.episodes)
+            ? (sObj.episodes.find((e: any) => Number(e?.number) === parsed.ep) || sObj.episodes[parsed.ep - 1])
+            : null;
+          if (epObj?.id) {
+            const cleanEpId = String(epObj.id).replace(/^\/+/, "");
+            targetAsUrl = `https://animesalt.cx/${cleanEpId}${cleanEpId.endsWith("/") ? "" : "/"}`;
+          } else if (sObj?.link && parsed.ep === 1) {
+            targetAsUrl = sObj.link;
+          }
+        }
+        if (!targetAsUrl) {
+          const cleanSlug = parsed.slug.replace(/^(anime|series|movies)[-_]/i, "");
+          const isMovie = String(anime.type || "").toLowerCase() === "movie" || /^movies[-_]/i.test(parsed.slug);
+          targetAsUrl = isMovie
+            ? `https://animesalt.cx/movies/${cleanSlug}/`
+            : `https://animesalt.cx/episode/${cleanSlug}-${parsed.season}x${parsed.ep}/`;
+        }
+        const extRes = await resolveToonPlayJson(`${TOONPLAY_EXTRACT_API}?url=${encodeURIComponent(targetAsUrl)}`).catch(() => null);
+        if (Array.isArray(extRes?.data?.data?.watchServers)) {
+          watchServers = extRes.data.data.watchServers;
+        }
+      }
+
+      for (const srv of watchServers) {
+        const sUrl = String(srv?.url || "").trim();
+        if (!sUrl.includes("ravok.buzz/video/")) continue;
+        const hash = sUrl.split("/video/")[1]?.split(/[?#]/)[0];
+        if (!hash) continue;
+
+        let [langsRes, gvRes] = await Promise.all([
+          resolveToonPlayJson(`${origin}/api/ravok-languages?id=${encodeURIComponent(hash)}`).catch(() => null),
+          resolveToonPlayJson(`https://ravok.buzz/player/index.php?data=${encodeURIComponent(hash)}&do=getVideo`, {
+            method: "POST",
+            origin: "https://ravok.buzz",
+            referer: sUrl,
+            headers: {
+              "X-Requested-With": "XMLHttpRequest",
+              "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: `hash=${encodeURIComponent(hash)}&r=${encodeURIComponent(`${origin}/`)}`
+          }).catch(() => null)
+        ]);
+        if ((!gvRes?.data?.securedLink && !gvRes?.data?.videoSource) && (!gvRes || gvRes.status >= 500 || gvRes.status === 0)) {
+          await new Promise((r) => setTimeout(r, 450));
+          gvRes = await resolveToonPlayJson(`https://ravok.buzz/player/index.php?data=${encodeURIComponent(hash)}&do=getVideo`, {
+            method: "POST",
+            origin: "https://ravok.buzz",
+            referer: sUrl,
+            headers: {
+              "X-Requested-With": "XMLHttpRequest",
+              "Content-Type": "application/x-www-form-urlencoded"
+            },
+            body: `hash=${encodeURIComponent(hash)}&r=${encodeURIComponent(`${origin}/`)}`
+          }).catch(() => null);
+        }
+
+        const masterUrl = String(gvRes?.data?.securedLink || gvRes?.data?.videoSource || "").trim();
+        if (!masterUrl) continue;
+        const resolvedMaster = masterUrl.startsWith("http") ? masterUrl : `https://ravok.buzz${masterUrl}`;
+        const apiLangs: string[] = Array.isArray(langsRes?.data?.tracks)
+          ? langsRes.data.tracks.map((t: any) => normalizeSevenReelsLang(t?.name || t?.code)).filter(Boolean)
+          : [];
+
+        // Verify master playlist actually responds 200 with #EXTM3U (avoid returning dead/403 ravok link!)
+        const ravokCheck = await fetchUpstreamWithRetry(
+          resolvedMaster,
+          {
+            headers: {
+              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+              "Accept": "*/*",
+              "Referer": "https://ravok.buzz/"
+            }
+          },
+          { timeoutMs: 8000, maxRetries: 0, label: "Ravok Master Verify" }
+        ).catch(() => null);
+        const ravokMasterTxt = ravokCheck?.ok ? await ravokCheck.text().catch(() => "") : "";
+        if (!ravokMasterTxt.includes("#EXTM3U")) {
+          continue;
+        }
+
+        // Fetch master playlist once to discover exact variants + audio tracks
+        const playlistMeta = await parseHlsManifestMetadata(
+          resolvedMaster,
+          requestedDuration,
+          "https://ravok.buzz/",
+          true,
+          "",
+          parsed.normalizedUrl
+        ).catch(() => ({
+          audioTracks: [] as string[],
+          qualities: ["1080p", "720p", "480p", "360p"],
+          bandwidthMap: {} as Record<string, number>
+        }));
+        const mergedAudio = Array.from(new Set([...apiLangs, ...(playlistMeta.audioTracks || [])]));
+        const qualList = playlistMeta.qualities?.length ? playlistMeta.qualities : ["1080p", "720p", "480p", "360p"];
+        const refParam = `&referer=${encodeURIComponent("https://ravok.buzz/")}`;
+        const proxiedMaster = `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(resolvedMaster)}${refParam}`;
+        const qualityLinks: Record<string, string> = {};
+        const rawQualityLinks: Record<string, string> = {};
+        for (const q of qualList) {
+          qualityLinks[q] = proxiedMaster;
+          rawQualityLinks[q] = resolvedMaster;
+        }
+        const durSec = requestedDuration || (Number(anime.episodeDuration || 0) * 60) || 1440;
+        const downloadQualities = qualList.map((q) => ({
+          id: q,
+          label: `${q} ${q.includes("1080") ? "Full HD" : q.includes("720") ? "HD" : "Standard"}`,
+          sizeMb: Math.max(40, Math.round((((playlistMeta as any).bandwidthMap?.[q] || 1500000) * durSec) / (8 * 1024 * 1024))),
+          url: proxiedMaster
+        }));
+
+        return {
+          success: true,
+          ok: true,
+          streamUrl: proxiedMaster,
+          m3u8Url: proxiedMaster,
+          rawStreamUrl: resolvedMaster,
+          rawM3u8Url: resolvedMaster,
+          subServer: "ravok",
+          toonPlayEngine: "animesalt" as const,
+          kind: "hls" as const,
+          isDirectMp4: false,
+          qualityLinks,
+          rawQualityLinks,
+          videoSources: {},
+          audioTracks: mergedAudio.length > 0 ? mergedAudio : ["Hindi", "Japanese", "English"],
+          downloadQualities,
+          subtitles,
+          duration: durSec
+        };
+      }
+      if (anime.title && String(anime.title) !== "404") {
+        const mbTitleFallback = await tryMovieBox(String(anime.title)).catch(() => null);
+        if (mbTitleFallback) return mbTitleFallback;
+      }
+      return null;
+    };
+
+    try {
+      const [mbRes, asRes] = await Promise.all([
+        tryMovieBox().catch(() => null),
+        tryAnimeSaltOrReAnime().catch(() => null),
+      ]);
+      const result = parsed.engineGuess === "moviebox"
+        ? (mbRes || asRes)
+        : (asRes || mbRes);
+
+      if (result) return result;
+    } catch (e: any) {
+      console.warn("[ToonPlay] Engine error:", e?.message || e);
+    }
+
+    return {
+      success: false,
+      streamUrl: "",
+      subServer: "",
+      toonPlayEngine: parsed.engineGuess,
+      kind: "hls",
+      isDirectMp4: false,
+      qualityLinks: {},
+      rawQualityLinks: {},
+      videoSources: {},
+      audioTracks: [],
+      downloadQualities: [],
+      subtitles,
+      duration: requestedDuration || 1440,
+      error: "No playable ToonPlay streams resolved for this URL"
+    };
   }
 
   const handleExtractStream = async (req: any, res: any) => {
@@ -4090,23 +5578,38 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       }
 
       const explicitProvider = String(req.body?.provider || req.query?.provider || "").trim().toUpperCase();
+      const reqAllowHevc = req.body?.allowHevc === true || req.query?.allowHevc === "1";
       let trimmedUrl = sourceUrl.trim();
       if (!trimmedUrl.startsWith("http://") && !trimmedUrl.startsWith("https://")) {
         const base = (
-          explicitProvider === "GHOSTFLIX"
-            ? (globalGhostFlixBaseDomain || "https://ghostflix.st")
-            : explicitProvider === "REDFLIX"
-              ? (globalRedFlixBaseDomain || "https://redflix.st")
-              : explicitProvider === "TOONIX"
-                ? (globalToonixBaseDomain || "https://toonix.bond")
-                : explicitProvider === "ANIMETWORLD" || explicitProvider === "ANIMEWORLD"
-                  ? (globalAnimeWorldBaseDomain || "https://watchanimeworld.net")
-                  : (globalAnimeSaltBaseDomain || "https://animesalt.cx")
+          explicitProvider === "TOONPLAY"
+            ? (globalToonPlayBaseDomain || "https://toonplay.in")
+            : explicitProvider === "SEVENREELS" || explicitProvider === "7REELS"
+              ? (globalSevenReelsBaseDomain || "https://7reels.cc")
+              : explicitProvider === "GHOSTFLIX"
+                ? (globalGhostFlixBaseDomain || "https://ghostflix.st")
+                : explicitProvider === "REDFLIX"
+                  ? (globalRedFlixBaseDomain || "https://redflix.st")
+                  : explicitProvider === "TOONIX"
+                    ? (globalToonixBaseDomain || "https://toonix.bond")
+                    : explicitProvider === "ANIMETWORLD" || explicitProvider === "ANIMEWORLD"
+                      ? (globalAnimeWorldBaseDomain || "https://watchanimeworld.net")
+                      : (globalAnimeSaltBaseDomain || "https://animesalt.cx")
         ).replace(/\/+$/, "");
         trimmedUrl = base + (trimmedUrl.startsWith("/") ? "" : "/") + trimmedUrl;
       }
 
-      const cacheKey = forcedQuality ? `${trimmedUrl}::${forcedQuality}` : trimmedUrl;
+      const detectedProvScope = explicitProvider || (
+        isToonPlayUrl(trimmedUrl) ? "TOONPLAY"
+          : isSevenReelsUrl(trimmedUrl) ? "SEVENREELS"
+          : isGhostFlixUrl(trimmedUrl) ? "GHOSTFLIX"
+          : isRedFlixUrl(trimmedUrl) ? "REDFLIX"
+          : isToonixUrl(trimmedUrl) ? "TOONIX"
+          : isAnimeWorldUrl(trimmedUrl) ? "ANIMEWORLD"
+          : isAnimeSaltUrl(trimmedUrl) ? "ANIMESALT"
+          : "DEFAULT"
+      );
+      const cacheKey = `${detectedProvScope}::${trimmedUrl}::hevc${reqAllowHevc ? 1 : 0}${forcedQuality ? "::" + forcedQuality : ""}`;
       const now = Date.now();
 
       // Return server-side cached link if valid
@@ -4115,6 +5618,8 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
         if (cached && cached.expiresAt > now) {
           res.json({
             ok: true,
+            success: true,
+            streamUrl: cached.m3u8Url,
             m3u8Url: cached.m3u8Url,
             directUrl: (cached as any).directUrl || (cached as any).rawM3u8Url,
             rawM3u8Url: (cached as any).rawM3u8Url || cached.m3u8Url,
@@ -4129,8 +5634,12 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             videoSources: (cached as any).videoSources,
             downloadQualities: cached.downloadQualities || [],
             audioTracks: cached.audioTracks || [],
+            subtitles: (cached as any).subtitles || [],
             isGhostFlix: Boolean((cached as any).isGhostFlix),
             isRedFlix: Boolean((cached as any).isRedFlix),
+            isSevenReels: Boolean((cached as any).isSevenReels),
+            isToonPlay: Boolean((cached as any).isToonPlay),
+            toonPlayEngine: (cached as any).toonPlayEngine,
             kind: (cached as any).kind,
             subServer: (cached as any).subServer,
             duration: cached.duration || 0,
@@ -4157,15 +5666,34 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
           const isExternalCrossOrigin = Boolean(reqOrigin && !reqOrigin.includes(host) && host.includes("hf.space"));
           const serverOrigin = isExternalCrossOrigin ? `https://${host}` : "";
           const refParam = customRef ? `&referer=${encodeURIComponent(customRef)}` : "";
-          const proxiedMaster = `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(asResult.m3u8Url)}${refParam}`;
+          const isDirectMp4 = Boolean(asResult.isDirectVideo);
+          const proxiedMaster = isDirectMp4
+            ? `${serverOrigin}/api/stream-proxy?url=${encodeURIComponent(asResult.m3u8Url)}${refParam}`
+            : `${serverOrigin}/proxy/m3u8?url=${encodeURIComponent(asResult.m3u8Url)}${refParam}`;
 
           const effectivePermanentUrl = asResult.correctedUrl || trimmedUrl;
           const permanentQualityLinks: Record<string, string> = {};
           const qualList = (asResult.qualities && asResult.qualities.length > 0)
             ? asResult.qualities
             : ["1080p", "720p", "480p", "360p", "240p"];
+          let proxiedVideoSources: Record<string, Record<string, string>> | undefined = undefined;
+          let proxiedQualityLinks: Record<string, string> | undefined = undefined;
+          if (isDirectMp4 && asResult.videoSources) {
+            proxiedVideoSources = {};
+            for (const [lang, qMap] of Object.entries(asResult.videoSources)) {
+              const pMap: Record<string, string> = {};
+              for (const [q, rawU] of Object.entries(qMap)) {
+                pMap[q] = `${serverOrigin}/api/stream-proxy?url=${encodeURIComponent(rawU)}${refParam}`;
+              }
+              proxiedVideoSources[lang] = pMap;
+            }
+            const firstKey = Object.keys(proxiedVideoSources).find((k) => k.toLowerCase() === "hindi") || Object.keys(proxiedVideoSources)[0];
+            if (firstKey) proxiedQualityLinks = proxiedVideoSources[firstKey];
+          }
           for (const q of qualList) {
-            permanentQualityLinks[q] = effectivePermanentUrl;
+            permanentQualityLinks[q] = isDirectMp4 && proxiedQualityLinks?.[q]
+              ? proxiedQualityLinks[q]
+              : effectivePermanentUrl;
           }
           const finalDuration = requestedDuration > 0 ? requestedDuration : (asResult.duration || (trimmedUrl.includes('/episode/') ? 1440 : 5400));
           const bandwidthDefaults: Record<string, number> = {
@@ -4177,7 +5705,11 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
             "240p": 160000
           };
           const downloadQualities = Array.isArray(asResult.downloadQualities) && asResult.downloadQualities.length > 0
-            ? asResult.downloadQualities
+            ? asResult.downloadQualities.map((dq: any) =>
+                isDirectMp4 && dq.url && dq.url.startsWith("http")
+                  ? { ...dq, url: `${serverOrigin}/api/stream-proxy?url=${encodeURIComponent(dq.url)}${refParam}` }
+                  : dq
+              )
             : qualList.map(q => {
                 const bw = (asResult as any).bandwidthMap?.[q] || bandwidthDefaults[q] || 1500000;
                 const sizeMb = Math.max(1, Math.round((bw * finalDuration) / (8 * 1024 * 1024)));
@@ -4192,13 +5724,17 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
 
           streamExtractionCache.set(cacheKey, {
             m3u8Url: proxiedMaster,
+            streamUrl: proxiedMaster,
             rawM3u8Url: asResult.m3u8Url,
-            rawQualityLinks: permanentQualityLinks,
+            rawQualityLinks: asResult.rawQualityLinks || permanentQualityLinks,
             headers: asResult.headers,
             expiresAt,
             cachedAt: now,
             qualities: qualList,
             qualityLinks: permanentQualityLinks,
+            ...(proxiedVideoSources ? { videoSources: proxiedVideoSources } : {}),
+            isDirectVideo: isDirectMp4,
+            kind: isDirectMp4 ? "mp4" : "hls",
             downloadQualities,
             audioTracks: asResult.audioTracks,
             duration: finalDuration
@@ -4207,10 +5743,14 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
           res.json({
             ok: true,
             m3u8Url: proxiedMaster,
+            streamUrl: proxiedMaster,
             rawM3u8Url: asResult.m3u8Url,
+            kind: isDirectMp4 ? "mp4" : "hls",
+            isDirectVideo: isDirectMp4,
             qualities: qualList,
             qualityLinks: permanentQualityLinks,
-            rawQualityLinks: permanentQualityLinks,
+            rawQualityLinks: asResult.rawQualityLinks || permanentQualityLinks,
+            ...(proxiedVideoSources ? { videoSources: proxiedVideoSources } : {}),
             downloadQualities,
             audioTracks: asResult.audioTracks,
             duration: finalDuration,
@@ -4319,6 +5859,157 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
           });
           return;
         }
+      }
+
+      // ====================================================================
+      // 🌀 DEDICATED TOONPLAY TRI-ENGINE FAST PATH (Server 7)
+      // ====================================================================
+      if (explicitProvider === "TOONPLAY" || isToonPlayUrl(trimmedUrl)) {
+        const host = req.get("host") || "localhost:3000";
+        const reqOrigin = String(req.headers.origin || "");
+        const isExternalCrossOrigin = Boolean(reqOrigin && !reqOrigin.includes(host) && host.includes("hf.space"));
+        const serverOrigin = isExternalCrossOrigin ? `https://${host}` : "";
+
+        const tpResult = await extractToonPlayStream(trimmedUrl, serverOrigin, reqAllowHevc, requestedDuration);
+        if (tpResult.success && tpResult.streamUrl) {
+          const ttlMs = 25 * 60 * 1000;
+          const expiresAt = now + ttlMs;
+          const qualList = Object.keys(tpResult.qualityLinks);
+          streamExtractionCache.set(cacheKey, {
+            m3u8Url: tpResult.streamUrl,
+            rawM3u8Url: tpResult.rawStreamUrl || tpResult.streamUrl,
+            rawQualityLinks: tpResult.rawQualityLinks,
+            expiresAt,
+            cachedAt: now,
+            qualities: qualList,
+            qualityLinks: tpResult.qualityLinks,
+            videoSources: tpResult.videoSources,
+            downloadQualities: tpResult.downloadQualities,
+            audioTracks: tpResult.audioTracks,
+            subtitles: tpResult.subtitles,
+            isToonPlay: true,
+            toonPlayEngine: tpResult.toonPlayEngine,
+            isDirectVideo: tpResult.isDirectMp4,
+            kind: tpResult.kind,
+            subServer: tpResult.subServer,
+            provider: "TOONPLAY",
+            format: tpResult.kind === "mp4" ? "mp4" : tpResult.kind === "dash" ? "dash" : "m3u8"
+          } as any);
+
+          res.status(200).json({
+            ok: true,
+            success: true,
+            url: tpResult.streamUrl,
+            streamUrl: tpResult.streamUrl,
+            m3u8Url: tpResult.streamUrl,
+            rawM3u8Url: tpResult.rawStreamUrl || tpResult.streamUrl,
+            rawUrl: trimmedUrl,
+            isToonPlay: true,
+            toonPlayEngine: tpResult.toonPlayEngine,
+            subServer: tpResult.subServer,
+            kind: tpResult.kind,
+            isDirectVideo: tpResult.isDirectMp4,
+            isHls: tpResult.kind === "hls",
+            format: tpResult.kind === "mp4" ? "mp4" : tpResult.kind === "dash" ? "dash" : "m3u8",
+            qualities: qualList,
+            qualityLinks: tpResult.qualityLinks,
+            rawQualityLinks: tpResult.rawQualityLinks,
+            videoSources: tpResult.videoSources,
+            downloadQualities: tpResult.downloadQualities,
+            audioTracks: tpResult.audioTracks,
+            subtitles: tpResult.subtitles,
+            duration: tpResult.duration,
+            provider: "TOONPLAY",
+            cached: false,
+            expiresAt,
+            remainingSeconds: Math.round(ttlMs / 1000)
+          });
+          return;
+        }
+        res.status(200).json({
+          ok: false,
+          success: false,
+          error: tpResult.error || "ToonPlay extraction failed",
+          provider: "TOONPLAY"
+        });
+        return;
+      }
+
+      // ====================================================================
+      // ⚡ DEDICATED 7REELS HYBRID FAST PATH (Server 6)
+      // ====================================================================
+      if (explicitProvider === "SEVENREELS" || explicitProvider === "7REELS" || isSevenReelsUrl(trimmedUrl)) {
+        const host = req.get("host") || "localhost:3000";
+        const reqOrigin = String(req.headers.origin || "");
+        const isExternalCrossOrigin = Boolean(reqOrigin && !reqOrigin.includes(host) && host.includes("hf.space"));
+        const serverOrigin = isExternalCrossOrigin ? `https://${host}` : "";
+
+        const srResult = await extractSevenReelsStream(
+          trimmedUrl,
+          serverOrigin,
+          reqAllowHevc,
+          requestedDuration,
+          skipSubPlaylistProbe
+        );
+        if (srResult.success && srResult.streamUrl) {
+          const ttlMs = 25 * 60 * 1000;
+          const expiresAt = now + ttlMs;
+          const qualList = Object.keys(srResult.qualityLinks);
+          streamExtractionCache.set(cacheKey, {
+            m3u8Url: srResult.streamUrl,
+            rawM3u8Url: srResult.rawStreamUrl || srResult.streamUrl,
+            rawQualityLinks: srResult.rawQualityLinks || srResult.qualityLinks,
+            expiresAt,
+            cachedAt: now,
+            qualities: qualList,
+            qualityLinks: srResult.qualityLinks,
+            videoSources: srResult.videoSources,
+            downloadQualities: srResult.downloadQualities,
+            audioTracks: srResult.audioTracks,
+            subtitles: srResult.subtitles || [],
+            isSevenReels: true,
+            isDirectVideo: srResult.isDirectMp4,
+            kind: srResult.kind,
+            subServer: srResult.subServer,
+            provider: "SEVENREELS",
+            format: srResult.kind === "mp4" ? "mp4" : "m3u8"
+          } as any);
+
+          res.status(200).json({
+            ok: true,
+            success: true,
+            url: srResult.streamUrl,
+            streamUrl: srResult.streamUrl,
+            m3u8Url: srResult.streamUrl,
+            rawM3u8Url: srResult.rawStreamUrl || srResult.streamUrl,
+            rawUrl: trimmedUrl,
+            isSevenReels: true,
+            subServer: srResult.subServer,
+            kind: srResult.kind,
+            isDirectVideo: srResult.isDirectMp4,
+            isHls: !srResult.isDirectMp4,
+            format: srResult.kind === "mp4" ? "mp4" : "m3u8",
+            qualities: qualList,
+            qualityLinks: srResult.qualityLinks,
+            rawQualityLinks: srResult.rawQualityLinks || srResult.qualityLinks,
+            videoSources: srResult.videoSources,
+            downloadQualities: srResult.downloadQualities,
+            audioTracks: srResult.audioTracks,
+            subtitles: srResult.subtitles || [],
+            provider: "SEVENREELS",
+            cached: false,
+            expiresAt,
+            remainingSeconds: Math.round(ttlMs / 1000)
+          });
+          return;
+        }
+        res.status(200).json({
+          ok: false,
+          success: false,
+          error: srResult.error || "7Reels extraction failed",
+          provider: "SEVENREELS"
+        });
+        return;
       }
 
       // ====================================================================
@@ -4778,34 +6469,14 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
                 qualityEntries.push({ label: "720p", src: txResult.streamUrl });
               }
 
-              // Fast parallel 1-byte Range probe for each discrete quality
+              // Fast parallel 1-byte Range probe (reusing extractToonixStream probedSizes when already verified)
               await Promise.all(
                 qualityEntries.map(async ({ label, src }) => {
-                  let sizeBytes = 0;
-                  let sizeMb = 0;
-                  try {
-                    const probeResp = await fetch(src, {
-                      method: "GET",
-                      headers: {
-                        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-                        "Referer": "https://toonix.bond/",
-                        "Range": "bytes=0-0"
-                      },
-                      signal: AbortSignal.timeout(4500)
-                    });
-                    const cr = probeResp.headers.get("content-range") || "";
-                    const match = cr.match(/\/(\d+)\s*$/);
-                    if (match && match[1]) {
-                      sizeBytes = parseInt(match[1], 10) || 0;
-                    } else {
-                      sizeBytes = parseInt(probeResp.headers.get("content-length") || "0", 10) || 0;
-                    }
-                    if (sizeBytes > 0) {
-                      sizeMb = Math.max(1, Math.round(sizeBytes / (1024 * 1024)));
-                    }
-                  } catch (pErr) {
-                    console.warn(`[Toonix] Range probe note for ${label}:`, pErr);
+                  let sizeBytes = txResult.probedSizes?.[label] || 0;
+                  if (sizeBytes <= 0) {
+                    sizeBytes = await probeToonixDirectMp4(src);
                   }
+                  const sizeMb = sizeBytes > 0 ? Math.max(1, Math.round(sizeBytes / (1024 * 1024))) : 0;
 
                   const proxiedQualityUrl = `${serverOrigin}/proxy/segment?url=${encodeURIComponent(src)}${refParam}`;
                   permanentQualityLinks[label] = proxiedQualityUrl;
@@ -4818,12 +6489,24 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
                     format: "mp4"
                   });
 
-                  if (src === txResult.streamUrl || !primarySizeBytes) {
+                  if (sizeBytes > 0 && (src === txResult.streamUrl || !primarySizeBytes)) {
                     primarySizeBytes = sizeBytes;
                     primarySizeMb = sizeMb;
                   }
                 })
               );
+
+              // Exclude dead (410/timeout, sizeBytes === 0) qualities whenever at least one working MP4 quality succeeded
+              const workingDl = dlQualities.filter(q => q.sizeBytes > 0);
+              if (workingDl.length > 0 && workingDl.length < dlQualities.length) {
+                for (const deadQ of dlQualities) {
+                  if (deadQ.sizeBytes <= 0) {
+                    delete permanentQualityLinks[deadQ.id];
+                  }
+                }
+                dlQualities.length = 0;
+                dlQualities.push(...workingDl);
+              }
 
               const parseH = (q: string) => parseInt(q.replace(/[^0-9]/g, ""), 10) || 0;
               dlQualities.sort((a, b) => parseH(b.id) - parseH(a.id));
@@ -5581,8 +7264,54 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     res.json({ ok: true, success: true, baseDomain: globalGhostFlixBaseDomain, domain: globalGhostFlixBaseDomain });
   });
 
+  // ⚡ 7Reels Dynamic Base Domain & Live Server Status API (Server 6)
+  app.get(["/api/sevenreels-domain", "/sevenreels-domain"], (_req: any, res: any) => {
+    res.json({ ok: true, success: true, baseDomain: globalSevenReelsBaseDomain, domain: globalSevenReelsBaseDomain });
+  });
+  app.post(["/api/sevenreels-domain", "/sevenreels-domain"], (req: any, res: any) => {
+    const newDomain = req.body?.baseDomain || req.body?.domain;
+    if (newDomain && typeof newDomain === "string" && newDomain.trim()) {
+      let clean = newDomain.trim();
+      if (!clean.startsWith("http://") && !clean.startsWith("https://")) clean = "https://" + clean;
+      globalSevenReelsBaseDomain = clean.replace(/\/+$/, "");
+      console.log(`[7Reels Config] Updated base domain to: ${globalSevenReelsBaseDomain}`);
+    }
+    res.json({ ok: true, success: true, baseDomain: globalSevenReelsBaseDomain, domain: globalSevenReelsBaseDomain });
+  });
+  app.get(["/api/sevenreels-status", "/sevenreels-status"], async (req: any, res: any) => {
+    try {
+      const base = (globalSevenReelsBaseDomain || "https://7reels.cc").replace(/\/+$/, "");
+      const force = req.query?.force === "1";
+      const stRes = await fetchUpstreamWithRetry(
+        `${base}/api/server-status${force ? "?force=1" : ""}`,
+        { headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", "Referer": `${base}/` } },
+        { timeoutMs: 8000, maxRetries: 1, label: "7Reels server status" }
+      );
+      const data = stRes.ok ? await stRes.json().catch(() => ({ servers: {} })) : { servers: {} };
+      res.json({ ok: true, success: true, servers: data?.servers || data || {} });
+    } catch (e: any) {
+      res.json({ ok: false, success: false, servers: {}, error: e?.message || "Status probe failed" });
+    }
+  });
+
+  // 🌀 ToonPlay Dynamic Base Domain API (Server 7)
+  app.get(["/api/toonplay-domain", "/toonplay-domain"], (_req: any, res: any) => {
+    res.json({ ok: true, success: true, baseDomain: globalToonPlayBaseDomain, domain: globalToonPlayBaseDomain });
+  });
+  app.post(["/api/toonplay-domain", "/toonplay-domain"], (req: any, res: any) => {
+    const newDomain = req.body?.baseDomain || req.body?.domain;
+    if (newDomain && typeof newDomain === "string" && newDomain.trim()) {
+      let clean = newDomain.trim();
+      if (!clean.startsWith("http://") && !clean.startsWith("https://")) clean = "https://" + clean;
+      globalToonPlayBaseDomain = clean.replace(/\/+$/, "");
+      console.log(`[ToonPlay Config] Updated base domain to: ${globalToonPlayBaseDomain}`);
+    }
+    res.json({ ok: true, success: true, baseDomain: globalToonPlayBaseDomain, domain: globalToonPlayBaseDomain });
+  });
+
   // ⚡ High-Performance Local Persistent Database Cache Endpoints (Zero Firebase Quota Burn)
   const dbCacheFilePath = path.join(process.cwd(), "public", "server_db_cache.json");
+  const distDbCacheFilePath = path.join(process.cwd(), "dist", "server_db_cache.json");
   let memoryDbCache: any = null;
 
   function getLocalDbCache() {
@@ -5604,21 +7333,32 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
   function saveLocalDbCache(updatedCache: any) {
     try {
       memoryDbCache = updatedCache;
-      fs.writeFileSync(dbCacheFilePath, JSON.stringify(updatedCache, null, 2), "utf8");
+      const serialized = JSON.stringify(updatedCache, null, 2);
+      fs.writeFileSync(dbCacheFilePath, serialized, "utf8");
+      if (fs.existsSync(path.dirname(distDbCacheFilePath))) {
+        fs.writeFileSync(distDbCacheFilePath, serialized, "utf8");
+      }
     } catch (e: any) {
       console.warn("[DbCache] Error persisting local cache file:", e.message);
     }
   }
 
+  app.get("/server_db_cache.json", (_req: any, res: any) => {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    res.json(getLocalDbCache());
+  });
+
   app.get(["/api/db-cache", "/db-cache"], (_req: any, res: any) => {
+    res.setHeader("Cache-Control", "no-store");
     res.json({ ok: true, data: getLocalDbCache() });
   });
 
   app.get(["/api/db-cache/:collection", "/db-cache/:collection"], (req: any, res: any) => {
+    res.setHeader("Cache-Control", "no-store");
     const col = req.params.collection;
     const cache = getLocalDbCache();
     if (col === "content") {
-      return res.json({ ok: true, data: cache.content || [] });
+      return res.json({ ok: true, data: cache.content || [], deletedContentIds: cache.deletedContentIds || {} });
     }
     if (col === "heroBanners") {
       return res.json({ ok: true, data: cache.heroBanners || [] });
@@ -5635,30 +7375,84 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
     res.json({ ok: true, data: cache[col] || null });
   });
 
+  const bumpCacheSyncManifest = (cache: any, area: string, nowIso: string) => {
+    const raw = String(cache.syncVersion || cache.syncManifest?.syncVersion || "2.6.0").trim().replace(/^v/i, "");
+    const parts = raw.split(".").map((n: string) => Number(n.replace(/[^0-9]/g, "")) || 0);
+    if (parts.length < 4) {
+      while (parts.length < 3) parts.push(0);
+      parts.push(1);
+    } else {
+      parts[parts.length - 1] += 1;
+    }
+    const nextVer = parts.join(".");
+    cache.syncVersion = nextVer;
+    if (!cache.syncManifest || typeof cache.syncManifest !== "object") cache.syncManifest = {};
+    cache.syncManifest.syncVersion = nextVer;
+    cache.syncManifest.updatedAt = nowIso;
+    cache.syncManifest.catalogIndex = cache.catalogIndex || {};
+    cache.syncManifest.catalogNames = cache.catalogNames || {};
+    cache.syncManifest.deletedContentIds = cache.deletedContentIds || {};
+    const areaKeyMap: Record<string, string> = {
+      heroBanners: "bannersVersion",
+      categories: "categoriesVersion",
+      screens_rows: "rowsVersion",
+      screens_categories: "screensCatsVersion",
+      search: "searchVersion",
+      event_banners: "eventsVersion",
+    };
+    if (areaKeyMap[area]) {
+      const k = areaKeyMap[area];
+      cache.syncManifest[k] = (Number(cache.syncManifest[k] || 0) || 0) + 1;
+    } else if (area === "content") {
+      cache.syncManifest.contentVersion = (Number(cache.syncManifest.contentVersion || 0) || 0) + 1;
+      cache.syncManifest.lastContentUpdatedAt = nowIso;
+    }
+    cache.syncManifest.lastSyncSummary = `v${nextVer}: ${area}`;
+  };
+
   app.post(["/api/db-cache/:collection", "/db-cache/:collection"], (req: any, res: any) => {
     const col = req.params.collection;
     const payload = req.body || {};
     const cache = getLocalDbCache();
+    const nowIso = new Date().toISOString();
 
     if (col === "content") {
       const existing: any[] = Array.isArray(cache.content) ? cache.content : [];
+      if (!cache.catalogIndex || typeof cache.catalogIndex !== "object") cache.catalogIndex = {};
+      if (!cache.catalogNames || typeof cache.catalogNames !== "object") cache.catalogNames = {};
+      if (!cache.deletedContentIds || typeof cache.deletedContentIds !== "object") cache.deletedContentIds = {};
+      const upsertOne = (newItem: any) => {
+        if (!newItem || !newItem.id) return;
+        const cleanItem = { ...newItem };
+        const id = String(cleanItem.id);
+        delete cache.deletedContentIds[id];
+        cache.catalogIndex[id] = String(cleanItem.updatedAt || cleanItem.createdAt || nowIso);
+        if (cleanItem.title) cache.catalogNames[id] = String(cleanItem.title);
+        const idx = existing.findIndex((x) => x.id === id);
+        if (idx >= 0) existing[idx] = { ...existing[idx], ...cleanItem };
+        else existing.unshift(cleanItem);
+      };
       if (Array.isArray(payload.items)) {
-        payload.items.forEach((newItem: any) => {
-          if (!newItem || !newItem.id) return;
-          const idx = existing.findIndex((x) => x.id === newItem.id);
-          if (idx >= 0) existing[idx] = { ...existing[idx], ...newItem };
-          else existing.unshift(newItem);
-        });
+        payload.items.forEach(upsertOne);
       } else if (payload.item && payload.item.id) {
-        const newItem = payload.item;
-        const idx = existing.findIndex((x) => x.id === newItem.id);
-        if (idx >= 0) existing[idx] = { ...existing[idx], ...newItem };
-        else existing.unshift(newItem);
+        upsertOne(payload.item);
       }
-      cache.content = existing;
-      cache.updatedAt = new Date().toISOString();
+      if (Array.isArray(payload.deleteIds)) {
+        const delSet = new Set(payload.deleteIds.map((x: any) => String(x || "")).filter(Boolean));
+        cache.content = existing.filter((x) => !delSet.has(String(x?.id || "")));
+        delSet.forEach((id) => {
+          delete cache.catalogIndex[id];
+          delete cache.catalogNames[id];
+          cache.deletedContentIds[id] = nowIso;
+        });
+      } else {
+        cache.content = existing;
+      }
+      cache.updatedAt = nowIso;
+      cache.snapshotUpdatedAt = nowIso;
+      bumpCacheSyncManifest(cache, "content", nowIso);
       saveLocalDbCache(cache);
-      return res.json({ ok: true, count: existing.length });
+      return res.json({ ok: true, count: cache.content.length, syncVersion: cache.syncVersion });
     }
 
     if (col === "heroBanners") {
@@ -5671,19 +7465,45 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
         else existing.push(payload.banner);
         cache.heroBanners = existing;
       }
-      cache.updatedAt = new Date().toISOString();
+      cache.updatedAt = nowIso;
+      bumpCacheSyncManifest(cache, "heroBanners", nowIso);
       saveLocalDbCache(cache);
-      return res.json({ ok: true });
+      return res.json({ ok: true, syncVersion: cache.syncVersion });
     }
 
     if (payload.data !== undefined) {
       cache[col] = payload.data;
-      cache.updatedAt = new Date().toISOString();
+      cache.updatedAt = nowIso;
+      bumpCacheSyncManifest(cache, col, nowIso);
       saveLocalDbCache(cache);
-      return res.json({ ok: true });
+      return res.json({ ok: true, syncVersion: cache.syncVersion });
     }
 
     res.json({ ok: true, message: "No data payload matched" });
+  });
+
+  app.delete(["/api/db-cache/content/:id", "/db-cache/content/:id"], (req: any, res: any) => {
+    const id = String(req.params.id || "").trim();
+    if (!id) return res.status(400).json({ ok: false, error: "Missing content id" });
+    const cache = getLocalDbCache();
+    const nowIso = new Date().toISOString();
+    const existing: any[] = Array.isArray(cache.content) ? cache.content : [];
+    cache.content = existing.filter((x) => String(x?.id || "") !== id);
+    if (cache.catalogIndex && typeof cache.catalogIndex === "object") {
+      delete cache.catalogIndex[id];
+    }
+    if (cache.catalogNames && typeof cache.catalogNames === "object") {
+      delete cache.catalogNames[id];
+    }
+    if (!cache.deletedContentIds || typeof cache.deletedContentIds !== "object") {
+      cache.deletedContentIds = {};
+    }
+    cache.deletedContentIds[id] = nowIso;
+    cache.updatedAt = nowIso;
+    cache.snapshotUpdatedAt = nowIso;
+    bumpCacheSyncManifest(cache, "content", nowIso);
+    saveLocalDbCache(cache);
+    return res.json({ ok: true, count: cache.content.length, syncVersion: cache.syncVersion });
   });
 
   // Real offline media download stream endpoint (converts HLS to MP4 stream on the fly via ffmpeg -c copy)
@@ -5882,10 +7702,135 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
   app.get(["/api/download-media", "/api/download-stream"], handleDownloadMedia);
   app.post(["/api/download-media", "/api/download-stream"], handleDownloadMedia);
 
+  function isOriginBlockedCdnHost(targetUrl: string): boolean {
+    try {
+      const h = new URL(targetUrl).hostname.toLowerCase();
+      return h.includes("as-cdn") || h.includes("zn-grid") || h.includes("ravok.buzz") || h.includes("sssrr.org");
+    } catch {
+      const l = targetUrl.toLowerCase();
+      return l.includes("as-cdn") || l.includes("zn-grid") || l.includes("ravok.buzz") || l.includes("sssrr.org");
+    }
+  }
+
+  function resolveMediaReferer(targetUrl: string, explicitReferer: string = ""): string {
+    const trimmed = explicitReferer.trim();
+    if (trimmed) return trimmed;
+    try {
+      const u = new URL(targetUrl);
+      const h = u.hostname.toLowerCase();
+      if (h.includes("sprintcdn") || h.includes("owphbf") || h.includes("r66nv9ed") || h.includes("filemoon") || h.includes("byse") || h.includes("n1mwq")) {
+        return "https://byseraguci.com/";
+      }
+      if (h.includes("voe")) return "https://voe.sx/";
+      if (h.includes("sssrr.org") || h.includes("abyssplayer")) return "https://player.abyssplayer.com/";
+      if (h.includes("ravok") || h.includes("as-cdn") || h.includes("animesalt")) return "https://animesalt.cx/";
+      if (h.includes("play.zephyrix.org") || h.includes("zephyrix.org") || h.includes("zn-grid") || h.includes("watchanimeworld")) {
+        return "https://play.zephyrix.org/";
+      }
+      if (h.includes("7reels")) return "https://7reels.cc/";
+      if (h.includes("vidrock") || h.includes("hscow.com") || h.includes("vercetti.org") || h.includes("fcxmb.com")) return "https://vidrock.net/";
+      if (h.includes("vidy.st") || h.includes("goldenkite.top") || h.includes("darkisland.top") || h.includes("limesail.top") || h.includes("videasy")) {
+        return "https://player.videasy.net/";
+      }
+      if (h.includes("vidlink.pro") || h.includes("flooderrr.store")) return "https://vidlink.pro/";
+      if (h.includes("vidfast.vc")) return "https://vidfast.vc/";
+      if (h.includes("vidup.to")) return "https://vidup.to/";
+      if (h.includes("vidzee.wtf")) return "https://vidzee.wtf/";
+      if (h.includes("vidreal.cc") || h.includes("vidsrc.mov")) return "https://vidreal.cc/";
+      if (h.includes("vidnest.fun") || h.includes("animanga.fun")) return "https://vidnest.fun/";
+      if (h.includes("vidcore.net")) return "https://vidcore.net/";
+      if (h.includes("strigil.cc")) return "https://strigil.cc/";
+      if (h.includes("toonplay") || h.includes("streamindia.co.in")) return "https://toonplay.in/";
+      if (h.includes("flixcloud.cc")) return "https://flixcloud.cc/";
+      if (h.includes("rousav.tech") || h.includes("vidbolt.xyz") || h.includes("vidbolt.st") || h.includes("redflix") || h.includes("ghostflix") || h.includes("hakunaymatata")) {
+        return "https://vidbolt.st/";
+      }
+      if (h.includes("toonix") || h.includes("workers.dev") || h.includes("media.toonix.bond") || h.includes("hlsfast") || h.includes("groovy.monster")) {
+        return "https://toonix.bond/";
+      }
+      if (h.includes("megaplay") || h.includes("nexabloom") || h.includes("distantdaydreams") || h.includes("emeralddrift")) {
+        return "https://megaplay.buzz/";
+      }
+      return `${u.origin}/`;
+    } catch {
+      return "https://byseraguci.com/";
+    }
+  }
+
+  function buildUpstreamMediaHeaders(targetUrl: string, referer: string, extra?: Record<string, string>): Record<string, string> {
+    const out: Record<string, string> = {
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+      ...(referer ? { "Referer": referer } : {}),
+      "Accept": "*/*"
+    };
+    if (referer && !isOriginBlockedCdnHost(targetUrl)) {
+      try {
+        out["Origin"] = new URL(referer).origin;
+      } catch {}
+    }
+    if (extra) {
+      Object.assign(out, extra);
+    }
+    return out;
+  }
+
+  function unwrapDisguisedMediaChunk(targetUrl: string, buffer: Buffer): { buffer: Buffer; contentType: string | null } {
+    if (buffer.length <= 16) return { buffer, contentType: null };
+    const headText = buffer.subarray(0, 128).toString("utf8").replace(/^\uFEFF/, "").trimStart();
+    if (headText.startsWith("WEBVTT") || targetUrl.toLowerCase().includes(".vtt")) {
+      return { buffer, contentType: "text/vtt; charset=utf-8" };
+    }
+    if (targetUrl.toLowerCase().includes(".srt") || /^\d+\s*\r?\n\d{2}:\d{2}:\d{2},\d{3}\s+-->/.test(headText)) {
+      const srtText = buffer.toString("utf8").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
+      const vttBody = srtText.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, "$1.$2");
+      return { buffer: Buffer.from(`WEBVTT\n\n${vttBody}`, "utf8"), contentType: "text/vtt; charset=utf-8" };
+    }
+    const isPng = buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4E && buffer[3] === 0x47;
+    const isJpeg = buffer[0] === 0xFF && buffer[1] === 0xD8 && buffer[2] === 0xFF;
+    const lowerUrl = targetUrl.toLowerCase();
+    const isDisguisedHost =
+      !lowerUrl.includes("toonix") &&
+      !lowerUrl.includes("workers.dev") &&
+      !lowerUrl.includes("hakunaymatata") &&
+      (lowerUrl.includes("vidbolt.xyz") ||
+        lowerUrl.includes("rousav.tech") ||
+        lowerUrl.includes("vercetti.org") ||
+        lowerUrl.includes("hscow.com") ||
+        lowerUrl.includes("fcxmb.com") ||
+        lowerUrl.includes("/s/") ||
+        lowerUrl.includes("/seg/"));
+
+    if (isPng || isJpeg || isDisguisedHost) {
+      const tsLimit = Math.min(buffer.length, 8192);
+      for (let i = 0; i < tsLimit - 377; i++) {
+        if (buffer[i] === 0x47 && buffer[i + 188] === 0x47 && buffer[i + 376] === 0x47) {
+          return { buffer: i === 0 ? buffer : buffer.subarray(i), contentType: "video/mp2t" };
+        }
+      }
+      const fmp4Limit = Math.min(buffer.length, 4096);
+      for (let i = 4; i < fmp4Limit - 4; i++) {
+        const tag = buffer.toString("ascii", i, i + 4);
+        if (tag === "ftyp" || tag === "styp" || tag === "moof") {
+          const boxSize = buffer.readUInt32BE(i - 4);
+          if (boxSize >= 8 && boxSize <= 65536) {
+            return { buffer: buffer.subarray(i - 4), contentType: "video/mp4" };
+          }
+        }
+      }
+      if (isDisguisedHost && buffer.length > 64 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[64] === 0x47) {
+        return { buffer: buffer.subarray(64), contentType: "video/mp2t" };
+      }
+    }
+    return { buffer, contentType: null };
+  }
+
   // Dedicated Filemoon / Byse / HLS Playlist Proxy & Rewriter
   const handleProxyM3u8 = async (req: any, res: any) => {
     try {
-      const targetUrl = (req.query.url as string || "").trim();
+      let targetUrl = (req.query.url as string || "").trim();
+      if (!targetUrl && req.query.host && req.query.path) {
+        targetUrl = `https://moviebox.streamindia.co.in${req.originalUrl}`;
+      }
       if (!targetUrl || (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://"))) {
         res.status(400).send("#EXTM3U\n# Missing or invalid url");
         return;
@@ -5896,51 +7841,9 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       const isExternalCrossOrigin = Boolean(reqOrigin && !reqOrigin.includes(host) && host.includes("hf.space"));
       const serverOrigin = isExternalCrossOrigin ? `https://${host}` : "";
 
-      let referer = (req.query.referer as string || "").trim();
-      if (!referer) {
-        try {
-          const u = new URL(targetUrl);
-          const h = u.hostname.toLowerCase();
-          if (h.includes("sprintcdn") || h.includes("owphbf") || h.includes("r66nv9ed") || h.includes("filemoon") || h.includes("byse") || h.includes("n1mwq")) {
-            referer = "https://byseraguci.com/";
-          } else if (h.includes("voe")) {
-            referer = "https://voe.sx/";
-          } else if (h.includes("ravok") || h.includes("as-cdn") || h.includes("animesalt")) {
-            referer = "https://animesalt.cx/";
-          } else if (h.includes("play.zephyrix.org") || h.includes("zephyrix.org") || h.includes("zn-grid") || h.includes("watchanimeworld")) {
-            referer = "https://play.zephyrix.org/";
-          } else if (
-            h.includes("rousav.tech") ||
-            h.includes("vidbolt.xyz") ||
-            h.includes("vidbolt.st") ||
-            h.includes("redflix") ||
-            h.includes("ghostflix") ||
-            h.includes("hakunaymatata")
-          ) {
-            referer = "https://vidbolt.st/";
-          } else if (h.includes("toonix") || h.includes("workers.dev") || h.includes("media.toonix.bond") || h.includes("hlsfast")) {
-            referer = "https://toonix.bond/";
-          } else if (h.includes("megaplay") || h.includes("nexabloom") || h.includes("distantdaydreams") || h.includes("emeralddrift")) {
-            referer = "https://megaplay.buzz/";
-          } else {
-            referer = `${u.origin}/`;
-          }
-        } catch {
-          referer = "https://byseraguci.com/";
-        }
-      }
-      let originHeader = "";
-      try {
-        originHeader = new URL(referer).origin;
-      } catch {}
-
+      const referer = resolveMediaReferer(targetUrl, String(req.query.referer || ""));
       const upstream = await resilientFetchSprintCdn(targetUrl, {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-          "Referer": referer,
-          ...(originHeader ? { "Origin": originHeader } : {}),
-          "Accept": "*/*"
-        }
+        headers: buildUpstreamMediaHeaders(targetUrl, referer)
       });
 
       if (!upstream.ok) {
@@ -5961,6 +7864,50 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
         return res.status(502).send("Upstream returned non-M3U8 payload");
       }
       let rawLines = text.split("\n");
+      const allowHevcProxy = req.query.allowHevc === "1" || req.query.hevc === "1";
+      if (!allowHevcProxy && text.includes("#EXT-X-STREAM-INF:") && /hvc1|hev1/i.test(text)) {
+        let nonHevc = 0;
+        let hevc = 0;
+        for (let i = 0; i < rawLines.length; i++) {
+          const t = rawLines[i].trim();
+          if (t.startsWith("#EXT-X-STREAM-INF:")) {
+            let nextU = "";
+            for (let k = i + 1; k < rawLines.length; k++) {
+              const cand = rawLines[k].trim();
+              if (cand && !cand.startsWith("#")) {
+                nextU = cand;
+                break;
+              }
+            }
+            if (/hvc1|hev1/i.test(t) || /_hevc/i.test(nextU)) hevc++;
+            else nonHevc++;
+          }
+        }
+        if (hevc > 0 && nonHevc > 0) {
+          const kept: string[] = [];
+          for (let i = 0; i < rawLines.length; i++) {
+            const t = rawLines[i].trim();
+            if (t.startsWith("#EXT-X-STREAM-INF:")) {
+              let uriIdx = -1;
+              let nextU = "";
+              for (let k = i + 1; k < rawLines.length; k++) {
+                const cand = rawLines[k].trim();
+                if (cand && !cand.startsWith("#")) {
+                  uriIdx = k;
+                  nextU = cand;
+                  break;
+                }
+              }
+              if ((/hvc1|hev1/i.test(t) || /_hevc/i.test(nextU)) && uriIdx !== -1) {
+                i = uriIdx;
+                continue;
+              }
+            }
+            kept.push(rawLines[i]);
+          }
+          rawLines = kept;
+        }
+      }
 
       const lines = rawLines;
       const rewrittenLines: string[] = [];
@@ -6052,63 +7999,41 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
   // Dedicated TS Segment Proxy with Range Header & Resilient SprintCDN IP Failover
   const handleProxyTs = async (req: any, res: any) => {
     try {
-      const targetUrl = (req.query.url as string || "").trim();
+      let targetUrl = (req.query.url as string || "").trim();
+      if (!targetUrl && req.query.host && req.query.path) {
+        targetUrl = `https://moviebox.streamindia.co.in${req.originalUrl}`;
+      }
       if (!targetUrl || (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://"))) {
         res.status(400).json({ error: "Missing or invalid url parameter" });
         return;
       }
 
-      let referer = (req.query.referer as string || "").trim();
+      const referer = resolveMediaReferer(targetUrl, String(req.query.referer || ""));
       let isSprintHost = false;
-      let isVidBoltOrRedFlix = false;
+      let isDisguisedCdnSegment = false;
       try {
         const u = new URL(targetUrl);
         const h = u.hostname.toLowerCase();
         isSprintHost = h.includes("sprintcdn") || h.includes("owphbf") || h.includes("r66nv9ed");
-        isVidBoltOrRedFlix =
+        isDisguisedCdnSegment =
           h.includes("vidbolt.xyz") ||
           h.includes("vidbolt.st") ||
           h.includes("rousav.tech") ||
+          h.includes("vercetti.org") ||
+          h.includes("hscow.com") ||
+          h.includes("fcxmb.com") ||
           h.includes("redflix") ||
           h.includes("ghostflix") ||
-          targetUrl.includes("/s/");
-        if (!referer) {
-          if (isSprintHost || h.includes("filemoon") || h.includes("byse") || h.includes("n1mwq")) {
-            referer = "https://byseraguci.com/";
-          } else if (h.includes("voe")) {
-            referer = "https://voe.sx/";
-          } else if (h.includes("ravok") || h.includes("as-cdn") || h.includes("animesalt")) {
-            referer = "https://animesalt.cx/";
-          } else if (h.includes("play.zephyrix.org") || h.includes("zephyrix.org") || h.includes("zn-grid") || h.includes("watchanimeworld")) {
-            referer = "https://play.zephyrix.org/";
-          } else if (h.includes("rousav.tech") || h.includes("vidbolt.xyz") || h.includes("vidbolt.st") || h.includes("redflix") || h.includes("ghostflix") || h.includes("hakunaymatata")) {
-            referer = "https://vidbolt.st/";
-          } else if (h.includes("toonix") || h.includes("workers.dev") || h.includes("media.toonix.bond") || h.includes("hlsfast")) {
-            referer = "https://toonix.bond/";
-          } else if (h.includes("megaplay") || h.includes("nexabloom") || h.includes("distantdaydreams") || h.includes("emeralddrift")) {
-            referer = "https://megaplay.buzz/";
-          } else {
-            referer = `${u.origin}/`;
-          }
-        }
-      } catch {
-        if (!referer) referer = "https://byseraguci.com/";
-      }
-      let originHeader = "";
-      try {
-        originHeader = new URL(referer).origin;
+          h.includes("7reels") ||
+          targetUrl.includes("/s/") ||
+          targetUrl.includes("/seg/");
       } catch {}
 
-      const headers: Record<string, string> = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        "Referer": referer,
-        ...(originHeader ? { "Origin": originHeader } : {}),
-        "Accept": "*/*"
-      };
-
-      if (req.headers.range) {
-        headers["Range"] = req.headers.range;
-      }
+      const headers = buildUpstreamMediaHeaders(
+        targetUrl,
+        referer,
+        req.headers.range ? { "Range": req.headers.range } : undefined
+      );
 
       res.setHeader("Access-Control-Allow-Origin", "*");
       res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
@@ -6116,7 +8041,10 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       res.setHeader("Accept-Ranges", "bytes");
       res.setHeader("Cache-Control", "public, max-age=300");
 
+      const targetPathOnly = targetUrl.toLowerCase().split("?")[0];
+      const isFmp4Segment = targetPathOnly.endsWith(".m4s") || targetPathOnly.endsWith("init.mp4");
       const normalizeSegmentMime = (rawCt: string | null): string => {
+        if (isFmp4Segment) return "video/mp4";
         if (!rawCt) return "video/mp2t";
         const lowerCt = rawCt.toLowerCase();
         // Disguised HLS segments on SprintCDN / VOE / Filemoon / AnimeWorld often return image/jpeg, image/png, text/html, text/plain, javascript, or css
@@ -6155,14 +8083,44 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       const onReqCloseSeg = () => segHeaderCtrl.abort();
       req.on("close", onReqCloseSeg);
 
-      let upstream: Response;
-      try {
-        upstream = await fetch(targetUrl, {
-          headers,
-          signal: segHeaderCtrl.signal
-        });
-      } finally {
+      const isHydraxWorker = /^https:\/\/v\d+\.hlsfast[a-z]+\.workers\.dev\/hx\?/i.test(targetUrl);
+      let upstream: Response | null = null;
+      if (isHydraxWorker) {
+        const hydraxPool = [
+          "https://v1.hlsfastcdn.workers.dev",
+          "https://v2.hlsfastnet.workers.dev",
+          "https://v3.hlsfastio.workers.dev",
+          "https://v4.hlsfastedge.workers.dev",
+          "https://v5.hlsfastcore.workers.dev",
+          "https://v6.hlsfasthub.workers.dev"
+        ];
+        try {
+          const origU = new URL(targetUrl);
+          const candidates = Array.from(new Set([origU.origin, ...hydraxPool]));
+          for (const hostOrigin of candidates) {
+            const candUrl = `${hostOrigin}${origU.pathname}${origU.search}`;
+            try {
+              const candResp = await fetch(candUrl, { headers, signal: segHeaderCtrl.signal });
+              upstream = candResp;
+              if (candResp.ok) break;
+              try { await candResp.body?.cancel(); } catch {}
+            } catch {}
+          }
+        } catch {}
         clearTimeout(segHeaderTimer);
+        if (!upstream) {
+          res.status(502).send("Hydrax worker pool unreachable");
+          return;
+        }
+      } else {
+        try {
+          upstream = await fetch(targetUrl, {
+            headers,
+            signal: segHeaderCtrl.signal
+          });
+        } finally {
+          clearTimeout(segHeaderTimer);
+        }
       }
 
       res.setHeader("Content-Type", normalizeSegmentMime(upstream.headers.get("content-type")));
@@ -6174,8 +8132,15 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
       }
 
       res.status(upstream.status);
-      const isDisguisedVidboltSeg = targetUrl.toLowerCase().includes("vidbolt.xyz/s/");
-      if (!isDisguisedVidboltSeg && (targetUrl.includes("workers.dev/a/") || targetUrl.includes("media.toonix.bond/d?") || targetUrl.includes("workers.dev/hx") || targetUrl.includes(".mp4")) && upstream.body) {
+      const lowerTarget = targetUrl.toLowerCase();
+      const isDisguisedSegPath =
+        lowerTarget.includes("vidbolt.xyz/s/") ||
+        lowerTarget.includes("rousav.tech/s/") ||
+        lowerTarget.includes("vercetti.org/seg/") ||
+        lowerTarget.includes("hscow.com") ||
+        lowerTarget.includes("fcxmb.com");
+
+      if (upstream.ok && !isDisguisedSegPath && (targetUrl.includes("workers.dev/a/") || targetUrl.includes("media.toonix.bond/d?") || targetUrl.includes("workers.dev/hx") || targetUrl.includes(".mp4")) && upstream.body) {
         const isMp4 = targetUrl.includes("/hx") || targetUrl.includes(".mp4");
         res.setHeader("Content-Type", isMp4 ? "video/mp4" : "video/mp2t");
         const { Readable } = await import("stream");
@@ -6189,23 +8154,72 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
         return nodeStream.pipe(res);
       }
 
-      if (isVidBoltOrRedFlix && !targetUrl.toLowerCase().includes(".key")) {
+      const isSubtitleText = lowerTarget.includes(".vtt") || lowerTarget.includes(".srt");
+      if (isSubtitleText && !lowerTarget.includes(".key")) {
         const arrayBuf = await upstream.arrayBuffer();
-        let buffer = Buffer.from(arrayBuf);
-        const headText = buffer.subarray(0, 16).toString("utf8").trimStart();
-        if (headText.startsWith("WEBVTT") || targetUrl.toLowerCase().includes(".vtt")) {
-          res.setHeader("Content-Type", "text/vtt; charset=utf-8");
-          res.setHeader("Content-Length", String(buffer.length));
-          res.send(buffer);
+        const unwrapped = unwrapDisguisedMediaChunk(targetUrl, Buffer.from(arrayBuf));
+        res.setHeader("Content-Type", unwrapped.contentType || normalizeSegmentMime(upstream.headers.get("content-type")));
+        res.setHeader("Content-Length", String(unwrapped.buffer.length));
+        res.send(unwrapped.buffer);
+        return;
+      }
+
+      if ((isDisguisedCdnSegment || isDisguisedSegPath || lowerTarget.includes("as-cdn") || lowerTarget.includes("zn-grid")) && !lowerTarget.includes(".key") && upstream.body && upstream.ok) {
+        // Streaming zero-buffer disguised header unwrapper: inspect ONLY the first <= 8192 bytes then pipe full speed!
+        const reader = upstream.body.getReader();
+        let closed = false;
+        req.on("close", () => {
+          closed = true;
+          try { reader.cancel(); } catch {}
+        });
+
+        let headBuf = Buffer.alloc(0);
+        let streamDone = false;
+        while (headBuf.length < 8192 && !streamDone && !closed) {
+          const { done, value } = await reader.read();
+          if (done) {
+            streamDone = true;
+            break;
+          }
+          if (value && value.length > 0) {
+            headBuf = Buffer.concat([headBuf, Buffer.from(value)]);
+          }
+        }
+
+        const unwrapped = unwrapDisguisedMediaChunk(targetUrl, headBuf);
+        const strippedBytes = Math.max(0, headBuf.length - unwrapped.buffer.length);
+        res.setHeader("Content-Type", unwrapped.contentType || normalizeSegmentMime(upstream.headers.get("content-type")));
+        const origLen = Number(upstream.headers.get("content-length") || 0);
+        if (origLen > strippedBytes) {
+          res.setHeader("Content-Length", String(origLen - strippedBytes));
+        } else {
+          res.removeHeader("Content-Length");
+        }
+        res.status(upstream.status);
+
+        if (unwrapped.buffer.length > 0 && !closed) {
+          res.write(unwrapped.buffer);
+        }
+        if (streamDone) {
+          if (!res.writableEnded) res.end();
           return;
         }
-        // Strip 64-byte fake PNG header on VidBolt / Rousav MPEG-TS chunks
-        if (buffer.length > 64 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[64] === 0x47) {
-          buffer = buffer.subarray(64);
-        }
-        res.setHeader("Content-Type", "video/mp2t");
-        res.setHeader("Content-Length", String(buffer.length));
-        res.send(buffer);
+        (async () => {
+          try {
+            while (!closed) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (value && value.length > 0 && !closed) {
+                if (!res.write(Buffer.from(value))) {
+                  await new Promise<void>((r) => res.once("drain", r));
+                }
+              }
+            }
+          } catch {
+          } finally {
+            if (!res.writableEnded) res.end();
+          }
+        })();
         return;
       }
 
@@ -6245,12 +8259,14 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
   // Lightweight CORS proxy for HLS segments, playlists & media requests (streaming + Range + SprintCDN IPv4 racing)
   const handleLightProxy = async (req: any, res: any) => {
     try {
-      const targetUrl = (req.query.url as string || "").trim();
+      let targetUrl = (req.query.url as string || "").trim();
+      if (!targetUrl && req.query.host && req.query.path) {
+        targetUrl = `https://moviebox.streamindia.co.in${req.originalUrl}`;
+      }
       if (!targetUrl || (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://"))) {
         res.status(400).json({ error: "Missing or invalid url parameter" });
         return;
       }
-      let referer = (req.query.referer as string || "").trim();
       let isSprintHost = false;
       let isVidBoltOrRedFlix = false;
       try {
@@ -6258,34 +8274,11 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
         const h = u.hostname.toLowerCase();
         isSprintHost = h.includes("sprintcdn") || h.includes("owphbf") || h.includes("r66nv9ed");
         isVidBoltOrRedFlix = h.includes("vidbolt.xyz") || h.includes("rousav.tech") || h.includes("redflix") || targetUrl.includes("/s/");
-        if (!referer) {
-          if (isSprintHost || h.includes("filemoon") || h.includes("byse") || h.includes("n1mwq")) {
-            referer = "https://byseraguci.com/";
-          } else if (h.includes("voe")) {
-            referer = "https://voe.sx/";
-          } else if (isStreamtapeUrl(targetUrl)) {
-            referer = "https://streamtape.com/";
-          } else {
-            referer = `${u.origin}/`;
-          }
-        }
-      } catch {
-        if (!referer) referer = "https://byseraguci.com/";
-      }
-      let originHeader = "";
-      try {
-        originHeader = new URL(referer).origin;
       } catch {}
-
-      const headers: Record<string, string> = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        "Referer": referer,
-        ...(originHeader ? { "Origin": originHeader } : {}),
-        "Accept": "*/*"
-      };
-      if (req.headers.range) {
-        headers["Range"] = req.headers.range;
-      }
+      const effectiveReferer = resolveMediaReferer(targetUrl, String(req.query.referer || ""));
+      const headers = buildUpstreamMediaHeaders(targetUrl, effectiveReferer, {
+        ...(req.headers.range ? { "Range": req.headers.range } : {})
+      });
 
       res.setHeader("Access-Control-Allow-Origin", "*");
       res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
@@ -6368,50 +8361,21 @@ Always respond strictly with a valid JSON object matching this schema (do NOT wr
   // Streaming Direct MP4/MKV Proxy with HTTP 206 Range Seeking & Streamtape CDN Redirects (Zero whole-body timeout)
   const handleStreamProxy = async (req: any, res: any) => {
     try {
-      const targetUrl = (req.query.url as string || "").trim();
+      let targetUrl = (req.query.url as string || "").trim();
+      if (!targetUrl && req.query.host && req.query.path) {
+        targetUrl = `https://moviebox.streamindia.co.in${req.originalUrl}`;
+      }
       if (!targetUrl || (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://"))) {
         res.status(400).json({ error: "Missing or invalid url parameter" });
         return;
       }
 
-      let referer = (req.query.referer as string || "").trim();
-      if (!referer) {
-        if (isStreamtapeUrl(targetUrl)) {
-          referer = "https://streamtape.com/";
-        } else {
-          try {
-            const u = new URL(targetUrl);
-            const h = u.hostname.toLowerCase();
-            if (h.includes("sprintcdn") || h.includes("owphbf") || h.includes("r66nv9ed") || h.includes("filemoon") || h.includes("byse") || h.includes("n1mwq")) {
-              referer = "https://byseraguci.com/";
-            } else if (h.includes("voe")) {
-              referer = "https://voe.sx/";
-            } else if (h.includes("ghostflix") || h.includes("hakunaymatata") || h.includes("vidbolt") || h.includes("redflix") || h.includes("rousav")) {
-              referer = "https://vidbolt.st/";
-            } else {
-              referer = `${u.origin}/`;
-            }
-          } catch {
-            referer = "https://streamtape.com/";
-          }
-        }
-      }
-
-      let originHeader = "";
-      try {
-        originHeader = new URL(referer).origin;
-      } catch {}
-
-      const headers: Record<string, string> = {
+      const rawRef = (req.query.referer as string || "").trim();
+      const referer = rawRef || (isStreamtapeUrl(targetUrl) ? "https://streamtape.com/" : resolveMediaReferer(targetUrl));
+      const headers = buildUpstreamMediaHeaders(targetUrl, referer, {
         "User-Agent": defaultByseUa,
-        "Referer": referer,
-        ...(originHeader ? { "Origin": originHeader } : {}),
-        "Accept": "*/*"
-      };
-
-      if (req.headers.range) {
-        headers["Range"] = req.headers.range;
-      }
+        ...(req.headers.range ? { "Range": req.headers.range } : {})
+      });
 
       const fallbackUrl = (req.query.fallbackUrl as string || "").trim();
       const isHeadReq = req.method === "HEAD";
@@ -9137,6 +11101,10 @@ DO NOT stop after Season 1! Both Season 1 and Season 2 (and all requested season
   adminApp.get("/", serveAdminHtml);
   adminApp.get("/admin.html", serveAdminHtml);
   adminApp.get("/admin", serveAdminHtml);
+  adminApp.get("/server_db_cache.json", (_req: any, res: any) => {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    res.json(getLocalDbCache());
+  });
 
   // Serve static assets (favicon, images, fonts) from public and dist
   adminApp.use(express.static(path.join(process.cwd(), "public")));

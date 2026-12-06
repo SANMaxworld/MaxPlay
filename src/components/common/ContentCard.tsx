@@ -28,8 +28,16 @@ export const ContentCard: React.FC<ContentCardProps> = React.memo(({
 
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={() => {
         onPress?.(item);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onPress?.(item);
+        }
       }}
       className={`group relative cursor-pointer transition-transform duration-200 active:scale-95 touch-manipulation select-none rounded-lg overflow-hidden bg-[#161922] border border-white/5 shadow-md shadow-black/40 ${
         responsive ? 'flex flex-col w-full' : 'flex-shrink-0'

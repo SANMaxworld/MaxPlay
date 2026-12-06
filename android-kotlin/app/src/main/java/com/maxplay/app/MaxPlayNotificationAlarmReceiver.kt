@@ -17,7 +17,7 @@ class MaxPlayNotificationAlarmReceiver : BroadcastReceiver() {
         const val ACTION_CHECK = "com.maxplay.app.CHECK_NOTIFICATIONS"
         private const val ALARM_REQ_CODE = 202612
 
-        fun scheduleAlarm(context: Context) {
+        fun cancelAlarm(context: Context) {
             try {
                 val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
                 val intent = Intent(context, MaxPlayNotificationAlarmReceiver::class.java).apply {
@@ -29,31 +29,22 @@ class MaxPlayNotificationAlarmReceiver : BroadcastReceiver() {
                     PendingIntent.FLAG_UPDATE_CURRENT
                 }
                 val pi = PendingIntent.getBroadcast(context, ALARM_REQ_CODE, intent, flags)
-                val intervalMs = 15 * 60 * 1000L
-                val triggerAtMs = System.currentTimeMillis() + intervalMs
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
-                } else {
-                    am.setInexactRepeating(AlarmManager.RTC_WAKEUP, triggerAtMs, intervalMs, pi)
-                }
+                am.cancel(pi)
+                pi.cancel()
             } catch (_: Throwable) {}
+        }
+
+        fun scheduleAlarm(context: Context) {
+            // Disabled 15-minute AlarmManager poller to stop background Firestore quota burn.
+            cancelAlarm(context)
         }
     }
 
     override fun onReceive(context: Context, intent: Intent?) {
+        cancelAlarm(context)
         val action = intent?.action ?: return
-        when (action) {
-            Intent.ACTION_BOOT_COMPLETED,
-            Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                MaxPlayNotificationJobService.schedule(context)
-                scheduleAlarm(context)
-                MaxPlayNotificationJobService.checkAndDispatchNewMessages(context)
-            }
-            ACTION_CHECK -> {
-                MaxPlayNotificationJobService.checkAndDispatchNewMessages(context)
-                scheduleAlarm(context)
-            }
+        if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            MaxPlayNotificationJobService.schedule(context)
         }
     }
 }

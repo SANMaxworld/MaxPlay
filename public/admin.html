@@ -1475,7 +1475,7 @@
                   <button class="btn-primary" onclick="switchTab('hotscreens')" style="background:var(--bg-tertiary); border:1px solid rgba(255,255,255,0.1); color:#FFF; justify-content:flex-start; height:38px; font-size:12px;">
                      <i class="fa-solid fa-fire" style="color:var(--accent-amber); width:18px;"></i> Hot Screens & Networks
                   </button>
-                  <button class="btn-primary" onclick="switchTab('categories')" style="background:var(--bg-tertiary); border:1px solid rgba(255,255,255,0.1); color:#FFF; justify-content:flex-start; height:38px; font-size:12px;">
+                  <button class="btn-primary" onclick="switchTab('hotscreens')" style="background:var(--bg-tertiary); border:1px solid rgba(255,255,255,0.1); color:#FFF; justify-content:flex-start; height:38px; font-size:12px;">
                      <i class="fa-solid fa-layer-group" style="color:var(--accent-green); width:18px;"></i> Manage Categories
                   </button>
                   <button class="btn-primary" onclick="switchTab('users')" style="background:var(--bg-tertiary); border:1px solid rgba(255,255,255,0.1); color:#FFF; justify-content:flex-start; height:38px; font-size:12px;">
@@ -1525,6 +1525,9 @@
                   </button>
                 </div>
 
+                <button id="btn-sync-cloud-vault" type="button" class="btn-secondary" style="height:36px; padding:0 12px; font-size:12px;" onclick="window.loadContentList(true)" title="Force full cloud sync">
+                  <i class="fa-solid fa-arrows-rotate"></i> Sync Cloud
+                </button>
                 <button class="btn-primary" onclick="resetUploadForm(); switchTab('upload');">
                   <i class="fa-solid fa-plus"></i> Add New Media
                 </button>
@@ -1533,21 +1536,23 @@
 
             <!-- TABLE VIEW CONTAINER -->
             <div id="content-table-container" class="table-card" style="padding:0; border:none;">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Media</th>
-                    <th>Type</th>
-                    <th>Rating</th>
-                    <th>Year</th>
-                    <th>Home Screen Rows</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody id="content-table-body">
-                  <tr><td colspan="6" style="text-align:center; padding:40px; color:var(--text-tertiary);">Loading Content Library...</td></tr>
-                </tbody>
-              </table>
+              <div class="table-container" style="overflow-x:auto; width:100%;">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Media</th>
+                      <th>Type</th>
+                      <th>Rating</th>
+                      <th>Year</th>
+                      <th>Home Screen Rows</th>
+                      <th style="min-width:215px;">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody id="content-table-body">
+                    <tr><td colspan="6" style="text-align:center; padding:40px; color:var(--text-tertiary);">Loading Content Library...</td></tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
 
             <!-- GRID CARDS VIEW CONTAINER -->
@@ -1953,7 +1958,7 @@
                       <span id="redflix-mode-badge" style="font-size:10px; font-weight:800; text-transform:uppercase; padding:2px 8px; border-radius:10px; background:rgba(255,255,255,0.1); color:#aaa; letter-spacing:0.5px;">OFF</span>
                     </div>
                     <p style="font-size:12px; color:var(--text-secondary); margin:3px 0 0 0; line-height:1.4;">
-                      Dedicated 16-Track Multi-Audio Streaming Engine. Auto-derives index.m3u8 and exposes 16 discrete audio tracks.
+                      Dedicated Multi-Audio Streaming Engine (Auto-derives index.m3u8 & exposes verified audio tracks + Callisto MP4 matrix).
                     </p>
                   </div>
                 </div>
@@ -2131,6 +2136,124 @@
                 </div>
                 <input type="text" id="movie-ghostflix-url" class="input-control" placeholder="Paste Server 5 Watch URL (e.g. https://ghostflix.st/play?id=... or /movie/...)" style="font-family:monospace; font-size:12px; height:38px; border-color:rgba(167,139,250,0.4);">
                 <div id="movie-ghostflix-status" style="display:none; margin-top:10px;"></div>
+              </div>
+
+              <!-- ⚡ 7REELS SERVER 6 MODE TOGGLE BANNER, BASE DOMAIN & MOVIE CONTAINER -->
+              <div id="sevenreels-mode-box" style="background:linear-gradient(135deg, rgba(16,185,129,0.18), rgba(5,150,105,0.15)); border:1px solid rgba(52,211,153,0.45); border-radius:14px; padding:16px 20px; margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; box-shadow:0 4px 20px rgba(16,185,129,0.15);">
+                <div style="display:flex; align-items:center; gap:14px; flex:1; min-width:260px;">
+                  <div style="width:42px; height:42px; border-radius:10px; background:linear-gradient(135deg, #059669, #34D399); display:flex; align-items:center; justify-content:center; flex-shrink:0; box-shadow:0 0 15px rgba(52,211,153,0.45);">
+                    <span style="font-size:22px;">⚡</span>
+                  </div>
+                  <div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <span style="font-size:15px; font-weight:800; color:#fff; letter-spacing:0.3px;">⚡ Server 6 (7Reels 11-Server Hybrid) Mode</span>
+                      <span id="sevenreels-mode-badge" style="font-size:10px; font-weight:800; text-transform:uppercase; padding:2px 8px; border-radius:10px; background:rgba(255,255,255,0.1); color:#aaa; letter-spacing:0.5px;">OFF</span>
+                    </div>
+                    <p style="font-size:12px; color:var(--text-secondary); margin:3px 0 0 0; line-height:1.4;">
+                      Hybrid 11-Server Engine (VidBolt, AdRock AES-GCM, VidEasy 4K, VidFast, VidLink). Multi-Audio HLS & MP4 Matrix.
+                    </p>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:12px;">
+                  <span id="sevenreels-toggle-status-label" style="font-size:12px; font-weight:700; color:var(--text-tertiary);">Standard Server Mode</span>
+                  <label class="switch" style="position:relative; display:inline-block; width:50px; height:26px; margin:0; cursor:pointer;">
+                    <input type="checkbox" id="sevenreels-mode-toggle" onchange="toggleSevenReelsMode(this.checked)" style="opacity:0; width:0; height:0;">
+                    <span class="slider round" style="position:absolute; cursor:pointer; top:0; left:0; right:0; bottom:0; background-color:#374151; transition:.3s; border-radius:26px;"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div id="sevenreels-base-domain-box" style="display:none; background:rgba(16,185,129,0.1); border:1px solid rgba(52,211,153,0.35); border-radius:12px; padding:12px 18px; margin-bottom:18px; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:240px;">
+                  <i class="fa-solid fa-shield-halved" style="color:#34D399; font-size:18px;"></i>
+                  <div>
+                    <span style="font-size:13px; font-weight:800; color:#A7F3D0;">Server 6 Base Domain (7Reels Dynamic Mirror)</span>
+                    <p style="font-size:11px; color:var(--text-tertiary); margin:2px 0 0 0;">Used for relative watch URLs like /movie/299536/watch or /tv/278481/watch?s=1&amp;e=1</p>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <input type="text" id="admin-sevenreels-base-domain" class="input-control" value="https://7reels.cc" placeholder="https://7reels.cc" style="font-family:monospace; font-size:12px; height:34px; width:220px; border-color:rgba(52,211,153,0.4);">
+                  <button type="button" class="btn-primary" onclick="saveAdminSevenReelsBaseDomain()" style="height:34px; padding:0 12px; font-size:11px; font-weight:700; white-space:nowrap; background:linear-gradient(135deg, #059669, #34D399); border:none;">
+                    <i class="fa-solid fa-floppy-disk"></i> Save Domain
+                  </button>
+                </div>
+              </div>
+
+              <div id="movie-sevenreels-container" style="display:none; background:rgba(16,185,129,0.08); border:1px solid rgba(52,211,153,0.45); border-radius:14px; padding:18px; margin-bottom:20px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                  <label class="form-label" style="font-size:12px; font-weight:800; color:#A7F3D0; margin:0; display:flex; align-items:center; gap:6px;">
+                    <span>⚡</span> ⚡ Server 6 Master Stream Link (7Reels Hybrid)
+                  </label>
+                  <div style="display:flex; gap:8px;">
+                    <button type="button" id="btn-verify-movie-sevenreels" class="btn-primary" onclick="verifySevenReelsMovieMasterStream()" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg, #059669, #34D399); border:none;">
+                      <i class="fa-solid fa-play"></i> Verify Server 6
+                    </button>
+                    <button type="button" class="btn-secondary" onclick="clearMovieSevenReels()" title="Clear Server 6" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; color:#34D399; border-color:rgba(52,211,153,0.35);">
+                      <i class="fa-solid fa-trash-can"></i> Clear
+                    </button>
+                  </div>
+                </div>
+                <input type="text" id="movie-sevenreels-url" class="input-control" placeholder="Paste Server 6 Watch URL (e.g. https://7reels.cc/movie/299536/watch or /tv/278481/watch?s=1&amp;e=1)" style="font-family:monospace; font-size:12px; height:38px; border-color:rgba(52,211,153,0.4);">
+                <div id="movie-sevenreels-status" style="display:none; margin-top:10px;"></div>
+              </div>
+
+              <!-- 🌀 TOONPLAY SERVER 7 MODE TOGGLE BANNER, BASE DOMAIN & MOVIE CONTAINER -->
+              <div id="toonplay-mode-box" style="background:linear-gradient(135deg, rgba(99,102,241,0.18), rgba(67,56,202,0.15)); border:1px solid rgba(129,140,248,0.45); border-radius:14px; padding:16px 20px; margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; box-shadow:0 4px 20px rgba(99,102,241,0.15);">
+                <div style="display:flex; align-items:center; gap:14px; flex:1; min-width:260px;">
+                  <div style="width:42px; height:42px; border-radius:10px; background:linear-gradient(135deg, #4338CA, #818CF8); display:flex; align-items:center; justify-content:center; flex-shrink:0; box-shadow:0 0 15px rgba(129,140,248,0.45);">
+                    <span style="font-size:22px;">🌀</span>
+                  </div>
+                  <div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <span style="font-size:15px; font-weight:800; color:#fff; letter-spacing:0.3px;">🌀 Server 7 (ToonPlay Tri-Engine) Mode</span>
+                      <span id="toonplay-mode-badge" style="font-size:10px; font-weight:800; text-transform:uppercase; padding:2px 8px; border-radius:10px; background:rgba(255,255,255,0.1); color:#aaa; letter-spacing:0.5px;">OFF</span>
+                    </div>
+                    <p style="font-size:12px; color:var(--text-secondary); margin:3px 0 0 0; line-height:1.4;">
+                      Tri-Engine Auto-Router: AnimeSalt Ravok Multi-Audio HLS, ReAnime MegaPlay, &amp; MovieBox MP4/HLS/DASH + VTT Captions.
+                    </p>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:12px;">
+                  <span id="toonplay-toggle-status-label" style="font-size:12px; font-weight:700; color:var(--text-tertiary);">Standard Server Mode</span>
+                  <label class="switch" style="position:relative; display:inline-block; width:50px; height:26px; margin:0; cursor:pointer;">
+                    <input type="checkbox" id="toonplay-mode-toggle" onchange="toggleToonPlayMode(this.checked)" style="opacity:0; width:0; height:0;">
+                    <span class="slider round" style="position:absolute; cursor:pointer; top:0; left:0; right:0; bottom:0; background-color:#374151; transition:.3s; border-radius:26px;"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div id="toonplay-base-domain-box" style="display:none; background:rgba(99,102,241,0.1); border:1px solid rgba(129,140,248,0.35); border-radius:12px; padding:12px 18px; margin-bottom:18px; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:240px;">
+                  <i class="fa-solid fa-shield-halved" style="color:#818CF8; font-size:18px;"></i>
+                  <div>
+                    <span style="font-size:13px; font-weight:800; color:#C7D2FE;">Server 7 Base Domain (ToonPlay Dynamic Mirror)</span>
+                    <p style="font-size:11px; color:var(--text-tertiary); margin:2px 0 0 0;">Used for relative watch paths like /watch/series-demon-slayer-kimetsu-no-yaiba?season=1&amp;ep=1</p>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <input type="text" id="admin-toonplay-base-domain" class="input-control" value="https://toonplay.in" placeholder="https://toonplay.in" style="font-family:monospace; font-size:12px; height:34px; width:220px; border-color:rgba(129,140,248,0.4);">
+                  <button type="button" class="btn-primary" onclick="saveAdminToonPlayBaseDomain()" style="height:34px; padding:0 12px; font-size:11px; font-weight:700; white-space:nowrap; background:linear-gradient(135deg, #4338CA, #818CF8); border:none;">
+                    <i class="fa-solid fa-floppy-disk"></i> Save Domain
+                  </button>
+                </div>
+              </div>
+
+              <div id="movie-toonplay-container" style="display:none; background:rgba(99,102,241,0.08); border:1px solid rgba(129,140,248,0.45); border-radius:14px; padding:18px; margin-bottom:20px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                  <label class="form-label" style="font-size:12px; font-weight:800; color:#C7D2FE; margin:0; display:flex; align-items:center; gap:6px;">
+                    <span>🌀</span> 🌀 Server 7 Master Stream Link (ToonPlay Tri-Engine)
+                  </label>
+                  <div style="display:flex; gap:8px;">
+                    <button type="button" id="btn-verify-movie-toonplay" class="btn-primary" onclick="verifyToonPlayMovieMasterStream()" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg, #4338CA, #818CF8); border:none;">
+                      <i class="fa-solid fa-play"></i> Verify Server 7
+                    </button>
+                    <button type="button" class="btn-secondary" onclick="clearMovieToonPlay()" title="Clear Server 7" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; color:#818CF8; border-color:rgba(129,140,248,0.35);">
+                      <i class="fa-solid fa-trash-can"></i> Clear
+                    </button>
+                  </div>
+                </div>
+                <input type="text" id="movie-toonplay-url" class="input-control" placeholder="Paste Server 7 Watch URL (e.g. https://toonplay.in/watch/chhota-bheem-UEsAPSfhQM7?season=4&amp;ep=1)" style="font-family:monospace; font-size:12px; height:38px; border-color:rgba(129,140,248,0.4);">
+                <div id="movie-toonplay-status" style="display:none; margin-top:10px;"></div>
               </div>
 
               <!-- SMART HLS SINGLE MOVIE STREAM CONTAINER (ACTIVE WHEN TOGGLE IS ON AND MODE IS MOVIE) -->
@@ -2516,6 +2639,28 @@
                     <textarea id="bulk-ghostflix-links-input" class="input-control" rows="4" placeholder="https://ghostflix.st/play?id=127532&amp;type=tv&amp;s=1&amp;e=1&#10;/tv/84773&#10;https://ghostflix.st/movie/693134..." style="font-family:monospace; font-size:12px; width:100%; border-color:rgba(167,139,250,0.4); resize:vertical;"></textarea>
                   </div>
 
+                  <!-- ⚡ CONTAINER 6: 7REELS BULK BOX -->
+                  <div id="bulk-box-sevenreels-wrapper" style="display:none; margin-bottom:12px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                      <label style="font-size:12px; font-weight:800; color:#A7F3D0; display:flex; align-items:center; gap:6px;">
+                        <span>⚡</span> ⚡ Box 6: Server 6 Season Links (7Reels 11-Server Hybrid)
+                      </label>
+                      <span style="font-size:10px; font-family:monospace; color:#34D399;">Base: <span id="bulk-sevenreels-domain-badge">https://7reels.cc</span></span>
+                    </div>
+                    <textarea id="bulk-sevenreels-links-input" class="input-control" rows="4" placeholder="https://7reels.cc/tv/278481/watch?s=1&amp;e=1&#10;/tv/1396/watch?s=1&amp;e=1..." style="font-family:monospace; font-size:12px; width:100%; border-color:rgba(52,211,153,0.4); resize:vertical;"></textarea>
+                  </div>
+
+                  <!-- 🌀 CONTAINER 7: TOONPLAY BULK BOX -->
+                  <div id="bulk-box-toonplay-wrapper" style="display:none; margin-bottom:12px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                      <label style="font-size:12px; font-weight:800; color:#C7D2FE; display:flex; align-items:center; gap:6px;">
+                        <span>🌀</span> 🌀 Box 7: Server 7 Season Links (ToonPlay Tri-Engine)
+                      </label>
+                      <span style="font-size:10px; font-family:monospace; color:#818CF8;">Base: <span id="bulk-toonplay-domain-badge">https://toonplay.in</span></span>
+                    </div>
+                    <textarea id="bulk-toonplay-links-input" class="input-control" rows="4" placeholder="https://toonplay.in/watch/chhota-bheem-UEsAPSfhQM7?season=4&amp;ep=1&#10;https://toonplay.in/watch/series-demon-slayer-kimetsu-no-yaiba?season=1&amp;ep=1..." style="font-family:monospace; font-size:12px; width:100%; border-color:rgba(129,140,248,0.4); resize:vertical;"></textarea>
+                  </div>
+
                   <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
                     <button type="button" class="btn-primary" onclick="applyBulkEpisodeLinksToSeason()" style="height:36px; padding:0 18px; font-size:12px; font-weight:800; display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg, var(--accent-purple), var(--accent-cyan)); border:none;">
                       <i class="fa-solid fa-list-check"></i> Apply Links to Episodes
@@ -2883,7 +3028,7 @@
                 <button class="btn-secondary" style="height:36px; font-size:12px; background:rgba(139,92,246,0.15); border:1px solid rgba(139,92,246,0.4); color:#C4B5FD;" onclick="window.openPresetAvatarsModal()">
                   <i class="fa-solid fa-masks-theater"></i> Manage Preset Avatars
                 </button>
-                <button class="btn-secondary" style="height:36px; font-size:12px;" onclick="loadUsers()">
+                <button class="btn-secondary" style="height:36px; font-size:12px;" onclick="loadUsers(true)">
                   <i class="fa-solid fa-rotate"></i> Refresh
                 </button>
                 <button class="btn-primary" style="height:36px; font-size:12px;" onclick="openAddUserModal()">
@@ -5345,7 +5490,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { 
-      initializeFirestore, getFirestore, memoryLocalCache, collection, getDocs, getDoc, doc, setDoc, addDoc, updateDoc, deleteDoc, deleteField, onSnapshot, query, orderBy 
+      initializeFirestore, getFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache, collection, getDocs, getDoc, doc, setDoc as _rawSetDoc, addDoc as _rawAddDoc, updateDoc as _rawUpdateDoc, deleteDoc as _rawDeleteDoc, deleteField, onSnapshot, query, orderBy, where, limit 
     } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
     import {
       getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged
@@ -5374,18 +5519,669 @@
 
     const app = initializeApp(firebaseConfig);
     let db;
+    const isAdminIframe = typeof window !== 'undefined' && window.self !== window.top;
     try {
       db = initializeFirestore(app, {
-        localCache: memoryLocalCache(),
+        localCache: isAdminIframe
+          ? memoryLocalCache()
+          : persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
         ignoreUndefinedProperties: true
       }, firebaseConfig.firestoreDatabaseId);
     } catch (e) {
       try {
-        db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-      } catch(err2) {
-        db = getFirestore(app);
+        db = initializeFirestore(app, {
+          localCache: memoryLocalCache(),
+          ignoreUndefinedProperties: true
+        }, firebaseConfig.firestoreDatabaseId);
+      } catch (_) {
+        try {
+          db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+        } catch(err2) {
+          db = getFirestore(app);
+        }
       }
     }
+
+    // -----------------------------------------------------------------------
+    // MaxPlay Sync Manifest Bumper (keeps Client & Admin Vaults in 1-read delta sync)
+    // -----------------------------------------------------------------------
+    const _pendingManifest = {
+      fields: new Set(),
+      contentOps: [],
+      latestMessage: undefined,
+      deletedMessageIds: {},
+      timer: null,
+    };
+
+    async function flushSyncManifest() {
+      const fields = Array.from(_pendingManifest.fields);
+      const contentOps = _pendingManifest.contentOps.splice(0, _pendingManifest.contentOps.length);
+      const latestMessage = _pendingManifest.latestMessage;
+      const deletedMsgIds = { ..._pendingManifest.deletedMessageIds };
+      _pendingManifest.fields.clear();
+      _pendingManifest.latestMessage = undefined;
+      _pendingManifest.deletedMessageIds = {};
+      _pendingManifest.timer = null;
+
+      if (fields.length === 0 && contentOps.length === 0 && latestMessage === undefined && Object.keys(deletedMsgIds).length === 0) {
+        return;
+      }
+
+      try {
+        const manifestRef = doc(db, 'settings', 'sync_manifest');
+        let snap = null;
+        try {
+          snap = await Promise.race([
+            getDoc(manifestRef),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('Manifest read timeout')), 5000))
+          ]);
+        } catch (_) {
+          snap = null;
+        }
+        let savedManifestSnap = null;
+        try {
+          savedManifestSnap = JSON.parse(localStorage.getItem('maxplay_admin_manifest_snapshot_v1') || 'null');
+        } catch (_) {}
+
+        const cur = (snap && snap.exists())
+          ? (snap.data() || {})
+          : (savedManifestSnap && typeof savedManifestSnap === 'object' ? savedManifestSnap : {});
+        const now = new Date().toISOString();
+        const next = {};
+
+        const fieldToKey = {
+          heroBanners: 'bannersVersion',
+          categories: 'categoriesVersion',
+          screens_rows: 'rowsVersion',
+          screens_categories: 'screensCatsVersion',
+          search: 'searchVersion',
+          event_banners: 'eventsVersion',
+          general: 'generalVersion',
+          update: 'updateVersion',
+          legal: 'legalVersion',
+          messages: 'messagesVersion',
+          avatar_presets: 'avatarPresetsVersion',
+          feedback_reply: 'feedbackReplyVersion',
+        };
+
+        const bumpSemVer = (ver) => {
+          const raw = String(ver || localStorage.getItem('maxplay_sync_semver') || '2.6.0').trim().replace(/^v/i, '');
+          const parts = raw.split('.').map((p) => Number(p.replace(/[^0-9]/g, '')) || 0);
+          if (parts.length < 4) {
+            while (parts.length < 3) parts.push(0);
+            parts.push(1);
+          } else {
+            parts[parts.length - 1] += 1;
+          }
+          return parts.join('.');
+        };
+        const nextSemVer = bumpSemVer(cur.syncVersion);
+        next.syncVersion = nextSemVer;
+        try { localStorage.setItem('maxplay_sync_semver', nextSemVer); } catch (_) {}
+
+        const changedAreas = [];
+        for (const f of fields) {
+          const k = fieldToKey[f];
+          if (k) {
+            next[k] = (Number(cur[k] || 0) || 0) + 1;
+          }
+          const areaName = (f === 'screens_rows' || f === 'screens_categories') ? 'hot_screens' : f;
+          if (areaName && !changedAreas.includes(areaName)) changedAreas.push(areaName);
+        }
+
+        const hasCurSnapshot = Boolean(cur && (typeof cur.contentVersion === 'number' || cur.updatedAt));
+        let cachedVer = 0;
+        try { cachedVer = Number(localStorage.getItem('maxplay_sync_manifest_version') || 0) || 0; } catch (_) {}
+
+        if (contentOps.length > 0) {
+          if (!changedAreas.includes('content')) changedAreas.unshift('content');
+          let rev = Math.max(Number(cur.contentVersion || 0) || 0, cachedVer);
+          let recent = Array.isArray(cur.recentContentChanges) ? [...cur.recentContentChanges] : [];
+          const deletedMap = (cur.deletedContentIds && typeof cur.deletedContentIds === 'object') ? { ...cur.deletedContentIds } : {};
+          const catalogIndex = (cur.catalogIndex && typeof cur.catalogIndex === 'object') ? { ...cur.catalogIndex } : {};
+          const catalogNames = (cur.catalogNames && typeof cur.catalogNames === 'object') ? { ...cur.catalogNames } : {};
+
+          // Protect against partial/empty cur snapshot overwriting existing catalog entries
+          if (Object.keys(catalogIndex).length === 0 && Array.isArray(window.cachedContentDocs)) {
+            window.cachedContentDocs.forEach((entry) => {
+              if (entry && entry.id && entry.data && !(entry.data.isUnlisted || entry.data.visibility === 'unlisted')) {
+                catalogIndex[entry.id] = String(entry.data.updatedAt || entry.data.createdAt || now);
+                if (entry.data.title) catalogNames[entry.id] = String(entry.data.title);
+              }
+            });
+          }
+
+          // Clean up any stale deleted IDs stuck in catalogIndex/catalogNames from earlier merges
+          Object.keys(deletedMap).forEach((oldDelId) => {
+            if (oldDelId in catalogIndex) catalogIndex[oldDelId] = deleteField();
+            if (oldDelId in catalogNames) catalogNames[oldDelId] = deleteField();
+          });
+
+          const localSnapIdx = { ...catalogIndex };
+          const localSnapNames = { ...catalogNames };
+          Object.keys(deletedMap).forEach((dId) => {
+            delete localSnapIdx[dId];
+            delete localSnapNames[dId];
+          });
+
+          for (const op of contentOps) {
+            rev += 1;
+            const opTitle = op.title || localSnapNames[op.id] || '';
+            recent = recent.filter((r) => !(r && r.id === op.id));
+            recent.push({ id: op.id, title: opTitle, op: op.op, rev, syncVersion: nextSemVer, ts: now });
+            if (op.op === 'delete') {
+              deletedMap[op.id] = now;
+              catalogIndex[op.id] = deleteField();
+              catalogNames[op.id] = deleteField();
+              delete localSnapIdx[op.id];
+              delete localSnapNames[op.id];
+            } else {
+              delete deletedMap[op.id];
+              const stampVal = op.stamp || now;
+              catalogIndex[op.id] = stampVal;
+              localSnapIdx[op.id] = stampVal;
+              if (op.title) {
+                catalogNames[op.id] = String(op.title);
+                localSnapNames[op.id] = String(op.title);
+              }
+            }
+          }
+          next.contentVersion = rev;
+          next.lastContentUpdatedAt = now;
+          try { localStorage.setItem('maxplay_sync_manifest_version', String(rev)); } catch (_) {}
+          if (hasCurSnapshot || recent.length > 0) {
+            next.recentContentChanges = recent.slice(-40);
+          }
+          next.deletedContentIds = deletedMap;
+          next.catalogIndex = catalogIndex;
+          next.catalogNames = catalogNames;
+
+          try {
+            localStorage.setItem('maxplay_admin_manifest_snapshot_v1', JSON.stringify({
+              ...cur,
+              ...next,
+              catalogIndex: localSnapIdx,
+              catalogNames: localSnapNames,
+              updatedAt: now,
+            }));
+          } catch (_) {}
+        }
+        if (changedAreas.length > 0) {
+          next.changedAreas = changedAreas;
+          next.lastSyncSummary = `v${nextSemVer}: ${changedAreas.join(', ')}`;
+        }
+
+        if (latestMessage !== undefined) {
+          next.latestMessage = latestMessage;
+        }
+
+        if (Object.keys(deletedMsgIds).length > 0) {
+          const mergedDelMsgs = (cur.deletedMessageIds && typeof cur.deletedMessageIds === 'object') ? { ...cur.deletedMessageIds } : {};
+          Object.assign(mergedDelMsgs, deletedMsgIds);
+          const keys = Object.keys(mergedDelMsgs);
+          if (keys.length > 60) {
+            keys.slice(0, keys.length - 60).forEach((k) => delete mergedDelMsgs[k]);
+          }
+          next.deletedMessageIds = mergedDelMsgs;
+        }
+
+        next.updatedAt = now;
+        await Promise.race([
+          _rawSetDoc(manifestRef, next, { merge: true }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('Manifest sync timeout')), 6000))
+        ]);
+      } catch (e) {
+        console.warn('[AdminManifest] Sync manifest update skipped:', e?.message || e);
+      }
+    }
+
+    window.bumpSyncManifest = function(params = {}) {
+      if (params.bumpContent && params.bumpContent.id) {
+        _pendingManifest.contentOps.push({
+          id: params.bumpContent.id,
+          op: params.bumpContent.op || 'upsert',
+          stamp: params.bumpContent.stamp,
+          title: params.bumpContent.title,
+        });
+      }
+      if (Array.isArray(params.bumpFields)) {
+        params.bumpFields.forEach((f) => _pendingManifest.fields.add(f));
+      }
+      if (params.latestMessage !== undefined) {
+        _pendingManifest.latestMessage = params.latestMessage;
+      }
+      if (params.deletedMessageId) {
+        _pendingManifest.deletedMessageIds[params.deletedMessageId] = new Date().toISOString();
+      }
+      if (!_pendingManifest.timer) {
+        _pendingManifest.timer = setTimeout(() => { flushSyncManifest(); }, 120);
+      }
+    };
+
+    window.flushSyncManifestNow = async function() {
+      if (_pendingManifest.timer) {
+        clearTimeout(_pendingManifest.timer);
+        _pendingManifest.timer = null;
+      }
+      await flushSyncManifest();
+    };
+
+    function _queueManifestFromPath(pathStr, data, op) {
+      if (!pathStr || pathStr === 'settings/sync_manifest') return;
+      const parts = pathStr.split('/');
+      const col = parts[0];
+      const docId = parts[1];
+      if (col === 'content' && docId && parts.length === 2) {
+        window.bumpSyncManifest({
+          bumpContent: {
+            id: docId,
+            op,
+            stamp: data && (data.updatedAt || data.createdAt) ? String(data.updatedAt || data.createdAt) : undefined,
+            title: data && data.title ? String(data.title) : undefined,
+          }
+        });
+      } else if (col === 'content_seasons' && docId) {
+        window.bumpSyncManifest({ bumpContent: { id: docId, op: 'upsert', title: data && data.title ? String(data.title) : undefined } });
+      } else if (col === 'heroBanners') {
+        window.bumpSyncManifest({ bumpFields: ['heroBanners'] });
+      } else if (col === 'event_banners' || (col === 'settings' && docId === 'event_banners')) {
+        window.bumpSyncManifest({ bumpFields: ['event_banners'] });
+      } else if (col === 'settings' && docId) {
+        const map = {
+          categories: 'categories',
+          screens_rows: 'screens_rows',
+          homerows: 'screens_rows',
+          hot_screens: 'screens_rows',
+          screens_categories: 'screens_categories',
+          search: 'search',
+          general: 'general',
+          update: 'update',
+          legal: 'legal',
+          avatar_presets: 'avatar_presets',
+        };
+        if (map[docId]) window.bumpSyncManifest({ bumpFields: [map[docId]] });
+      } else if (col === 'feedbacks' && data && data.adminReply) {
+        window.bumpSyncManifest({ bumpFields: ['feedback_reply'] });
+      } else if (col === 'messages' && parts.length === 2) {
+        if (op === 'delete' && docId) {
+          window.bumpSyncManifest({ bumpFields: ['messages'], deletedMessageId: docId });
+        } else if (data && docId && !data.isWithdrawn && !data.recalled) {
+          const bannerImg = data.bannerUrl || data.imageUrl || data.image || data.attachedContent?.backdropUrl || data.attachedContent?.posterUrl || '';
+          window.bumpSyncManifest({
+            bumpFields: ['messages'],
+            latestMessage: {
+              id: docId,
+              title: String(data.title || ''),
+              body: String(data.body || ''),
+              bannerUrl: String(bannerImg || ''),
+              targetType: String(data.targetType || 'all'),
+              createdAt: String(data.createdAt || new Date().toISOString()),
+            }
+          });
+        } else {
+          window.bumpSyncManifest({ bumpFields: ['messages'] });
+        }
+      }
+    }
+
+    const setDoc = async function(ref, data, options) {
+      const res = await _rawSetDoc(ref, data, options);
+      try { _queueManifestFromPath(ref?.path || '', data, 'upsert'); } catch (_) {}
+      return res;
+    };
+    const updateDoc = async function(ref, data) {
+      const res = await _rawUpdateDoc(ref, data);
+      try { _queueManifestFromPath(ref?.path || '', data, 'upsert'); } catch (_) {}
+      return res;
+    };
+    const addDoc = async function(collRef, data) {
+      const res = await _rawAddDoc(collRef, data);
+      try { _queueManifestFromPath((collRef?.path || '') + '/' + (res?.id || ''), data, 'upsert'); } catch (_) {}
+      return res;
+    };
+    const deleteDoc = async function(ref) {
+      const res = await _rawDeleteDoc(ref);
+      try { _queueManifestFromPath(ref?.path || '', null, 'delete'); } catch (_) {}
+      return res;
+    };
+
+    // -----------------------------------------------------------------------
+    // MaxPlay Admin Vault (IndexedDB + 1-read sync_manifest delta sync)
+    // -----------------------------------------------------------------------
+    const ADMIN_VAULT_DB = 'MaxPlayAdminVaultDB';
+    let _adminVaultDbPromise = null;
+    function openAdminVaultDb() {
+      if (_adminVaultDbPromise) return _adminVaultDbPromise;
+      _adminVaultDbPromise = new Promise((resolve) => {
+        try {
+          if (typeof indexedDB === 'undefined') return resolve(null);
+          const req = indexedDB.open(ADMIN_VAULT_DB, 1);
+          req.onupgradeneeded = () => {
+            const idb = req.result;
+            if (!idb.objectStoreNames.contains('content')) idb.createObjectStore('content', { keyPath: 'id' });
+            if (!idb.objectStoreNames.contains('meta')) idb.createObjectStore('meta', { keyPath: 'key' });
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+        } catch (_) { resolve(null); }
+      });
+      return _adminVaultDbPromise;
+    }
+
+    async function adminIdbGet(store, key) {
+      const idb = await openAdminVaultDb();
+      if (!idb) return null;
+      return new Promise((resolve) => {
+        try {
+          const tx = idb.transaction(store, 'readonly');
+          const r = tx.objectStore(store).get(key);
+          r.onsuccess = () => resolve(r.result || null);
+          r.onerror = () => resolve(null);
+        } catch (_) { resolve(null); }
+      });
+    }
+
+    async function adminIdbGetAll(store) {
+      const idb = await openAdminVaultDb();
+      if (!idb) return [];
+      return new Promise((resolve) => {
+        try {
+          const tx = idb.transaction(store, 'readonly');
+          const r = tx.objectStore(store).getAll();
+          r.onsuccess = () => resolve(Array.isArray(r.result) ? r.result : []);
+          r.onerror = () => resolve([]);
+        } catch (_) { resolve([]); }
+      });
+    }
+
+    async function adminIdbPutMany(store, items) {
+      if (!Array.isArray(items) || items.length === 0) return;
+      const idb = await openAdminVaultDb();
+      if (!idb) return;
+      return new Promise((resolve) => {
+        try {
+          const tx = idb.transaction(store, 'readwrite');
+          const os = tx.objectStore(store);
+          items.forEach((it) => { try { os.put(JSON.parse(JSON.stringify(it))); } catch (_) {} });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (_) { resolve(); }
+      });
+    }
+
+    async function adminIdbDeleteKeys(store, keys) {
+      if (!Array.isArray(keys) || keys.length === 0) return;
+      const idb = await openAdminVaultDb();
+      if (!idb) return;
+      return new Promise((resolve) => {
+        try {
+          const tx = idb.transaction(store, 'readwrite');
+          const os = tx.objectStore(store);
+          keys.forEach((k) => { try { os.delete(k); } catch (_) {} });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        } catch (_) { resolve(); }
+      });
+    }
+
+    let _adminSyncInFlight = null;
+    let _lastAdminManifestCheck = 0;
+    let _adminQuotaCooldownUntil = 0;
+
+    function _sortContentEntriesDesc(entries) {
+      return entries.sort((a, b) => {
+        const ta = String(a?.data?.updatedAt || a?.data?.createdAt || '');
+        const tb = String(b?.data?.updatedAt || b?.data?.createdAt || '');
+        return tb.localeCompare(ta);
+      });
+    }
+
+    async function _fetchServerCacheContent() {
+      try {
+        const apiRes = await fetch('/api/db-cache/content', { cache: 'no-store' }).catch(() => null);
+        if (apiRes && apiRes.ok) {
+          const json = await apiRes.json();
+          if (json && json.ok && Array.isArray(json.data)) {
+            return { items: json.data, deletedContentIds: json.deletedContentIds || {} };
+          }
+        }
+      } catch (_) {}
+      try {
+        const res = await fetch('/server_db_cache.json', { cache: 'no-store' }).catch(() => null);
+        if (res && res.ok) {
+          const dbData = await res.json();
+          if (dbData && Array.isArray(dbData.content)) {
+            return { items: dbData.content, deletedContentIds: dbData.deletedContentIds || {} };
+          }
+        }
+      } catch (_) {}
+      return { items: [], deletedContentIds: {} };
+    }
+
+    window.AdminVault = {
+      async getDeletedIdsSet() {
+        const rec = await adminIdbGet('meta', 'deleted_ids_v1');
+        const arr = Array.isArray(rec?.ids) ? rec.ids : [];
+        return new Set(arr.map((x) => String(x || '')).filter(Boolean));
+      },
+      async _markDeleted(id, isDeleted) {
+        const set = await this.getDeletedIdsSet();
+        if (isDeleted) set.add(String(id));
+        else set.delete(String(id));
+        await adminIdbPutMany('meta', [{ key: 'deleted_ids_v1', ids: Array.from(set).slice(-300) }]);
+      },
+      async getAll() {
+        const recs = await adminIdbGetAll('content');
+        return recs
+          .map((r) => ({ id: r.id, data: r.data || r }))
+          .filter((r) => r.id && r.data && typeof r.data.title === 'string' && r.data.title.trim().length > 0);
+      },
+      async upsertLocal(id, data) {
+        if (!id || !data) return;
+        const cleanData = JSON.parse(JSON.stringify({ ...data, id }));
+        await adminIdbPutMany('content', [{ id, data: cleanData }]);
+        await this._markDeleted(id, false);
+      },
+      async removeLocal(id) {
+        if (!id) return;
+        await adminIdbDeleteKeys('content', [id]);
+        await this._markDeleted(id, true);
+      },
+      async syncContent(forceFull = false) {
+        if (_adminSyncInFlight && !forceFull) return _adminSyncInFlight;
+        const run = (async () => {
+          // 1. Hydrate from IndexedDB AND merge live server cache (/api/db-cache/content) so uploads/deletes stay in sync
+          const [localDocs, localDeletedSet, serverCache] = await Promise.all([
+            this.getAll(),
+            this.getDeletedIdsSet(),
+            _fetchServerCacheContent(),
+          ]);
+          const docMap = new Map(localDocs.map((d) => [d.id, d.data]));
+          const toPutLocal = [];
+          const toDeleteLocal = [];
+
+          if (serverCache.deletedContentIds && typeof serverCache.deletedContentIds === 'object') {
+            Object.keys(serverCache.deletedContentIds).forEach((delId) => {
+              if (delId) {
+                localDeletedSet.add(String(delId));
+                if (docMap.has(delId)) {
+                  docMap.delete(delId);
+                  toDeleteLocal.push(delId);
+                }
+              }
+            });
+          }
+
+          if (Array.isArray(serverCache.items) && serverCache.items.length > 0) {
+            serverCache.items.forEach((item) => {
+              if (!item || !item.id || typeof item.title !== 'string' || !item.title.trim()) return;
+              const id = String(item.id);
+              if (localDeletedSet.has(id)) return;
+              const existing = docMap.get(id);
+              const inStamp = String(item.updatedAt || item.createdAt || '');
+              const locStamp = existing ? String(existing.updatedAt || existing.createdAt || '') : '';
+              if (!existing || (inStamp && inStamp > locStamp) || (!locStamp && inStamp)) {
+                docMap.set(id, item);
+                toPutLocal.push({ id, data: item });
+              }
+            });
+          }
+
+          if (toDeleteLocal.length > 0) {
+            await adminIdbDeleteKeys('content', toDeleteLocal).catch(() => {});
+          }
+          if (toPutLocal.length > 0) {
+            await adminIdbPutMany('content', toPutLocal).catch(() => {});
+          }
+
+          if (docMap.size > 0) {
+            window.cachedContentDocs = _sortContentEntriesDesc(
+              Array.from(docMap.entries()).map(([id, data]) => ({ id, data }))
+            );
+          } else if (!window.cachedContentDocs || window.cachedContentDocs.length === 0) {
+            window.cachedContentDocs = [...DEFAULT_SAMPLE_CONTENT];
+          }
+          renderContentTable();
+          loadDashboardStats();
+
+          const nowMs = Date.now();
+          if (!forceFull && nowMs - _lastAdminManifestCheck < 30000 && docMap.size > 0) {
+            return window.cachedContentDocs;
+          }
+          if (!forceFull && nowMs < _adminQuotaCooldownUntil && docMap.size > 0) {
+            return window.cachedContentDocs;
+          }
+          _lastAdminManifestCheck = nowMs;
+
+          const state = (await adminIdbGet('meta', 'sync_state')) || {
+            key: 'sync_state',
+            contentVersion: 0,
+            hasFullInit: false,
+            lastSyncIso: '',
+          };
+
+          let manifest = {};
+          try {
+            const manifestSnap = await getDoc(doc(db, 'settings', 'sync_manifest'));
+            manifest = manifestSnap && manifestSnap.exists() ? (manifestSnap.data() || {}) : {};
+          } catch (mErr) {
+            if (/resource-exhausted|quota/i.test(String(mErr?.code || mErr?.message || ''))) {
+              _adminQuotaCooldownUntil = Date.now() + 120000;
+              console.warn('[AdminVault] Firestore read quota exhausted; using local & server cache.');
+              return window.cachedContentDocs;
+            }
+          }
+
+          // Remove any deletions in manifest
+          if (manifest.deletedContentIds && typeof manifest.deletedContentIds === 'object') {
+            const delIds = Object.keys(manifest.deletedContentIds).filter((id) => docMap.has(id));
+            if (delIds.length > 0) {
+              delIds.forEach((id) => docMap.delete(id));
+              await adminIdbDeleteKeys('content', delIds);
+            }
+          }
+
+          const cloudUpserts = [];
+          try {
+            if (forceFull || !state.hasFullInit || docMap.size === 0) {
+              const snap = await getDocs(collection(db, 'content'));
+              const allRecs = [];
+              snap.forEach((d) => {
+                const data = d.data();
+                if (!data || typeof data.title !== 'string' || !data.title.trim()) return;
+                if (manifest.deletedContentIds && manifest.deletedContentIds[d.id]) return;
+                const existing = docMap.get(d.id);
+                const cloudStamp = String(data?.updatedAt || data?.createdAt || '');
+                const localStamp = String(existing?.updatedAt || existing?.createdAt || '');
+                if (!existing || !localStamp || (cloudStamp && cloudStamp >= localStamp)) {
+                  docMap.set(d.id, data);
+                  allRecs.push({ id: d.id, data });
+                  cloudUpserts.push({ id: d.id, ...data });
+                }
+              });
+              if (allRecs.length > 0) await adminIdbPutMany('content', allRecs);
+              state.hasFullInit = true;
+              state.contentVersion = Number(manifest.contentVersion || state.contentVersion || 0);
+              state.lastSyncIso = new Date().toISOString();
+              await adminIdbPutMany('meta', [state]);
+            } else if (typeof manifest.contentVersion === 'number' && manifest.contentVersion > (state.contentVersion || 0)) {
+              const changedIds = new Set();
+              const recent = Array.isArray(manifest.recentContentChanges) ? manifest.recentContentChanges : [];
+              recent.forEach((ev) => {
+                if (ev && ev.id && ev.rev > (state.contentVersion || 0) && ev.op !== 'delete') {
+                  changedIds.add(ev.id);
+                }
+              });
+              if (state.lastSyncIso) {
+                const [updSnap, creSnap] = await Promise.all([
+                  getDocs(query(collection(db, 'content'), where('updatedAt', '>', state.lastSyncIso))).catch(() => null),
+                  getDocs(query(collection(db, 'content'), where('createdAt', '>', state.lastSyncIso))).catch(() => null),
+                ]);
+                const toPut = [];
+                [updSnap, creSnap].forEach((s) => {
+                  if (s && !s.empty) {
+                    s.forEach((d) => {
+                      const data = d.data();
+                      docMap.set(d.id, data);
+                      toPut.push({ id: d.id, data });
+                      cloudUpserts.push({ id: d.id, ...data });
+                      changedIds.delete(d.id);
+                    });
+                  }
+                });
+                if (toPut.length > 0) await adminIdbPutMany('content', toPut);
+              }
+              if (changedIds.size > 0 && changedIds.size <= 30) {
+                const fetched = [];
+                await Promise.all(Array.from(changedIds).map(async (cid) => {
+                  try {
+                    const ds = await getDoc(doc(db, 'content', cid));
+                    if (ds.exists()) {
+                      const data = ds.data();
+                      docMap.set(cid, data);
+                      fetched.push({ id: cid, data });
+                      cloudUpserts.push({ id: cid, ...data });
+                    }
+                  } catch (_) {}
+                }));
+                if (fetched.length > 0) await adminIdbPutMany('content', fetched);
+              }
+              state.contentVersion = manifest.contentVersion;
+              state.lastSyncIso = new Date().toISOString();
+              await adminIdbPutMany('meta', [state]);
+            }
+          } catch (fsErr) {
+            if (/resource-exhausted|quota/i.test(String(fsErr?.code || fsErr?.message || ''))) {
+              _adminQuotaCooldownUntil = Date.now() + 120000;
+              console.warn('[AdminVault] Firestore collection sync hit quota limit; keeping local + server cache.');
+            } else {
+              console.warn('[AdminVault] Firestore sync warning:', fsErr?.message || fsErr);
+            }
+          }
+
+          window.cachedContentDocs = _sortContentEntriesDesc(
+            Array.from(docMap.entries()).map(([id, data]) => ({ id, data }))
+          );
+          if (cloudUpserts.length > 0 && cloudUpserts.length <= 60) {
+            try {
+              fetch('/api/db-cache/content', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ items: cloudUpserts })
+              }).catch(() => {});
+            } catch (_) {}
+          }
+
+          renderContentTable();
+          loadDashboardStats();
+          return window.cachedContentDocs;
+        })();
+
+        _adminSyncInFlight = run.finally(() => { _adminSyncInFlight = null; });
+        return _adminSyncInFlight;
+      }
+    };
+
     window.db = db;
     window.doc = doc;
     window.getDoc = getDoc;
@@ -5962,6 +6758,7 @@
 
     // Navigation Tabs
     window.switchTab = function(tabId) {
+      if (tabId === 'categories') tabId = 'hotscreens';
       document.querySelectorAll('.screen-view').forEach(el => el.classList.remove('active'));
       document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
       
@@ -5979,8 +6776,7 @@
         'content': 'Manage Content Library',
         'upload': 'Upload New Media',
         'banners': 'Hero Slider Banners',
-        'categories': 'App Categories Configuration',
-        'hotscreens': 'Manage Hot Screens',
+        'categories': 'Manage Hot Screens & Categories',
         'hotscreens': 'Manage Hot Screens',
         'search': 'Search Screen Tags',
         'users': 'Registered User Accounts',
@@ -6017,83 +6813,17 @@
       if (sidebar) sidebar.classList.toggle('open');
     };
 
-    // CONTENT MANAGEMENT LOGIC WITH SAMPLE FALLBACK & PERSISTENT SERVER CACHE
-    window.loadContentList = function() {
-      // 1. Immediately initialize with cached / local / default docs so UI renders immediately without delay!
-      if (!window.cachedContentDocs || window.cachedContentDocs.length === 0) {
-        try {
-          var saved = localStorage.getItem('maxplay_admin_cached_content');
-          if (saved) {
-            var parsed = JSON.parse(saved);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              window.cachedContentDocs = parsed;
-            }
-          }
-        } catch (_) {}
-        if (!window.cachedContentDocs || window.cachedContentDocs.length === 0) {
-          window.cachedContentDocs = [...DEFAULT_SAMPLE_CONTENT];
-        }
-      }
-      renderContentTable();
-      loadDashboardStats();
-
-      // 2. Fetch server persistent disk cache in background if cache only had basic defaults
-      fetch('/server_db_cache.json')
-        .then(function(res) { return res.json(); })
-        .then(function(dbData) {
-          if (dbData && Array.isArray(dbData.content) && dbData.content.length > 0) {
-            if (!window.cachedContentDocs || window.cachedContentDocs.length <= DEFAULT_SAMPLE_CONTENT.length) {
-              window.cachedContentDocs = dbData.content.map(function(item) {
-                return { id: item.id, data: item };
-              });
-              try {
-                localStorage.setItem('maxplay_admin_cached_content', JSON.stringify(window.cachedContentDocs));
-              } catch (_) {}
-              renderContentTable();
-              loadDashboardStats();
-            }
-          }
-        })
-        .catch(function() {});
-
-      try {
-        onSnapshot(collection(db, 'content'), (snap) => {
-          if (snap.empty) {
-            if (!window.cachedContentDocs || window.cachedContentDocs.length === 0) {
-              window.cachedContentDocs = [...DEFAULT_SAMPLE_CONTENT];
-            }
-          } else {
-            window.cachedContentDocs = [];
-            snap.forEach(d => window.cachedContentDocs.push({ id: d.id, data: d.data() }));
-            try {
-              localStorage.setItem('maxplay_admin_cached_content', JSON.stringify(window.cachedContentDocs));
-            } catch (_) {}
-            // Sync to server disk cache for persistent zero-quota safety
-            try {
-              fetch('/api/db-cache/content', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ items: window.cachedContentDocs.map(function(x) { return { id: x.id, ...x.data }; }) })
-              }).catch(function() {});
-            } catch (_) {}
-          }
-          renderContentTable();
-          loadDashboardStats();
-        }, (err) => {
-          console.warn('[Admin] Firestore snapshot state (quota limit or offline):', err?.message || err);
+    // CONTENT MANAGEMENT LOGIC POWERED BY MAXPLAY ADMIN VAULT (IndexedDB + 1-read Sync Manifest)
+    window.loadContentList = function(forceFull = false) {
+      if (window.AdminVault && typeof window.AdminVault.syncContent === 'function') {
+        return window.AdminVault.syncContent(Boolean(forceFull)).catch(function(e) {
+          console.error('loadContentList catch:', e);
           if (!window.cachedContentDocs || window.cachedContentDocs.length === 0) {
             window.cachedContentDocs = [...DEFAULT_SAMPLE_CONTENT];
           }
           renderContentTable();
           loadDashboardStats();
         });
-      } catch(e) {
-        console.error('loadContentList catch:', e);
-        if (!window.cachedContentDocs || window.cachedContentDocs.length === 0) {
-          window.cachedContentDocs = [...DEFAULT_SAMPLE_CONTENT];
-        }
-        renderContentTable();
-        loadDashboardStats();
       }
     };
 
@@ -6169,6 +6899,10 @@
           ? `<span style="background:rgba(2,132,199,0.2); color:#38BDF8; border:1px solid rgba(56,189,248,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">🧪 Server 4</span>`
           : item.isGhostFlix
           ? `<span style="background:rgba(139,92,246,0.2); color:#C4B5FD; border:1px solid rgba(167,139,250,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">👻 Server 5</span>`
+          : item.isSevenReels
+          ? `<span style="background:rgba(16,185,129,0.2); color:#34D399; border:1px solid rgba(52,211,153,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">⚡ Server 6</span>`
+          : item.isToonPlay
+          ? `<span style="background:rgba(99,102,241,0.2); color:#818CF8; border:1px solid rgba(129,140,248,0.45); font-size:9px; font-weight:800; padding:1px 5px; border-radius:4px; margin-left:5px; vertical-align:middle;">🌀 Server 7</span>`
           : '';
         var toggleVisBtnText = isUnlisted ? '<i class="fa-solid fa-eye"></i> List' : '<i class="fa-solid fa-eye-slash"></i> Unlist';
         var toggleVisBtnStyle = isUnlisted
@@ -6189,22 +6923,24 @@
 
         hTable += `
           <tr style="${isUnlisted ? 'opacity:0.82; background:rgba(245,158,11,0.03);' : ''}">
-            <td style="display:flex; align-items:center; gap:12px;">
-              <img src="${item.posterUrl}" onerror="this.src='https://via.placeholder.com/80x120'" style="width:40px; height:56px; border-radius:6px; object-fit:cover;">
-              <div>
-                <div style="font-weight:700; font-size:13px;">${item.title || 'Untitled'}${engineTag}${unlistedTag}</div>
-                <div style="font-size:11px; color:var(--text-tertiary);">ID: ${id}</div>
+            <td>
+              <div style="display:flex; align-items:center; gap:12px;">
+                <img src="${item.posterUrl}" onerror="this.src='https://via.placeholder.com/80x120'" style="width:40px; height:56px; border-radius:6px; object-fit:cover; flex-shrink:0;">
+                <div style="min-width:0;">
+                  <div style="font-weight:700; font-size:13px;">${item.title || 'Untitled'}${engineTag}${unlistedTag}</div>
+                  <div style="font-size:11px; color:var(--text-tertiary);">ID: ${id}</div>
+                </div>
               </div>
             </td>
             <td><span class="status-badge status-active" style="text-transform:uppercase;">${item.type || 'Movie'}</span></td>
             <td style="font-weight:700; color:var(--accent-amber);"><i class="fa-solid fa-star"></i> ${item.rating || '9.5'}</td>
             <td style="color:var(--text-secondary);">${item.year || '2025'}</td>
             <td>${rowTags}</td>
-            <td>
-              <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                <button class="btn-secondary" style="height:32px; padding:0 10px;" onclick="editContent('${id}')"><i class="fa-solid fa-pen"></i> Edit</button>
-                <button class="btn-secondary" style="${toggleVisBtnStyle}" onclick="toggleContentUnlisted('${id}', ${!isUnlisted})" title="${isUnlisted ? 'Make Public in Client App' : 'Hide from Client App & APK'}">${toggleVisBtnText}</button>
-                <button class="btn-danger" style="height:32px; padding:0 10px;" onclick="deleteContent('${id}')"><i class="fa-solid fa-trash"></i></button>
+            <td style="min-width:215px;">
+              <div style="display:flex; gap:6px; flex-wrap:nowrap;">
+                <button type="button" class="btn-secondary" style="height:32px; padding:0 10px; cursor:pointer;" onclick="event.stopPropagation(); editContent('${id}')"><i class="fa-solid fa-pen"></i> Edit</button>
+                <button type="button" class="btn-secondary" style="${toggleVisBtnStyle} cursor:pointer;" onclick="event.stopPropagation(); toggleContentUnlisted('${id}', ${!isUnlisted})" title="${isUnlisted ? 'Make Public in Client App' : 'Hide from Client App & APK'}">${toggleVisBtnText}</button>
+                <button type="button" class="btn-danger" style="height:32px; padding:0 10px; cursor:pointer;" onclick="event.stopPropagation(); deleteContent('${id}')"><i class="fa-solid fa-trash"></i></button>
               </div>
             </td>
           </tr>
@@ -6265,10 +7001,20 @@
     window.toggleContentUnlisted = async function(id, nextUnlisted) {
       if (!id) return;
       try {
+        const nowIso = new Date().toISOString();
         await setDoc(doc(db, 'content', id), {
           isUnlisted: Boolean(nextUnlisted),
-          visibility: nextUnlisted ? 'unlisted' : 'public'
+          visibility: nextUnlisted ? 'unlisted' : 'public',
+          updatedAt: nowIso
         }, { merge: true });
+        const hit = (window.cachedContentDocs || []).find(x => x.id === id);
+        if (hit && hit.data) {
+          hit.data.isUnlisted = Boolean(nextUnlisted);
+          hit.data.visibility = nextUnlisted ? 'unlisted' : 'public';
+          hit.data.updatedAt = nowIso;
+          if (window.AdminVault) await window.AdminVault.upsertLocal(id, hit.data);
+        }
+        renderContentTable();
         showToast(nextUnlisted ? 'Content Unlisted — hidden from Client App & APK!' : 'Content Listed — visible in Client App & APK!');
       } catch (e) {
         console.error('Toggle unlisted error:', e);
@@ -6762,6 +7508,30 @@
         window.extractedMovieGhostFlixVideoSources = item.ghostflixVideoSources || item.quinaryVideoSources || null;
         window.extractedMovieGhostFlixSubServer = item.ghostflixSubServer || '';
       }
+      if (typeof window.toggleSevenReelsMode === 'function') {
+        window.toggleSevenReelsMode(Boolean(item.isSevenReels || item.sevenReelsUrl || item.senaryVideoUrl || (firstSeriesEp && (firstSeriesEp.isSevenReels || firstSeriesEp.sevenReelsUrl || firstSeriesEp.senaryVideoUrl))));
+      }
+      if ((item.isSevenReels || item.sevenReelsUrl || item.senaryVideoUrl) && item.type === 'movie') {
+        const inp6 = document.getElementById('movie-sevenreels-url');
+        if (inp6) inp6.value = item.sevenReelsUrl || item.senaryVideoUrl || item.senaryServerUrl || '';
+        window.extractedMovieSevenReelsQualityLinks = item.sevenReelsQualityLinks || item.senaryQualityLinks || {};
+        window.extractedMovieSevenReelsAudioTracks = item.sevenReelsAudioTracks || item.senaryAudioTracks || [];
+        window.extractedMovieSevenReelsDownloadQualities = item.sevenReelsDownloadQualities || item.senaryDownloadQualities || [];
+        window.extractedMovieSevenReelsVideoSources = item.sevenReelsVideoSources || item.senaryVideoSources || null;
+        window.extractedMovieSevenReelsSubServer = item.sevenReelsSubServer || '';
+      }
+      if (typeof window.toggleToonPlayMode === 'function') {
+        window.toggleToonPlayMode(Boolean(item.isToonPlay || item.toonPlayUrl || item.septenaryVideoUrl || (firstSeriesEp && (firstSeriesEp.isToonPlay || firstSeriesEp.toonPlayUrl || firstSeriesEp.septenaryVideoUrl))));
+      }
+      if ((item.isToonPlay || item.toonPlayUrl || item.septenaryVideoUrl) && item.type === 'movie') {
+        const inp7 = document.getElementById('movie-toonplay-url');
+        if (inp7) inp7.value = item.toonPlayUrl || item.septenaryVideoUrl || item.septenaryServerUrl || '';
+        window.extractedMovieToonPlayQualityLinks = item.toonPlayQualityLinks || item.septenaryQualityLinks || {};
+        window.extractedMovieToonPlayAudioTracks = item.toonPlayAudioTracks || item.septenaryAudioTracks || [];
+        window.extractedMovieToonPlayDownloadQualities = item.toonPlayDownloadQualities || item.septenaryDownloadQualities || [];
+        window.extractedMovieToonPlayVideoSources = item.toonPlayVideoSources || item.septenaryVideoSources || null;
+        window.extractedMovieToonPlaySubServer = item.toonPlaySubServer || '';
+      }
 
       // Video Links / Episodes
       if (item.type === 'movie') {
@@ -6774,7 +7544,7 @@
         } else if (item.videoUrl) {
           links = [item.videoUrl];
         } else {
-          links = ['https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4'];
+          links = [{}];
         }
         renderMovieLinksUI(links);
 
@@ -7018,6 +7788,10 @@
       const movieGhostFlixStatusEl = document.getElementById('movie-ghostflix-status');
       if (movieGhostFlixStatusEl) { movieGhostFlixStatusEl.style.display = 'none'; movieGhostFlixStatusEl.innerHTML = ''; }
       if (typeof window.toggleGhostFlixMode === 'function') window.toggleGhostFlixMode(false);
+      if (typeof window.clearMovieSevenReels === 'function') window.clearMovieSevenReels();
+      if (typeof window.toggleSevenReelsMode === 'function') window.toggleSevenReelsMode(false);
+      if (typeof window.clearMovieToonPlay === 'function') window.clearMovieToonPlay();
+      if (typeof window.toggleToonPlayMode === 'function') window.toggleToonPlayMode(false);
       const movieResEl = document.getElementById('movie-hls-extract-result');
       if (movieResEl) { movieResEl.style.display = 'none'; movieResEl.innerHTML = ''; }
       const movieSecResEl = document.getElementById('movie-secondary-hls-extract-result');
@@ -7033,7 +7807,7 @@
       window.currentSeasonIdx = 0;
       renderSeasonsUI();
 
-      renderMovieLinksUI(['https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4']);
+      renderMovieLinksUI([{}]);
       updateImagePreviews();
       goToStep(1);
     };
@@ -7042,12 +7816,49 @@
       if (!id) return;
       const confirmed = await window.showCustomConfirm('Delete Content', 'Are you sure you want to delete this content item? This action cannot be undone.', { okText: 'Delete', cancelText: 'Cancel', icon: 'fa-solid fa-trash' });
       if (!confirmed) return;
+      const deletingDoc = (window.cachedContentDocs || []).find(x => x.id === id);
+      const deletingTitle = deletingDoc?.data?.title || '';
+      let serverDeleteOk = false;
       try {
-        await deleteDoc(doc(db, 'content', id));
-        deleteDoc(doc(db, 'content_seasons', id)).catch(() => {});
-        showToast('Content deleted successfully!');
-        if (window.loadContent) window.loadContent();
+        const delResp = await fetch('/api/db-cache/content/' + encodeURIComponent(id), { method: 'DELETE' });
+        serverDeleteOk = Boolean(delResp && delResp.ok);
+      } catch (_) {}
+      try {
+        if (window.cachedContentDocs) {
+          window.cachedContentDocs = window.cachedContentDocs.filter(x => x.id !== id);
+        }
+        if (window.AdminVault) {
+          await window.AdminVault.removeLocal(id);
+        }
+        renderContentTable();
         if (window.loadDashboardStats) window.loadDashboardStats();
+
+        let fsDeleted = false;
+        try {
+          await Promise.race([
+            deleteDoc(doc(db, 'content', id)),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('Firestore delete timeout')), 12000))
+          ]);
+          deleteDoc(doc(db, 'content_seasons', id)).catch(() => {});
+          if (deletingTitle) window.bumpSyncManifest({ bumpContent: { id, op: 'delete', title: deletingTitle } });
+          if (typeof window.flushSyncManifestNow === 'function') {
+            await window.flushSyncManifestNow().catch(() => {});
+          }
+          fsDeleted = true;
+        } catch (fsErr) {
+          console.warn('Firestore delete warning:', fsErr?.message || fsErr);
+        }
+
+        if (window.editingContentId === id) {
+          if (typeof window.resetUploadForm === 'function') window.resetUploadForm();
+          switchTab('content');
+        }
+
+        if (fsDeleted || serverDeleteOk) {
+          showToast(fsDeleted ? 'Content deleted & synced live!' : 'Removed from local & server cache (Firestore sync pending).');
+        } else {
+          showToast('Deleted locally from Admin Vault.');
+        }
       } catch(e) {
         console.error('Error deleting content:', e);
         showToast('Error deleting content: ' + e.message);
@@ -8856,6 +9667,242 @@
       }
     });
 
+    // ⚡ Server 6 (7Reels) & 🌀 Server 7 (ToonPlay) Shared Modular Controller
+    window.registerExtendedEngineController = function(cfg) {
+      window[cfg.modeFlag] = localStorage.getItem(cfg.modeStorageKey) === 'true';
+      window[cfg.toggleFn] = function(enabled) {
+        window[cfg.modeFlag] = !!enabled;
+        localStorage.setItem(cfg.modeStorageKey, window[cfg.modeFlag] ? 'true' : 'false');
+        const toggle = document.getElementById(`${cfg.id}-mode-toggle`);
+        if (toggle && toggle.checked !== window[cfg.modeFlag]) toggle.checked = window[cfg.modeFlag];
+        const badge = document.getElementById(`${cfg.id}-mode-badge`);
+        const statusLabel = document.getElementById(`${cfg.id}-toggle-status-label`);
+        if (badge) {
+          badge.innerText = window[cfg.modeFlag] ? 'ACTIVE' : 'OFF';
+          badge.style.background = window[cfg.modeFlag] ? cfg.badgeActiveBg : 'rgba(255,255,255,0.1)';
+          badge.style.color = window[cfg.modeFlag] ? cfg.badgeActiveColor : '#aaa';
+        }
+        if (statusLabel) {
+          statusLabel.innerText = window[cfg.modeFlag] ? cfg.activeLabel : 'Standard Server Mode';
+          statusLabel.style.color = window[cfg.modeFlag] ? cfg.accentColor : 'var(--text-tertiary)';
+        }
+        const domainBox = document.getElementById(`${cfg.id}-base-domain-box`);
+        if (domainBox) domainBox.style.display = window[cfg.modeFlag] ? 'flex' : 'none';
+        if (typeof window.applyHlsModeVisibility === 'function') window.applyHlsModeVisibility();
+        if (window.currentUploadMode !== 'movie' && typeof window.renderEpisodesList === 'function') window.renderEpisodesList();
+      };
+
+      window[cfg.getDomainFn] = function() {
+        const saved = (localStorage.getItem(cfg.domainStorageKey) || cfg.defaultDomain).trim();
+        return (saved || cfg.defaultDomain).replace(/\/+$/, '');
+      };
+
+      window[cfg.saveDomainFn] = async function() {
+        const inp = document.getElementById(`admin-${cfg.id}-base-domain`);
+        let val = (inp?.value || '').trim() || cfg.defaultDomain;
+        if (!/^https?:\/\//i.test(val)) val = 'https://' + val;
+        val = val.replace(/\/+$/, '');
+        localStorage.setItem(cfg.domainStorageKey, val);
+        if (inp) inp.value = val;
+        try {
+          await fetch(cfg.domainEndpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ baseDomain: val, domain: val })
+          });
+        } catch (_) {}
+        const badge = document.getElementById(`bulk-${cfg.id}-domain-badge`);
+        if (badge) badge.innerText = val;
+        showToast(`${cfg.serverName} Base Domain saved: ${val}`);
+      };
+
+      window[cfg.resolveUrlFn] = function(rawPathOrUrl) {
+        if (!rawPathOrUrl || typeof rawPathOrUrl !== 'string') return '';
+        const trimmed = rawPathOrUrl.trim();
+        if (/^https?:\/\//i.test(trimmed)) return trimmed;
+        const base = window[cfg.getDomainFn]();
+        const path = trimmed.startsWith('/') ? trimmed : (cfg.relativePrefix || '/') + trimmed.replace(/^\/+/, '');
+        return base + path;
+      };
+
+      window[cfg.verifyMovieFn] = async function() {
+        const inp = document.getElementById(`movie-${cfg.id}-url`);
+        const statusEl = document.getElementById(`movie-${cfg.id}-status`);
+        const btn = document.getElementById(`btn-verify-movie-${cfg.id}`);
+        const rawInput = (inp?.value || '').trim();
+        if (!rawInput) return showToast(`Please enter a ${cfg.serverName} watch URL first!`);
+        const rawUrl = window[cfg.resolveUrlFn](rawInput);
+        if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying...'; }
+        if (statusEl) { statusEl.style.display = 'block'; statusEl.innerHTML = `<span style="color:${cfg.accentColor};"><i class="fa-solid fa-spinner fa-spin"></i> Resolving ${cfg.serverName}...</span>`; }
+        try {
+          const result = await window.probeSingleQualityBoxSmart(rawUrl, '', 0, cfg.providerCode);
+          if (result && result.ok) {
+            const permanentUrl = result.correctedUrl || rawUrl;
+            const rawQuals = (result.qualities?.length ? result.qualities : (result.qualityLinks ? Object.keys(result.qualityLinks) : ['1080p', '720p']));
+            const qSort = (q) => (/4k/i.test(q) ? 2160 : /2k/i.test(q) ? 1440 : parseInt(q, 10) || 0);
+            const qualities = Array.from(new Set(rawQuals)).sort((a, b) => qSort(b) - qSort(a));
+            const audioTracks = Array.isArray(result.audioTracks) && result.audioTracks.length ? result.audioTracks : ['Original'];
+            const qMap = {}; qualities.forEach(q => { qMap[q] = permanentUrl; });
+            const dlQualities = Array.isArray(result.downloadQualities) && result.downloadQualities.length ? result.downloadQualities : qualities.map(q => ({ id: q, label: q, sizeMb: Number(result.sizeMb || 0), url: permanentUrl }));
+
+            window[`extractedMovie${cfg.keyPrefix}M3u8Url`] = result.m3u8Url || result.url || permanentUrl;
+            window[`extractedMovie${cfg.keyPrefix}Qualities`] = qualities;
+            window[`extractedMovie${cfg.keyPrefix}QualityLinks`] = qMap;
+            window[`extractedMovie${cfg.keyPrefix}AudioTracks`] = audioTracks;
+            window[`extractedMovie${cfg.keyPrefix}DownloadQualities`] = dlQualities;
+            window[`extractedMovie${cfg.keyPrefix}VideoSources`] = (result.videoSources && typeof result.videoSources === 'object' && Object.keys(result.videoSources).length) ? result.videoSources : null;
+            window[`extractedMovie${cfg.keyPrefix}SubServer`] = result.subServer || '';
+            window[`extractedMovie${cfg.keyPrefix}Subtitles`] = Array.isArray(result.subtitles) ? result.subtitles : [];
+
+            const qualsDisplay = dlQualities.slice(0, 6).map(q => q.language ? `${q.language} ${q.quality || q.id}` : (q.id || q.label)).join(', ');
+            const subBadge = Array.isArray(result.subtitles) && result.subtitles.length ? `<br/><b>Subtitles:</b> ${result.subtitles.map(s => s.language || 'Sub').slice(0, 5).join(', ')} (${result.subtitles.length})` : '';
+            if (statusEl) {
+              statusEl.innerHTML = `<div style="background:${cfg.panelBg}; border:1px solid ${cfg.panelBorder}; border-radius:8px; padding:10px 12px; margin-top:8px;">
+                <div style="color:${cfg.badgeActiveColor}; font-weight:800; font-size:12px;"><i class="fa-solid fa-circle-check"></i> ${cfg.serverName} Verified (${audioTracks.length} Tracks · ${result.kind?.toUpperCase() || 'HLS'})</div>
+                <div style="font-size:11px; color:#D1D5DB; margin-top:4px; line-height:1.5;"><b>Qualities:</b> ${qualsDisplay}<br/><b>Audio (${audioTracks.length}):</b> ${audioTracks.join(', ')}${subBadge}</div>
+              </div>`;
+            }
+            showToast(`${cfg.serverName} verified!`);
+          } else if (statusEl) {
+            statusEl.innerHTML = `<span style="color:#EF4444;"><i class="fa-solid fa-triangle-exclamation"></i> ${(result && result.error) || 'Extraction failed'}</span>`;
+          }
+        } catch (err) {
+          if (statusEl) statusEl.innerHTML = `<span style="color:#EF4444;">${err?.message || 'Network error'}</span>`;
+        } finally {
+          if (btn) { btn.disabled = false; btn.innerHTML = `<i class="fa-solid fa-play"></i> Verify ${cfg.shortLabel}`; }
+        }
+      };
+
+      window[cfg.clearMovieFn] = function() {
+        const inp = document.getElementById(`movie-${cfg.id}-url`);
+        if (inp) inp.value = '';
+        const st = document.getElementById(`movie-${cfg.id}-status`);
+        if (st) { st.innerHTML = ''; st.style.display = 'none'; }
+        ['M3u8Url', 'Qualities', 'QualityLinks', 'AudioTracks', 'DownloadQualities', 'VideoSources', 'SubServer', 'Subtitles'].forEach(k => {
+          delete window[`extractedMovie${cfg.keyPrefix}${k}`];
+        });
+      };
+
+      window[cfg.renderEpStatusFn] = function(ep, _epIdx, epUrl) {
+        const langs = Array.isArray(ep[cfg.audioField]) && ep[cfg.audioField].length ? ep[cfg.audioField] : [];
+        const dlQuals = Array.isArray(ep[cfg.dlField]) ? ep[cfg.dlField] : [];
+        const qList = dlQuals.length ? dlQuals.map(q => q.id || q.quality || q.label).slice(0, 6).join(', ') : (ep[cfg.qLinksField] ? Object.keys(ep[cfg.qLinksField]).join(', ') : '1080p, 720p');
+        return `<div style="background:${cfg.panelBg}; border:1px solid ${cfg.panelBorder}; border-radius:8px; padding:8px 10px; font-size:11px; color:#D1D5DB;">
+          <strong style="color:${cfg.badgeActiveColor};"><i class="fa-solid fa-circle-check"></i> ${cfg.serverName} Verified (${langs.length} Tracks)</strong> · SubServer: ${ep[cfg.subServerField] || 'auto'}<br/>
+          <span><b>Qualities:</b> ${qList}</span> · <span><b>Audio:</b> ${langs.join(', ') || 'Original'}</span>
+          ${epUrl ? `<br/><span style="font-family:monospace; color:#9CA3AF;">${epUrl}</span>` : ''}
+        </div>`;
+      };
+
+      window[cfg.verifyEpFn] = async function(btn, epIdx) {
+        const activeSeason = window.seasonsData[window.currentSeasonIdx];
+        if (!activeSeason || !activeSeason.episodes[epIdx]) return false;
+        const ep = activeSeason.episodes[epIdx];
+        const card = btn ? btn.closest('.episode-item-card') : document.querySelectorAll('.episode-item-card')[epIdx];
+        const inp = card ? card.querySelector(`.ep-${cfg.id}-input`) : null;
+        const statusEl = card ? card.querySelector(`.ep-${cfg.id}-status`) : null;
+        const rawInput = (inp?.value || ep[cfg.urlField] || ep[cfg.slotUrlField] || '').trim();
+        if (!rawInput) { showToast(`Paste a ${cfg.serverName} URL first!`); return false; }
+        const rawUrl = window[cfg.resolveUrlFn](rawInput);
+        if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Verifying...'; }
+        if (statusEl) { statusEl.style.display = 'block'; statusEl.innerHTML = `<span style="color:${cfg.accentColor};"><i class="fa-solid fa-spinner fa-spin"></i> Resolving ${cfg.serverName}...</span>`; }
+        try {
+          const cardDurSec = parseInt(card?.querySelector('.ep-dur-input')?.value || ep.duration || '1440', 10) || 1440;
+          const result = await window.probeSingleQualityBoxSmart(rawUrl, '', cardDurSec, cfg.providerCode);
+          if (result && result.ok) {
+            const permUrl = result.correctedUrl || rawUrl;
+            const quals = Array.from(new Set(result.qualities?.length ? result.qualities : Object.keys(result.qualityLinks || { '1080p': permUrl, '720p': permUrl })));
+            const qMap = {}; quals.forEach(q => { qMap[q] = permUrl; });
+            const audioTracks = Array.isArray(result.audioTracks) && result.audioTracks.length ? result.audioTracks : ['Original'];
+            const dlQualities = Array.isArray(result.downloadQualities) && result.downloadQualities.length ? result.downloadQualities : quals.map(q => ({ id: q, label: q, sizeMb: Number(result.sizeMb || 0), url: permUrl }));
+            ep[cfg.boolFlag] = true;
+            ep.isSmartHls = true;
+            ep[cfg.slotUrlField] = permUrl;
+            ep[cfg.slotServerUrlField] = permUrl;
+            ep[cfg.urlField] = permUrl;
+            ep[cfg.slotQLinksField] = qMap;
+            ep[cfg.qLinksField] = qMap;
+            ep[cfg.audioField] = audioTracks;
+            ep[cfg.slotAudioField] = audioTracks;
+            ep[cfg.dlField] = dlQualities;
+            ep[cfg.slotDlField] = dlQualities;
+            ep[cfg.subServerField] = result.subServer || '';
+            if (Array.isArray(result.subtitles) && result.subtitles.length) ep.subtitles = result.subtitles;
+            if (result.videoSources && typeof result.videoSources === 'object' && Object.keys(result.videoSources).length) {
+              ep[cfg.slotSourcesField] = result.videoSources;
+              ep[cfg.sourcesField] = result.videoSources;
+            }
+            if (statusEl) statusEl.innerHTML = window[cfg.renderEpStatusFn](ep, epIdx, permUrl);
+            return true;
+          }
+          ep._lastVerifyError = (result && result.error) || 'Extraction failed';
+          if (statusEl) statusEl.innerHTML = `<span style="color:#EF4444;">${ep._lastVerifyError}</span>`;
+          return false;
+        } catch (err) {
+          ep._lastVerifyError = err?.message || 'Error';
+          if (statusEl) statusEl.innerHTML = `<span style="color:#EF4444;">${ep._lastVerifyError}</span>`;
+          return false;
+        } finally {
+          if (btn) { btn.disabled = false; btn.innerHTML = `<i class="fa-solid fa-play"></i> Verify ${cfg.shortLabel}`; }
+        }
+      };
+
+      window[cfg.clearEpFn] = function(btn, epIdx) {
+        const card = btn ? btn.closest('.episode-item-card') : null;
+        const inp = card ? card.querySelector(`.ep-${cfg.id}-input`) : null;
+        const st = card ? card.querySelector(`.ep-${cfg.id}-status`) : null;
+        if (inp) inp.value = '';
+        if (st) { st.innerHTML = ''; st.style.display = 'none'; }
+        const ep = window.seasonsData[window.currentSeasonIdx]?.episodes?.[epIdx];
+        if (ep) {
+          [cfg.boolFlag, cfg.urlField, cfg.subServerField, cfg.qLinksField, cfg.audioField, cfg.dlField, cfg.sourcesField, cfg.slotAudioField, cfg.slotDlField, cfg.slotSourcesField].forEach(k => delete ep[k]);
+          ep[cfg.slotUrlField] = '';
+          ep[cfg.slotServerUrlField] = '';
+          ep[cfg.slotQLinksField] = {};
+        }
+      };
+
+      document.addEventListener('DOMContentLoaded', function() {
+        const dInp = document.getElementById(`admin-${cfg.id}-base-domain`);
+        if (dInp) dInp.value = window[cfg.getDomainFn]();
+        if (window[cfg.modeFlag]) window[cfg.toggleFn](true);
+      });
+    };
+
+    window.registerExtendedEngineController({
+      id: 'sevenreels', keyPrefix: 'SevenReels', providerCode: 'SEVENREELS', serverName: 'Server 6 (7Reels)', shortLabel: 'Server 6',
+      modeFlag: 'isSevenReelsMode', modeStorageKey: 'maxplay_sevenreels_mode', toggleFn: 'toggleSevenReelsMode',
+      domainStorageKey: 'maxplay_sevenreels_base_domain', defaultDomain: 'https://7reels.cc', domainEndpoint: '/api/sevenreels-domain',
+      getDomainFn: 'getSevenReelsBaseDomain', saveDomainFn: 'saveAdminSevenReelsBaseDomain', resolveUrlFn: 'resolveSevenReelsUrl',
+      verifyMovieFn: 'verifySevenReelsMovieMasterStream', clearMovieFn: 'clearMovieSevenReels',
+      renderEpStatusFn: 'renderEpisodeSevenReelsStatusHtml', verifyEpFn: 'verifyEpisodeSevenReels', clearEpFn: 'clearEpisodeSevenReels',
+      activeLabel: '⚡ Server 6 (7Reels) Active', accentColor: '#34D399', badgeActiveBg: 'rgba(16,185,129,0.3)', badgeActiveColor: '#A7F3D0',
+      panelBg: 'rgba(16,185,129,0.1)', panelBorder: 'rgba(52,211,153,0.4)',
+      boolFlag: 'isSevenReels', urlField: 'sevenReelsUrl', slotUrlField: 'senaryVideoUrl', slotServerUrlField: 'senaryServerUrl',
+      qLinksField: 'sevenReelsQualityLinks', slotQLinksField: 'senaryQualityLinks',
+      audioField: 'sevenReelsAudioTracks', slotAudioField: 'senaryAudioTracks',
+      dlField: 'sevenReelsDownloadQualities', slotDlField: 'senaryDownloadQualities',
+      sourcesField: 'sevenReelsVideoSources', slotSourcesField: 'senaryVideoSources',
+      subServerField: 'sevenReelsSubServer', relativePrefix: '/'
+    });
+
+    window.registerExtendedEngineController({
+      id: 'toonplay', keyPrefix: 'ToonPlay', providerCode: 'TOONPLAY', serverName: 'Server 7 (ToonPlay)', shortLabel: 'Server 7',
+      modeFlag: 'isToonPlayMode', modeStorageKey: 'maxplay_toonplay_mode', toggleFn: 'toggleToonPlayMode',
+      domainStorageKey: 'maxplay_toonplay_base_domain', defaultDomain: 'https://toonplay.in', domainEndpoint: '/api/toonplay-domain',
+      getDomainFn: 'getToonPlayBaseDomain', saveDomainFn: 'saveAdminToonPlayBaseDomain', resolveUrlFn: 'resolveToonPlayUrl',
+      verifyMovieFn: 'verifyToonPlayMovieMasterStream', clearMovieFn: 'clearMovieToonPlay',
+      renderEpStatusFn: 'renderEpisodeToonPlayStatusHtml', verifyEpFn: 'verifyEpisodeToonPlay', clearEpFn: 'clearEpisodeToonPlay',
+      activeLabel: '🌀 Server 7 (ToonPlay) Active', accentColor: '#818CF8', badgeActiveBg: 'rgba(99,102,241,0.3)', badgeActiveColor: '#C7D2FE',
+      panelBg: 'rgba(99,102,241,0.1)', panelBorder: 'rgba(129,140,248,0.4)',
+      boolFlag: 'isToonPlay', urlField: 'toonPlayUrl', slotUrlField: 'septenaryVideoUrl', slotServerUrlField: 'septenaryServerUrl',
+      qLinksField: 'toonPlayQualityLinks', slotQLinksField: 'septenaryQualityLinks',
+      audioField: 'toonPlayAudioTracks', slotAudioField: 'septenaryAudioTracks',
+      dlField: 'toonPlayDownloadQualities', slotDlField: 'septenaryDownloadQualities',
+      sourcesField: 'toonPlayVideoSources', slotSourcesField: 'septenaryVideoSources',
+      subServerField: 'toonPlaySubServer', relativePrefix: '/watch/'
+    });
+
     window.toggleSmartHlsMode = function(enabled) {
       window.isSmartHlsMode = !!enabled;
       const toggle = document.getElementById('hls-mode-toggle');
@@ -8891,11 +9938,13 @@
       const movieRedFlix = document.getElementById('movie-redflix-container');
       const movieToonix = document.getElementById('movie-toonix-container');
       const movieGhostFlix = document.getElementById('movie-ghostflix-container');
+      const movieSevenReels = document.getElementById('movie-sevenreels-container');
+      const movieToonPlay = document.getElementById('movie-toonplay-container');
       const seriesContainer = document.getElementById('series-episodes-container');
 
       if (window.currentUploadMode === 'movie') {
         if (seriesContainer) seriesContainer.style.display = 'none';
-        const isAnyEngine = window.isAnimeSaltMode || window.isAnimeWorldMode || window.isRedFlixMode || window.isToonixMode || window.isGhostFlixMode;
+        const isAnyEngine = window.isAnimeSaltMode || window.isAnimeWorldMode || window.isRedFlixMode || window.isToonixMode || window.isGhostFlixMode || window.isSevenReelsMode || window.isToonPlayMode;
         if (isAnyEngine) {
           if (movieNormal) movieNormal.style.display = 'none';
           if (movieHls) movieHls.style.display = 'none';
@@ -8904,6 +9953,8 @@
           if (movieRedFlix) movieRedFlix.style.display = window.isRedFlixMode ? 'block' : 'none';
           if (movieToonix) movieToonix.style.display = window.isToonixMode ? 'block' : 'none';
           if (movieGhostFlix) movieGhostFlix.style.display = window.isGhostFlixMode ? 'block' : 'none';
+          if (movieSevenReels) movieSevenReels.style.display = window.isSevenReelsMode ? 'block' : 'none';
+          if (movieToonPlay) movieToonPlay.style.display = window.isToonPlayMode ? 'block' : 'none';
         } else if (window.isSmartHlsMode) {
           if (movieNormal) movieNormal.style.display = 'none';
           if (movieHls) movieHls.style.display = 'block';
@@ -8912,6 +9963,8 @@
           if (movieRedFlix) movieRedFlix.style.display = 'none';
           if (movieToonix) movieToonix.style.display = 'none';
           if (movieGhostFlix) movieGhostFlix.style.display = 'none';
+          if (movieSevenReels) movieSevenReels.style.display = 'none';
+          if (movieToonPlay) movieToonPlay.style.display = 'none';
         } else {
           if (movieNormal) movieNormal.style.display = 'block';
           if (movieHls) movieHls.style.display = 'none';
@@ -8920,6 +9973,8 @@
           if (movieRedFlix) movieRedFlix.style.display = 'none';
           if (movieToonix) movieToonix.style.display = 'none';
           if (movieGhostFlix) movieGhostFlix.style.display = 'none';
+          if (movieSevenReels) movieSevenReels.style.display = 'none';
+          if (movieToonPlay) movieToonPlay.style.display = 'none';
         }
       } else {
         if (movieNormal) movieNormal.style.display = 'none';
@@ -8929,6 +9984,8 @@
         if (movieRedFlix) movieRedFlix.style.display = 'none';
         if (movieToonix) movieToonix.style.display = 'none';
         if (movieGhostFlix) movieGhostFlix.style.display = 'none';
+        if (movieSevenReels) movieSevenReels.style.display = 'none';
+        if (movieToonPlay) movieToonPlay.style.display = 'none';
         if (seriesContainer) seriesContainer.style.display = 'block';
       }
 
@@ -8938,9 +9995,11 @@
       const bulkRedFlixWrapper = document.getElementById('bulk-box-redflix-wrapper');
       const bulkToonixWrapper = document.getElementById('bulk-box-toonix-wrapper');
       const bulkGhostFlixWrapper = document.getElementById('bulk-box-ghostflix-wrapper');
+      const bulkSevenReelsWrapper = document.getElementById('bulk-box-sevenreels-wrapper');
+      const bulkToonPlayWrapper = document.getElementById('bulk-box-toonplay-wrapper');
       
       if (bulkSaltWrapper) {
-        bulkSaltWrapper.style.display = (window.isAnimeSaltMode || (!window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode)) ? 'block' : 'none';
+        bulkSaltWrapper.style.display = (window.isAnimeSaltMode || (!window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode && !window.isSevenReelsMode && !window.isToonPlayMode)) ? 'block' : 'none';
       }
       if (bulkWorldWrapper) {
         bulkWorldWrapper.style.display = window.isAnimeWorldMode ? 'block' : 'none';
@@ -8953,6 +10012,12 @@
       }
       if (bulkGhostFlixWrapper) {
         bulkGhostFlixWrapper.style.display = window.isGhostFlixMode ? 'block' : 'none';
+      }
+      if (bulkSevenReelsWrapper) {
+        bulkSevenReelsWrapper.style.display = window.isSevenReelsMode ? 'block' : 'none';
+      }
+      if (bulkToonPlayWrapper) {
+        bulkToonPlayWrapper.style.display = window.isToonPlayMode ? 'block' : 'none';
       }
 
       // Update domain badges
@@ -11741,6 +12806,8 @@
       const redflixInput = document.getElementById('bulk-redflix-links-input') || document.getElementById('bulk-episodes-redflix');
       const toonixInput = document.getElementById('bulk-toonix-links-input');
       const ghostflixInput = document.getElementById('bulk-ghostflix-links-input');
+      const sevenreelsInput = document.getElementById('bulk-sevenreels-links-input');
+      const toonplayInput = document.getElementById('bulk-toonplay-links-input');
 
       const saltLines = (saltInput && saltInput.value)
         ? saltInput.value.split('\n').map(l => l.trim()).filter(l => l.length > 0)
@@ -11757,8 +12824,14 @@
       const ghostflixLines = (ghostflixInput && ghostflixInput.value && window.isGhostFlixMode)
         ? ghostflixInput.value.split('\n').map(l => l.trim()).filter(l => l.length > 0)
         : [];
+      const sevenreelsLines = (sevenreelsInput && sevenreelsInput.value && window.isSevenReelsMode)
+        ? sevenreelsInput.value.split('\n').map(l => l.trim()).filter(l => l.length > 0)
+        : [];
+      const toonplayLines = (toonplayInput && toonplayInput.value && window.isToonPlayMode)
+        ? toonplayInput.value.split('\n').map(l => l.trim()).filter(l => l.length > 0)
+        : [];
 
-      const totalLines = Math.max(saltLines.length, worldLines.length, redflixLines.length, toonixLines.length, ghostflixLines.length);
+      const totalLines = Math.max(saltLines.length, worldLines.length, redflixLines.length, toonixLines.length, ghostflixLines.length, sevenreelsLines.length, toonplayLines.length);
       if (totalLines === 0) {
         showToast('Please paste at least one episode link or path into the active bulk box!');
         return;
@@ -11773,12 +12846,16 @@
         const rawRedflix = redflixLines[i] || '';
         const rawToonix = toonixLines[i] || '';
         const rawGhostflix = ghostflixLines[i] || '';
+        const rawSevenReels = sevenreelsLines[i] || '';
+        const rawToonPlay = toonplayLines[i] || '';
 
         const saltUrl = rawSalt ? (typeof window.resolveAnimeSaltUrl === 'function' ? window.resolveAnimeSaltUrl(rawSalt) : rawSalt) : '';
         const worldUrl = rawWorld ? (typeof window.resolveAnimeWorldUrl === 'function' ? window.resolveAnimeWorldUrl(rawWorld) : rawWorld) : '';
         const redflixUrl = rawRedflix ? (typeof window.resolveRedFlixUrl === 'function' ? window.resolveRedFlixUrl(rawRedflix) : rawRedflix) : '';
         const toonixUrl = rawToonix ? (typeof window.resolveToonixUrl === 'function' ? window.resolveToonixUrl(rawToonix) : rawToonix) : '';
         const ghostflixUrl = rawGhostflix ? (typeof window.resolveGhostFlixUrl === 'function' ? window.resolveGhostFlixUrl(rawGhostflix) : rawGhostflix) : '';
+        const sevenreelsUrl = rawSevenReels ? (typeof window.resolveSevenReelsUrl === 'function' ? window.resolveSevenReelsUrl(rawSevenReels) : rawSevenReels) : '';
+        const toonplayUrl = rawToonPlay ? (typeof window.resolveToonPlayUrl === 'function' ? window.resolveToonPlayUrl(rawToonPlay) : rawToonPlay) : '';
         const epNum = i + 1;
 
         let ep = activeSeason.episodes[i];
@@ -11881,6 +12958,34 @@
             ep.videoUrl = ghostflixUrl;
             if (!ep.qualityLinks) ep.qualityLinks = {};
             ep.qualityLinks['1080p'] = ghostflixUrl;
+          }
+        }
+
+        if (sevenreelsUrl) {
+          ep.senaryVideoUrl = sevenreelsUrl;
+          ep.senaryServerUrl = sevenreelsUrl;
+          ep.sevenReelsUrl = sevenreelsUrl;
+          ep.isSevenReels = true;
+          ep.isSmartHls = true;
+          ep.senaryQualityLinks = { '1080p': sevenreelsUrl, '720p': sevenreelsUrl };
+          ep.sevenReelsQualityLinks = { '1080p': sevenreelsUrl, '720p': sevenreelsUrl };
+          if (!ep.videoUrl && window.isSevenReelsMode) {
+            ep.videoUrl = sevenreelsUrl;
+            ep.qualityLinks = ep.senaryQualityLinks;
+          }
+        }
+
+        if (toonplayUrl) {
+          ep.septenaryVideoUrl = toonplayUrl;
+          ep.septenaryServerUrl = toonplayUrl;
+          ep.toonPlayUrl = toonplayUrl;
+          ep.isToonPlay = true;
+          ep.isSmartHls = true;
+          ep.septenaryQualityLinks = { '1080p': toonplayUrl, '720p': toonplayUrl };
+          ep.toonPlayQualityLinks = { '1080p': toonplayUrl, '720p': toonplayUrl };
+          if (!ep.videoUrl && window.isToonPlayMode) {
+            ep.videoUrl = toonplayUrl;
+            ep.qualityLinks = ep.septenaryQualityLinks;
           }
         }
       }
@@ -12025,8 +13130,32 @@
           }
         }
 
-        if (saltAttempted || worldAttempted || redflixAttempted || toonixAttempted || ghostflixAttempted) {
-          success = (saltAttempted ? saltSuccess : true) && (worldAttempted ? worldSuccess : true) && (redflixAttempted ? redflixSuccess : true) && (toonixAttempted ? toonixSuccess : true) && (ghostflixAttempted ? ghostflixSuccess : true);
+        const srBtn = card.querySelector('.btn-ep-verify-sevenreels');
+        const srInp = card.querySelector('.ep-sevenreels-input');
+        let srAttempted = false, srSuccess = false;
+        if (window.isSevenReelsMode || (srBtn && srInp)) {
+          if (srInp && srInp.value.trim() && srBtn && typeof window.verifyEpisodeSevenReels === 'function') {
+            attempted = true; srAttempted = true;
+            if (statusLabelEl) statusLabelEl.innerText = `Episode ${epIdx + 1}: Verifying Server 6 (7Reels)...`;
+            srSuccess = Boolean(await window.verifyEpisodeSevenReels(srBtn, epIdx));
+            if (!srSuccess) reason = (reason ? reason + ' | ' : '') + (ep._lastVerifyError || '7Reels extractor failed');
+          }
+        }
+
+        const tpBtn = card.querySelector('.btn-ep-verify-toonplay');
+        const tpInp = card.querySelector('.ep-toonplay-input');
+        let tpAttempted = false, tpSuccess = false;
+        if (window.isToonPlayMode || (tpBtn && tpInp)) {
+          if (tpInp && tpInp.value.trim() && tpBtn && typeof window.verifyEpisodeToonPlay === 'function') {
+            attempted = true; tpAttempted = true;
+            if (statusLabelEl) statusLabelEl.innerText = `Episode ${epIdx + 1}: Verifying Server 7 (ToonPlay)...`;
+            tpSuccess = Boolean(await window.verifyEpisodeToonPlay(tpBtn, epIdx));
+            if (!tpSuccess) reason = (reason ? reason + ' | ' : '') + (ep._lastVerifyError || 'ToonPlay extractor failed');
+          }
+        }
+
+        if (saltAttempted || worldAttempted || redflixAttempted || toonixAttempted || ghostflixAttempted || srAttempted || tpAttempted) {
+          success = (saltAttempted ? saltSuccess : true) && (worldAttempted ? worldSuccess : true) && (redflixAttempted ? redflixSuccess : true) && (toonixAttempted ? toonixSuccess : true) && (ghostflixAttempted ? ghostflixSuccess : true) && (srAttempted ? srSuccess : true) && (tpAttempted ? tpSuccess : true);
         } else {
           const hasS1 = Array.from(card.querySelectorAll('.ep-s1-q-input')).some(inp => {
             const row = inp.closest('.server-q-row');
@@ -12187,6 +13316,10 @@
       if (el) el.value = '';
       const ghEl = document.getElementById('bulk-ghostflix-links-input');
       if (ghEl) ghEl.value = '';
+      const srEl = document.getElementById('bulk-sevenreels-links-input');
+      if (srEl) srEl.value = '';
+      const tpEl = document.getElementById('bulk-toonplay-links-input');
+      if (tpEl) tpEl.value = '';
       showToast('Bulk links cleared');
     };
 
@@ -13199,6 +14332,40 @@
           }
         }
 
+        if (window.isSevenReelsMode) {
+          const srInp = card.querySelector('.ep-sevenreels-input');
+          const rawVal = srInp ? window.sanitizeAdminStreamUrl(srInp.value) : (ep.senaryVideoUrl || ep.senaryServerUrl || ep.sevenReelsUrl || '');
+          const srUrl = (rawVal && typeof window.resolveSevenReelsUrl === 'function') ? window.resolveSevenReelsUrl(rawVal) : rawVal;
+          if (srInp && srInp.value !== rawVal) srInp.value = rawVal;
+          if (srUrl) {
+            ep.isSevenReels = true; ep.isSmartHls = true;
+            ep.senaryVideoUrl = srUrl; ep.senaryServerUrl = srUrl; ep.sevenReelsUrl = srUrl;
+            const prevQs = (ep.sevenReelsQualityLinks && Object.keys(ep.sevenReelsQualityLinks).length) ? Object.keys(ep.sevenReelsQualityLinks) : ['1080p', '720p'];
+            const nextMap = {}; prevQs.forEach(q => { nextMap[q] = srUrl; });
+            ep.senaryQualityLinks = nextMap; ep.sevenReelsQualityLinks = nextMap;
+            if (!ep.videoUrl && !window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode) {
+              ep.videoUrl = srUrl; ep.qualityLinks = nextMap; if (hlsInp) hlsInp.value = srUrl;
+            }
+          }
+        }
+
+        if (window.isToonPlayMode) {
+          const tpInp = card.querySelector('.ep-toonplay-input');
+          const rawVal = tpInp ? window.sanitizeAdminStreamUrl(tpInp.value) : (ep.septenaryVideoUrl || ep.septenaryServerUrl || ep.toonPlayUrl || '');
+          const tpUrl = (rawVal && typeof window.resolveToonPlayUrl === 'function') ? window.resolveToonPlayUrl(rawVal) : rawVal;
+          if (tpInp && tpInp.value !== rawVal) tpInp.value = rawVal;
+          if (tpUrl) {
+            ep.isToonPlay = true; ep.isSmartHls = true;
+            ep.septenaryVideoUrl = tpUrl; ep.septenaryServerUrl = tpUrl; ep.toonPlayUrl = tpUrl;
+            const prevQs = (ep.toonPlayQualityLinks && Object.keys(ep.toonPlayQualityLinks).length) ? Object.keys(ep.toonPlayQualityLinks) : ['1080p', '720p'];
+            const nextMap = {}; prevQs.forEach(q => { nextMap[q] = tpUrl; });
+            ep.septenaryQualityLinks = nextMap; ep.toonPlayQualityLinks = nextMap;
+            if (!ep.videoUrl && !window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode && !window.isSevenReelsMode) {
+              ep.videoUrl = tpUrl; ep.qualityLinks = nextMap; if (hlsInp) hlsInp.value = tpUrl;
+            }
+          }
+        }
+
         if (!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode && window.isSmartHlsMode) {
           const s1Links = {};
           card.querySelectorAll('.ep-s1-q-input').forEach(qInp => {
@@ -13784,7 +14951,45 @@
               `;
             })() : ''}
 
-            ${(!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode && window.isSmartHlsMode) ? (() => {
+            ${window.isSevenReelsMode ? (() => {
+              const epSrUrl = ep.senaryVideoUrl || ep.senaryServerUrl || ep.sevenReelsUrl || (ep.senaryQualityLinks && Object.values(ep.senaryQualityLinks)[0]) || '';
+              return `
+                <div class="form-group" style="background:rgba(16,185,129,0.08); padding:14px; border-radius:12px; border:1px solid rgba(52,211,153,0.45); margin-top:10px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                    <label class="form-label" style="font-size:12px; font-weight:800; color:#A7F3D0; margin:0;">⚡ Server 6 Stream Link (7Reels Hybrid)</label>
+                    <div style="display:flex; gap:8px;">
+                      <button type="button" class="btn-primary btn-ep-verify-sevenreels" onclick="verifyEpisodeSevenReels(this, ${epIdx})" style="padding:0 14px; height:32px; font-size:11px; font-weight:700; background:#059669; border-color:#34D399;"><i class="fa-solid fa-play"></i> Verify Server 6</button>
+                      <button type="button" class="btn-secondary" onclick="clearEpisodeSevenReels(this, ${epIdx})" style="padding:0 10px; height:32px; font-size:11px; color:#34D399; border-color:rgba(52,211,153,0.35);"><i class="fa-solid fa-trash-can"></i></button>
+                    </div>
+                  </div>
+                  <input type="text" class="input-control ep-sevenreels-input" value="${epSrUrl}" placeholder="Paste Server 6 watch URL (https://7reels.cc/tv/.../watch?s=1&amp;e=1)..." onchange="syncEpisodesFromDOM()" style="font-family:monospace; font-size:12px; height:36px; border-color:rgba(52,211,153,0.4);">
+                  <div class="ep-sevenreels-status" style="${ep.isSevenReels && (ep.sevenReelsDownloadQualities?.length || ep.sevenReelsAudioTracks?.length) ? 'display:block;' : 'display:none;'} margin-top:8px;">
+                    ${(ep.isSevenReels && (ep.sevenReelsDownloadQualities?.length || ep.sevenReelsAudioTracks?.length) && typeof window.renderEpisodeSevenReelsStatusHtml === 'function') ? window.renderEpisodeSevenReelsStatusHtml(ep, epIdx, epSrUrl) : ''}
+                  </div>
+                </div>
+              `;
+            })() : ''}
+
+            ${window.isToonPlayMode ? (() => {
+              const epTpUrl = ep.septenaryVideoUrl || ep.septenaryServerUrl || ep.toonPlayUrl || (ep.septenaryQualityLinks && Object.values(ep.septenaryQualityLinks)[0]) || '';
+              return `
+                <div class="form-group" style="background:rgba(99,102,241,0.08); padding:14px; border-radius:12px; border:1px solid rgba(129,140,248,0.45); margin-top:10px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                    <label class="form-label" style="font-size:12px; font-weight:800; color:#C7D2FE; margin:0;">🌀 Server 7 Stream Link (ToonPlay Tri-Engine)</label>
+                    <div style="display:flex; gap:8px;">
+                      <button type="button" class="btn-primary btn-ep-verify-toonplay" onclick="verifyEpisodeToonPlay(this, ${epIdx})" style="padding:0 14px; height:32px; font-size:11px; font-weight:700; background:#4338CA; border-color:#818CF8;"><i class="fa-solid fa-play"></i> Verify Server 7</button>
+                      <button type="button" class="btn-secondary" onclick="clearEpisodeToonPlay(this, ${epIdx})" style="padding:0 10px; height:32px; font-size:11px; color:#818CF8; border-color:rgba(129,140,248,0.35);"><i class="fa-solid fa-trash-can"></i></button>
+                    </div>
+                  </div>
+                  <input type="text" class="input-control ep-toonplay-input" value="${epTpUrl}" placeholder="Paste Server 7 watch URL (https://toonplay.in/watch/...)..." onchange="syncEpisodesFromDOM()" style="font-family:monospace; font-size:12px; height:36px; border-color:rgba(129,140,248,0.4);">
+                  <div class="ep-toonplay-status" style="${ep.isToonPlay && (ep.toonPlayDownloadQualities?.length || ep.toonPlayAudioTracks?.length) ? 'display:block;' : 'display:none;'} margin-top:8px;">
+                    ${(ep.isToonPlay && (ep.toonPlayDownloadQualities?.length || ep.toonPlayAudioTracks?.length) && typeof window.renderEpisodeToonPlayStatusHtml === 'function') ? window.renderEpisodeToonPlayStatusHtml(ep, epIdx, epTpUrl) : ''}
+                  </div>
+                </div>
+              `;
+            })() : ''}
+
+            ${(!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode && !window.isSevenReelsMode && !window.isToonPlayMode && window.isSmartHlsMode) ? (() => {
               const s1Candidates = [
                 ep.qualityLinks,
                 ep.videoSources?.Default,
@@ -14594,7 +15799,8 @@
           seasonsData: compactSeasons,
           episodesList: lightweightEpisodes,
           trending: selectedRows.length > 0,
-          createdAt: new Date().toISOString()
+          createdAt: ((window.cachedContentDocs || []).find(x => x.id === contentId)?.data?.createdAt) || new Date().toISOString(),
+          updatedAt: new Date().toISOString()
         };
 
         if (movieSkipMarkers !== undefined) {
@@ -14818,6 +16024,49 @@
             }
           }
 
+          const attachExtendedMovieServer = (modeFlag, inputId, resolverName, keyPrefix, map) => {
+            if (!window[modeFlag]) return;
+            const rawIn = window.sanitizeAdminStreamUrl(document.getElementById(inputId)?.value || '');
+            const watchUrl = (rawIn && typeof window[resolverName] === 'function') ? window[resolverName](rawIn) : rawIn;
+            if (!watchUrl) return;
+            rawDoc[map.url] = watchUrl;
+            rawDoc[map.slotUrl] = watchUrl;
+            rawDoc[map.slotServerUrl] = watchUrl;
+            rawDoc[map.flag] = true;
+            const dlQ = window[`extractedMovie${keyPrefix}DownloadQualities`];
+            if (Array.isArray(dlQ) && dlQ.length) { rawDoc[map.dl] = dlQ; rawDoc[map.slotDl] = dlQ; }
+            if (window[`extractedMovie${keyPrefix}SubServer`]) rawDoc[map.subSrv] = window[`extractedMovie${keyPrefix}SubServer`];
+            const vs = window[`extractedMovie${keyPrefix}VideoSources`];
+            if (vs && typeof vs === 'object' && Object.keys(vs).length) { rawDoc[map.sources] = vs; rawDoc[map.slotSources] = vs; }
+            const subs = window[`extractedMovie${keyPrefix}Subtitles`];
+            if (Array.isArray(subs) && subs.length) rawDoc.subtitles = subs;
+            const ql = window[`extractedMovie${keyPrefix}QualityLinks`];
+            const qMapPerm = {};
+            if (ql && Object.keys(ql).length) Object.keys(ql).forEach(q => { qMapPerm[q] = watchUrl; });
+            else { qMapPerm['1080p'] = watchUrl; qMapPerm['720p'] = watchUrl; }
+            rawDoc[map.ql] = qMapPerm; rawDoc[map.slotQl] = qMapPerm;
+            const langs = (Array.isArray(window[`extractedMovie${keyPrefix}AudioTracks`]) && window[`extractedMovie${keyPrefix}AudioTracks`].length)
+              ? window[`extractedMovie${keyPrefix}AudioTracks`] : ['Original'];
+            rawDoc[map.audio] = langs; rawDoc[map.slotAudio] = langs;
+            if (!rawDoc.videoUrl) {
+              rawDoc.videoUrl = watchUrl; rawDoc.isSmartHls = true; rawDoc.qualityLinks = qMapPerm;
+              rawDoc.verifiedDownloadLanguages = langs; rawDoc.downloadAudioTracks = langs; rawDoc.audioTracks = langs; rawDoc.videoLinks = [watchUrl];
+            }
+          };
+
+          attachExtendedMovieServer('isSevenReelsMode', 'movie-sevenreels-url', 'resolveSevenReelsUrl', 'SevenReels', {
+            url: 'sevenReelsUrl', slotUrl: 'senaryVideoUrl', slotServerUrl: 'senaryServerUrl', flag: 'isSevenReels',
+            dl: 'sevenReelsDownloadQualities', slotDl: 'senaryDownloadQualities', subSrv: 'sevenReelsSubServer',
+            sources: 'sevenReelsVideoSources', slotSources: 'senaryVideoSources', ql: 'sevenReelsQualityLinks',
+            slotQl: 'senaryQualityLinks', audio: 'sevenReelsAudioTracks', slotAudio: 'senaryAudioTracks'
+          });
+          attachExtendedMovieServer('isToonPlayMode', 'movie-toonplay-url', 'resolveToonPlayUrl', 'ToonPlay', {
+            url: 'toonPlayUrl', slotUrl: 'septenaryVideoUrl', slotServerUrl: 'septenaryServerUrl', flag: 'isToonPlay',
+            dl: 'toonPlayDownloadQualities', slotDl: 'septenaryDownloadQualities', subSrv: 'toonPlaySubServer',
+            sources: 'toonPlayVideoSources', slotSources: 'septenaryVideoSources', ql: 'toonPlayQualityLinks',
+            slotQl: 'septenaryQualityLinks', audio: 'toonPlayAudioTracks', slotAudio: 'septenaryAudioTracks'
+          });
+
           if (!window.isRedFlixMode) {
             // Box 2 (Streamtape, #movie-secondary-hls-url / .movie-s2-q-input) -> canonical Firestore tertiary* schema
             const movieStreamtapeUrl = window.sanitizeAdminStreamUrl(document.getElementById('movie-secondary-hls-url')?.value || '');
@@ -14981,6 +16230,39 @@
               rawDoc.ghostflixVideoSources = ep0.ghostflixVideoSources || ep0.quinaryVideoSources;
             }
           }
+          const ep0S6Url = ep0?.senaryVideoUrl || ep0?.senaryServerUrl || ep0?.sevenReelsUrl;
+          if (ep0S6Url) {
+            rawDoc.senaryVideoUrl = ep0S6Url; rawDoc.senaryServerUrl = ep0S6Url; rawDoc.sevenReelsUrl = ep0S6Url; rawDoc.isSevenReels = true;
+            if (ep0.senaryQualityLinks || ep0.sevenReelsQualityLinks) {
+              rawDoc.senaryQualityLinks = ep0.senaryQualityLinks || ep0.sevenReelsQualityLinks;
+              rawDoc.sevenReelsQualityLinks = rawDoc.senaryQualityLinks;
+            }
+            if (ep0.senaryAudioTracks || ep0.sevenReelsAudioTracks) {
+              rawDoc.senaryAudioTracks = ep0.senaryAudioTracks || ep0.sevenReelsAudioTracks;
+              rawDoc.sevenReelsAudioTracks = rawDoc.senaryAudioTracks;
+            }
+            if (ep0.senaryDownloadQualities || ep0.sevenReelsDownloadQualities) {
+              rawDoc.senaryDownloadQualities = ep0.senaryDownloadQualities || ep0.sevenReelsDownloadQualities;
+              rawDoc.sevenReelsDownloadQualities = rawDoc.senaryDownloadQualities;
+            }
+          }
+          const ep0S7Url = ep0?.septenaryVideoUrl || ep0?.septenaryServerUrl || ep0?.toonPlayUrl;
+          if (ep0S7Url) {
+            rawDoc.septenaryVideoUrl = ep0S7Url; rawDoc.septenaryServerUrl = ep0S7Url; rawDoc.toonPlayUrl = ep0S7Url; rawDoc.isToonPlay = true;
+            if (ep0.septenaryQualityLinks || ep0.toonPlayQualityLinks) {
+              rawDoc.septenaryQualityLinks = ep0.septenaryQualityLinks || ep0.toonPlayQualityLinks;
+              rawDoc.toonPlayQualityLinks = rawDoc.septenaryQualityLinks;
+            }
+            if (ep0.septenaryAudioTracks || ep0.toonPlayAudioTracks) {
+              rawDoc.septenaryAudioTracks = ep0.septenaryAudioTracks || ep0.toonPlayAudioTracks;
+              rawDoc.toonPlayAudioTracks = rawDoc.septenaryAudioTracks;
+            }
+            if (ep0.septenaryDownloadQualities || ep0.toonPlayDownloadQualities) {
+              rawDoc.septenaryDownloadQualities = ep0.septenaryDownloadQualities || ep0.toonPlayDownloadQualities;
+              rawDoc.toonPlayDownloadQualities = rawDoc.septenaryDownloadQualities;
+            }
+            if (Array.isArray(ep0.subtitles) && ep0.subtitles.length) rawDoc.subtitles = ep0.subtitles;
+          }
           const ep0VerifiedLangs = (ep0?.verifiedDownloadLanguages && ep0.verifiedDownloadLanguages.length > 0)
             ? ep0.verifiedDownloadLanguages
             : ((ep0?.downloadAudioTracks && ep0.downloadAudioTracks.length > 0)
@@ -14999,7 +16281,42 @@
         // Deep-prune payload to remove empty and unused structures
         let contentDoc = window.pruneEmptyPayload(rawDoc);
 
-        // Pre-flight byte size validation
+        // Snapshot clean cache doc BEFORE Firestore partitioning or deleteField() sentinels
+        const cacheDoc = JSON.parse(JSON.stringify(contentDoc));
+        var vaultOk = false;
+        var serverCacheOk = false;
+        var firestoreSuccess = true;
+        var firestoreErrorMsg = '';
+
+        // 1. Immediately cache locally in memory & IndexedDB AdminVault
+        var localItemDoc = { id: contentId, data: cacheDoc };
+        if (!window.cachedContentDocs) window.cachedContentDocs = [];
+        var existingIdx = window.cachedContentDocs.findIndex(x => x.id === contentId);
+        if (existingIdx >= 0) window.cachedContentDocs[existingIdx] = localItemDoc;
+        else window.cachedContentDocs.unshift(localItemDoc);
+        if (window.AdminVault && typeof window.AdminVault.upsertLocal === 'function') {
+          try {
+            await window.AdminVault.upsertLocal(contentId, cacheDoc);
+            vaultOk = true;
+          } catch (_) {}
+        }
+
+        // 2. Persist reliably to server disk cache endpoint (/api/db-cache/content)
+        try {
+          const cacheResp = await Promise.race([
+            fetch('/api/db-cache/content', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ item: { id: contentId, ...cacheDoc } })
+            }),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('Server cache timeout')), 8000))
+          ]);
+          serverCacheOk = Boolean(cacheResp && cacheResp.ok);
+        } catch (scErr) {
+          console.warn('[Admin Publish] Local server cache save warning:', scErr?.message || scErr);
+        }
+
+        // Pre-flight byte size validation for Firestore
         let docBytes = new Blob([JSON.stringify(contentDoc)]).size;
         console.log(`[MaxPlay Publish] Content size: ${(docBytes / 1024).toFixed(1)} KB`);
 
@@ -15008,28 +16325,36 @@
         // automatically activate the Auto-Partition Engine to save seasonsData into linked content_seasons document.
         if (docBytes > 650000 && !isMovieUpload) {
           console.warn(`[MaxPlay Publish] Document size ${(docBytes / 1024).toFixed(1)} KB exceeds 650 KB threshold. Partitioning seasonsData...`);
-          await setDoc(doc(db, 'content_seasons', contentId), {
-            contentId: contentId,
-            seasonsData: compactSeasons,
-            updatedAt: new Date().toISOString()
-          }, { merge: true });
+          try {
+            await Promise.race([
+              setDoc(doc(db, 'content_seasons', contentId), {
+                contentId: contentId,
+                seasonsData: compactSeasons,
+                updatedAt: new Date().toISOString()
+              }, { merge: true }),
+              new Promise((_, rej) => setTimeout(() => rej(new Error('Firestore seasons partition timeout')), 8000))
+            ]);
+            contentDoc.hasExternalSeasons = true;
+            // Keep a lightweight preview in main doc
+            contentDoc.seasonsData = compactSeasons.map(s => ({
+              seasonNumber: s.seasonNumber,
+              seasonTitle: s.seasonTitle,
+              episodes: (s.episodes || []).slice(0, 3).map(ep => ({
+                id: ep.id,
+                episodeNumber: ep.episodeNumber,
+                title: ep.title,
+                duration: ep.duration
+              }))
+            }));
+            delete contentDoc.episodesList;
 
-          contentDoc.hasExternalSeasons = true;
-          // Keep a lightweight preview in main doc
-          contentDoc.seasonsData = compactSeasons.map(s => ({
-            seasonNumber: s.seasonNumber,
-            seasonTitle: s.seasonTitle,
-            episodes: (s.episodes || []).slice(0, 3).map(ep => ({
-              id: ep.id,
-              episodeNumber: ep.episodeNumber,
-              title: ep.title,
-              duration: ep.duration
-            }))
-          }));
-          delete contentDoc.episodesList;
-
-          docBytes = new Blob([JSON.stringify(contentDoc)]).size;
-          console.log(`[MaxPlay Publish] Successfully partitioned! Main doc size reduced to: ${(docBytes / 1024).toFixed(1)} KB`);
+            docBytes = new Blob([JSON.stringify(contentDoc)]).size;
+            console.log(`[MaxPlay Publish] Successfully partitioned! Main doc size reduced to: ${(docBytes / 1024).toFixed(1)} KB`);
+          } catch (partErr) {
+            firestoreSuccess = false;
+            firestoreErrorMsg = partErr?.message || String(partErr);
+            console.warn('[Admin Publish] Firestore seasons partition warning:', firestoreErrorMsg);
+          }
         }
 
         // When editing an existing document, explicitly clear removed server fields so merge:true never leaves stale swapped links behind
@@ -15074,48 +16399,72 @@
             contentDoc.ghostflixSubServer = deleteField();
             contentDoc.isGhostFlix = deleteField();
           }
+          if (!contentDoc.senaryVideoUrl && !contentDoc.senaryServerUrl && !contentDoc.sevenReelsUrl) {
+            contentDoc.senaryVideoUrl = deleteField();
+            contentDoc.senaryServerUrl = deleteField();
+            contentDoc.senaryQualityLinks = deleteField();
+            contentDoc.senaryDownloadQualities = deleteField();
+            contentDoc.senaryAudioTracks = deleteField();
+            contentDoc.senaryVideoSources = deleteField();
+            contentDoc.sevenReelsUrl = deleteField();
+            contentDoc.sevenReelsQualityLinks = deleteField();
+            contentDoc.sevenReelsAudioTracks = deleteField();
+            contentDoc.sevenReelsDownloadQualities = deleteField();
+            contentDoc.sevenReelsVideoSources = deleteField();
+            contentDoc.sevenReelsSubServer = deleteField();
+            contentDoc.isSevenReels = deleteField();
+          }
+          if (!contentDoc.septenaryVideoUrl && !contentDoc.septenaryServerUrl && !contentDoc.toonPlayUrl) {
+            contentDoc.septenaryVideoUrl = deleteField();
+            contentDoc.septenaryServerUrl = deleteField();
+            contentDoc.septenaryQualityLinks = deleteField();
+            contentDoc.septenaryDownloadQualities = deleteField();
+            contentDoc.septenaryAudioTracks = deleteField();
+            contentDoc.septenaryVideoSources = deleteField();
+            contentDoc.toonPlayUrl = deleteField();
+            contentDoc.toonPlayQualityLinks = deleteField();
+            contentDoc.toonPlayAudioTracks = deleteField();
+            contentDoc.toonPlayDownloadQualities = deleteField();
+            contentDoc.toonPlayVideoSources = deleteField();
+            contentDoc.toonPlaySubServer = deleteField();
+            contentDoc.isToonPlay = deleteField();
+          }
         }
 
-        // 1. Immediately cache locally in memory & localStorage
-        var localItemDoc = { id: contentId, data: contentDoc };
-        if (!window.cachedContentDocs) window.cachedContentDocs = [];
-        var existingIdx = window.cachedContentDocs.findIndex(x => x.id === contentId);
-        if (existingIdx >= 0) window.cachedContentDocs[existingIdx] = localItemDoc;
-        else window.cachedContentDocs.unshift(localItemDoc);
-        try {
-          localStorage.setItem('maxplay_admin_cached_content', JSON.stringify(window.cachedContentDocs));
-        } catch (_) {}
-
-        // 2. Persist to server disk cache endpoint (/api/db-cache/content)
-        try {
-          fetch('/api/db-cache/content', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ item: { id: contentId, ...contentDoc } })
-          }).catch(function() {});
-        } catch (_) {}
-
-        // 3. Attempt Firestore live sync
-        var firestoreSuccess = true;
-        try {
-          await setDoc(doc(db, 'content', contentId), contentDoc, { merge: true });
-        } catch (fsErr) {
-          console.warn('[Admin Publish] Firestore write error (quota limit or network):', fsErr?.message || fsErr);
-          firestoreSuccess = false;
+        // 3. Attempt Firestore live sync (with timeout guard so UI never hangs)
+        if (firestoreSuccess) {
+          try {
+            await Promise.race([
+              setDoc(doc(db, 'content', contentId), contentDoc, { merge: true }),
+              new Promise((_, rej) => setTimeout(() => rej(new Error('Firestore publish timeout')), 12000))
+            ]);
+            if (typeof window.flushSyncManifestNow === 'function') {
+              await window.flushSyncManifestNow().catch(() => {});
+            }
+          } catch (fsErr) {
+            console.warn('[Admin Publish] Firestore write error (quota limit, timeout or network):', fsErr?.message || fsErr);
+            firestoreSuccess = false;
+            firestoreErrorMsg = fsErr?.message || String(fsErr);
+          }
         }
 
         const existingPubErr = document.getElementById('publish-error-banner');
         if (existingPubErr) existingPubErr.remove();
         if (firestoreSuccess) {
-          showToast(isUnlistedPublish ? 'Published as UNLISTED (saved in Admin, hidden from Client APK)!' : 'Successfully published content live to Firestore!');
+          showToast(isUnlistedPublish ? 'Published as UNLISTED (saved in Admin & Server Cache)!' : 'Successfully published content live!');
+        } else if (serverCacheOk || vaultOk) {
+          showToast(`Saved to Server Cache & Admin Vault! (Firestore cloud sync pending: ${firestoreErrorMsg || 'quota/timeout'})`);
         } else {
-          showToast('Saved to local persistent cache & server engine! (Firestore daily quota is currently full, will sync live when reset)');
+          throw new Error(firestoreErrorMsg || 'Both local server cache and Firestore failed');
         }
         if (typeof window.resetUploadForm === 'function') {
           window.resetUploadForm();
         }
         if (typeof window.loadContentList === 'function') {
-          window.loadContentList();
+          await window.loadContentList(false);
+        } else {
+          renderContentTable();
+          loadDashboardStats();
         }
         switchTab('content');
       } catch (e) {
@@ -16417,97 +17766,74 @@
       document.body.removeChild(ta);
     }
 
-    window.loadUsers = async function() {
+    let _usersLoadInFlight = null;
+    let _lastUsersFetchAt = 0;
+
+    window.loadUsers = async function(force = false) {
+      if (!force && window.usersData && window.usersData.length > 0 && Date.now() - _lastUsersFetchAt < 60000) {
+        window.renderUsersTable();
+        return;
+      }
+      if (_usersLoadInFlight && !force) return _usersLoadInFlight;
+
       const tbody = document.getElementById('users-table-body');
       if (tbody && (!window.usersData || window.usersData.length === 0)) {
         tbody.innerHTML = `
           <tr>
             <td colspan="5" style="text-align:center; padding:35px; color:var(--text-tertiary);">
               <i class="fa-solid fa-spinner fa-spin" style="margin-right:8px; color:#06B6D4; font-size:18px;"></i>
-              Loading real-time user accounts from Firestore...
+              Loading user accounts from Firestore...
             </td>
           </tr>
         `;
       }
 
-      try {
-        // Initial fetch
-        const snap = await getDocs(collection(db, 'users'));
-        window.usersData = [];
-        snap.forEach(d => {
-          const u = d.data() || {};
-          window.usersData.push({
-            id: d.id,
-            uid: d.id,
-            displayName: u.displayName || u.name || 'Anonymous User',
-            email: u.email || 'No email attached',
-            photoURL: u.photoURL || u.avatar || '',
-            role: u.role || (u.isAdmin ? 'admin' : 'user'),
-            status: u.status || (u.isBlocked ? 'blocked' : 'active'),
-            gender: u.gender || 'Male',
-            age: u.age || 20,
-            bio: u.bio || '',
-            isPremium: !!u.isPremium,
-            createdAt: u.createdAt || '',
-            updatedAt: u.updatedAt || u.lastLoginAt || ''
-          });
-        });
-
-        // Update badge count
-        const badgeCount = document.getElementById('users-badge-count');
-        if (badgeCount) badgeCount.innerText = `${window.usersData.length} Users`;
-
-        const statUsers = document.getElementById('stat-total-users');
-        if (statUsers) statUsers.innerText = window.usersData.length.toString();
-
-        const dashUsers = document.getElementById('dash-users');
-        if (dashUsers) dashUsers.innerText = window.usersData.length.toString();
-
-        window.renderUsersTable();
-
-        // Attach live real-time listener if not already attached
-        if (!usersSnapshotUnsubscribe) {
-          usersSnapshotUnsubscribe = onSnapshot(collection(db, 'users'), (snapshot) => {
-            window.usersData = [];
-            snapshot.forEach(d => {
-              const u = d.data() || {};
-              window.usersData.push({
-                id: d.id,
-                uid: d.id,
-                displayName: u.displayName || u.name || 'Anonymous User',
-                email: u.email || 'No email attached',
-                photoURL: u.photoURL || u.avatar || '',
-                role: u.role || (u.isAdmin ? 'admin' : 'user'),
-                status: u.status || (u.isBlocked ? 'blocked' : 'active'),
-                gender: u.gender || 'Male',
-                age: u.age || 20,
-                bio: u.bio || '',
-                isPremium: !!u.isPremium,
-                createdAt: u.createdAt || '',
-                updatedAt: u.updatedAt || u.lastLoginAt || ''
-              });
+      const task = (async () => {
+        try {
+          if (usersSnapshotUnsubscribe) {
+            try { usersSnapshotUnsubscribe(); } catch (_) {}
+            usersSnapshotUnsubscribe = null;
+          }
+          const snap = await getDocs(collection(db, 'users'));
+          window.usersData = [];
+          snap.forEach(d => {
+            const u = d.data() || {};
+            window.usersData.push({
+              id: d.id,
+              uid: d.id,
+              displayName: u.displayName || u.name || 'Anonymous User',
+              email: u.email || 'No email attached',
+              photoURL: u.photoURL || u.avatar || '',
+              role: u.role || (u.isAdmin ? 'admin' : 'user'),
+              status: u.status || (u.isBlocked ? 'blocked' : 'active'),
+              gender: u.gender || 'Male',
+              age: u.age || 20,
+              bio: u.bio || '',
+              isPremium: !!u.isPremium,
+              createdAt: u.createdAt || '',
+              updatedAt: u.updatedAt || u.lastLoginAt || ''
             });
-
-            const bCount = document.getElementById('users-badge-count');
-            if (bCount) bCount.innerText = `${window.usersData.length} Users`;
-            const sUsers = document.getElementById('stat-total-users');
-            if (sUsers) sUsers.innerText = window.usersData.length.toString();
-            const dUsers = document.getElementById('dash-users');
-            if (dUsers) dUsers.innerText = window.usersData.length.toString();
-
-            window.renderUsersTable();
-          }, (err) => {
-            console.warn('Real-time users listener warning:', err);
           });
-        }
-      } catch(e) {
-        console.error('Error loading users:', e);
-        if (!window.usersData || window.usersData.length === 0) {
-          window.usersData = [
-            {
-              id: 'admin-root',
-              uid: 'admin-root',
-              displayName: 'Root Administrator',
+          _lastUsersFetchAt = Date.now();
+
+          const badgeCount = document.getElementById('users-badge-count');
+          if (badgeCount) badgeCount.innerText = `${window.usersData.length} Users`;
+
+          const statUsers = document.getElementById('stat-total-users');
+          if (statUsers) statUsers.innerText = window.usersData.length.toString();
+
+          const dashUsers = document.getElementById('dash-users');
+          if (dashUsers) dashUsers.innerText = window.usersData.length.toString();
+
+          window.renderUsersTable();
+        } catch(e) {
+          console.error('Error loading users:', e);
+          if (!window.usersData || window.usersData.length === 0) {
+            window.usersData = [
+              {
+                id: 'admin-root',
+                uid: 'admin-root',
+                displayName: 'Root Administrator',
               email: 'admin@maxplay.app',
               photoURL: '',
               role: 'admin',
@@ -16527,14 +17853,17 @@
               <td colspan="5" style="text-align:center; padding:30px; color:var(--text-tertiary);">
                 <div style="color:#EF4444; font-weight:700; margin-bottom:6px;"><i class="fa-solid fa-triangle-exclamation"></i> Error connecting to Firestore users collection</div>
                 <div style="font-size:11px; margin-bottom:12px;">${e.message}</div>
-                <button class="btn-primary" onclick="loadUsers()" style="height:32px; padding:0 14px; font-size:11px; margin:0 auto;">
+                <button class="btn-primary" onclick="loadUsers(true)" style="height:32px; padding:0 14px; font-size:11px; margin:0 auto;">
                   <i class="fa-solid fa-arrows-rotate"></i> Retry Loading Users
                 </button>
               </td>
             </tr>
           `;
+          }
         }
-      }
+      })();
+      _usersLoadInFlight = task.finally(() => { _usersLoadInFlight = null; });
+      return _usersLoadInFlight;
     };
 
     window.renderUsersTable = function() {
@@ -22511,48 +23840,45 @@ docs.forEach(docItem => {
       'other': { label: 'Policy Violation', color: '#9CA3AF', bg: 'rgba(156,163,175,0.15)' }
     };
 
-    window.initReportsListener = function() {
+    window.initReportsListener = async function() {
       try {
-        onSnapshot(collection(db, 'reports'), (snap) => {
-          window.reportsData = [];
-          snap.forEach(d => {
-            window.reportsData.push({ id: d.id, ...d.data() });
-          });
-          
-          // Sort newest first
-          window.reportsData.sort((a, b) => {
-            const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-            const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-            return dateB - dateA;
-          });
-
-          // Update sidebar counter badge
-          const pendingCount = window.reportsData.filter(r => (r.status || 'pending') === 'pending').length;
-          const badgeEl = document.getElementById('reports-nav-badge');
-          if (badgeEl) {
-            badgeEl.innerText = pendingCount;
-            badgeEl.style.display = pendingCount > 0 ? 'inline-block' : 'none';
-          }
-
-          // Update KPI metrics
-          const totalCount = window.reportsData.length;
-          const resolvedCount = window.reportsData.filter(r => r.status === 'resolved').length;
-          const dismissedCount = window.reportsData.filter(r => r.status === 'dismissed').length;
-
-          const totalEl = document.getElementById('stat-reports-total');
-          const pendingEl = document.getElementById('stat-reports-pending');
-          const resolvedEl = document.getElementById('stat-reports-resolved');
-          const dismissedEl = document.getElementById('stat-reports-dismissed');
-
-          if (totalEl) totalEl.innerText = totalCount;
-          if (pendingEl) pendingEl.innerText = pendingCount;
-          if (resolvedEl) resolvedEl.innerText = resolvedCount;
-          if (dismissedEl) dismissedEl.innerText = dismissedCount;
-
-          window.renderReportsTable();
-        }, (err) => {
-          console.warn('Reports realtime listener notice:', err);
+        const snap = await getDocs(query(collection(db, 'reports'), limit(100)));
+        window.reportsData = [];
+        snap.forEach(d => {
+          window.reportsData.push({ id: d.id, ...d.data() });
         });
+        
+        // Sort newest first
+        window.reportsData.sort((a, b) => {
+          const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+          return dateB - dateA;
+        });
+
+        // Update sidebar counter badge
+        const pendingCount = window.reportsData.filter(r => (r.status || 'pending') === 'pending').length;
+        const badgeEl = document.getElementById('reports-nav-badge');
+        if (badgeEl) {
+          badgeEl.innerText = pendingCount;
+          badgeEl.style.display = pendingCount > 0 ? 'inline-block' : 'none';
+        }
+
+        // Update KPI metrics
+        const totalCount = window.reportsData.length;
+        const resolvedCount = window.reportsData.filter(r => r.status === 'resolved').length;
+        const dismissedCount = window.reportsData.filter(r => r.status === 'dismissed').length;
+
+        const totalEl = document.getElementById('stat-reports-total');
+        const pendingEl = document.getElementById('stat-reports-pending');
+        const resolvedEl = document.getElementById('stat-reports-resolved');
+        const dismissedEl = document.getElementById('stat-reports-dismissed');
+
+        if (totalEl) totalEl.innerText = totalCount;
+        if (pendingEl) pendingEl.innerText = pendingCount;
+        if (resolvedEl) resolvedEl.innerText = resolvedCount;
+        if (dismissedEl) dismissedEl.innerText = dismissedCount;
+
+        window.renderReportsTable();
       } catch(e) {
         console.error('initReportsListener error:', e);
       }
@@ -22830,8 +24156,13 @@ docs.forEach(docItem => {
       grid.innerHTML = '<div style="grid-column: 1 / -1; text-align:center; padding:40px; color:var(--text-tertiary);"><i class="fa-solid fa-spinner fa-spin" style="font-size:24px; margin-bottom:10px;"></i><div>Loading content catalog...</div></div>';
       
       try {
-        const snap = await getDocs(query(collection(db, 'content'), orderBy('createdAt', 'desc')));
-        window.commentsManagerData = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        let sourceDocs = Array.isArray(window.cachedContentDocs) ? window.cachedContentDocs : [];
+        if (sourceDocs.length === 0 && window.AdminVault && typeof window.AdminVault.syncContent === 'function') {
+          sourceDocs = (await window.AdminVault.syncContent(false)) || [];
+        }
+        window.commentsManagerData = sourceDocs
+          .map(x => ({ id: x.id, ...(x.data || x) }))
+          .sort((a, b) => (new Date(b.createdAt || 0).getTime() || 0) - (new Date(a.createdAt || 0).getTime() || 0));
         window.renderCommentsGrid();
       } catch (err) {
         console.error('Error loading content for comments:', err);
@@ -22900,7 +24231,7 @@ docs.forEach(docItem => {
       if (window.activeCommentsListener) window.activeCommentsListener();
 
       const commentsRef = collection(db, 'content', contentId, 'comments');
-      const q = query(commentsRef, orderBy('createdAt', 'desc'));
+      const q = query(commentsRef, orderBy('createdAt', 'desc'), limit(50));
       
       window.activeCommentsListener = onSnapshot(q, (snap) => {
          const comments = [];
@@ -23057,6 +24388,10 @@ docs.forEach(docItem => {
     // Override switchTab to hook into all tabs renders
     const originalSwitchTab = window.switchTab;
     window.switchTab = function(tabId) {
+       if (tabId !== 'comments' && window.activeCommentsListener) {
+         try { window.activeCommentsListener(); } catch (_) {}
+         window.activeCommentsListener = null;
+       }
        originalSwitchTab(tabId);
        if (tabId === 'dashboard') {
          if (window.loadDashboardStats) window.loadDashboardStats();
@@ -23097,7 +24432,7 @@ docs.forEach(docItem => {
       try { 
         const firestoreDb = db || window.db;
         if (!firestoreDb) return;
-        const snapshot = await getDocs(collection(firestoreDb, 'feedbacks')); 
+        const snapshot = await getDocs(query(collection(firestoreDb, 'feedbacks'), limit(100))); 
         const data = []; 
         snapshot.forEach(docSnap => {
           const d = docSnap.data() || {};

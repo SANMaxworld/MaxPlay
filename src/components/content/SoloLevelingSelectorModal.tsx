@@ -33,9 +33,9 @@ interface SoloLevelingSelectorModalProps {
   onClose: () => void;
   triggerRef?: React.RefObject<HTMLElement | null>;
   type: 'language' | 'season' | 'quality' | 'server';
-  selectedServer?: 'server1' | 'server2' | 'server3' | 'server4' | 'server5';
-  availableServers?: ('server1' | 'server2' | 'server3' | 'server4' | 'server5')[];
-  onSelectServer?: (server: 'server1' | 'server2' | 'server3' | 'server4' | 'server5') => void;
+  selectedServer?: 'server1' | 'server2' | 'server3' | 'server4' | 'server5' | 'server6' | 'server7';
+  availableServers?: ('server1' | 'server2' | 'server3' | 'server4' | 'server5' | 'server6' | 'server7')[];
+  onSelectServer?: (server: 'server1' | 'server2' | 'server3' | 'server4' | 'server5' | 'server6' | 'server7') => void;
   isAnime?: boolean;
   // Language props
   languages?: string[];
@@ -274,8 +274,8 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                       id: 'server3' as const,
                       name: 'Server 3 (HD Multi-Audio)',
                       icon: 'shield',
-                      badge: '🔴 16 Tracks',
-                      description: 'Dedicated 16-Track HD Multi-Audio Stream',
+                      badge: '🔴 Multi-Audio',
+                      description: 'Dedicated Multi-Audio HLS & H.264 MP4 Matrix',
                       pill: '03',
                     },
                     {
@@ -294,6 +294,22 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                       description: 'Adaptive Multi-Audio HLS & Multi-Language MP4 Matrix',
                       pill: '05',
                     },
+                    {
+                      id: 'server6' as const,
+                      name: 'Server 6 (7Reels Hybrid)',
+                      icon: 'zap',
+                      badge: '⚡ 7Reels',
+                      description: '11-Server VidBolt + AdRock AES-GCM Multi-Language Hybrid',
+                      pill: '06',
+                    },
+                    {
+                      id: 'server7' as const,
+                      name: 'Server 7 (ToonPlay Tri)',
+                      icon: 'radio',
+                      badge: '🌀 ToonPlay',
+                      description: 'Ravok Multi-Audio HLS, ReAnime MegaPlay & MovieBox Subtitles',
+                      pill: '07',
+                    },
                   ];
 
                   const serverOptions = (availableServers && availableServers.length > 0)
@@ -306,6 +322,8 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                     const isRed = srv.id === 'server3';
                     const isCyan = srv.id === 'server4';
                     const isRose = srv.id === 'server5';
+                    const isEmerald = srv.id === 'server6';
+                    const isIndigo = srv.id === 'server7';
 
                     return (
                       <div
@@ -324,6 +342,10 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                               ? 'bg-gradient-to-r from-[#0284C7]/20 via-[#0369A1]/15 to-transparent border-[#38BDF8] shadow-[0_0_15px_rgba(56,189,248,0.25)]'
                               : isRose
                               ? 'bg-gradient-to-r from-[#F43F5E]/20 via-[#BE123C]/15 to-transparent border-[#FB7185] shadow-[0_0_15px_rgba(244,63,94,0.25)]'
+                              : isEmerald
+                              ? 'bg-gradient-to-r from-[#10B981]/20 via-[#059669]/15 to-transparent border-[#34D399] shadow-[0_0_15px_rgba(16,185,129,0.25)]'
+                              : isIndigo
+                              ? 'bg-gradient-to-r from-[#6366F1]/20 via-[#4338CA]/15 to-transparent border-[#818CF8] shadow-[0_0_15px_rgba(99,102,241,0.25)]'
                               : 'bg-gradient-to-r from-[#8B5CF6]/20 via-[#6366F1]/15 to-transparent border-[#8B5CF6] shadow-[0_0_15px_rgba(139,92,246,0.2)]'
                             : 'bg-[#181920] hover:bg-[#1e2029] border-white/10'
                         }`}
@@ -340,6 +362,10 @@ export const SoloLevelingSelectorModal: React.FC<SoloLevelingSelectorModalProps>
                                   ? 'bg-gradient-to-br from-[#0284C7] to-[#38BDF8] text-white shadow'
                                   : isRose
                                   ? 'bg-gradient-to-br from-[#F43F5E] to-[#BE123C] text-white shadow'
+                                  : isEmerald
+                                  ? 'bg-gradient-to-br from-[#10B981] to-[#059669] text-white shadow'
+                                  : isIndigo
+                                  ? 'bg-gradient-to-br from-[#6366F1] to-[#4338CA] text-white shadow'
                                   : 'bg-gradient-to-br from-[#A855F7] to-[#6366F1] text-white shadow'
                                 : 'bg-white/5 text-zinc-400 border border-white/10'
                             }`}

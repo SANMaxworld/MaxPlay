@@ -850,22 +850,26 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => unsub();
   }, []);
 
-  // 2. Fetch and merge cloud data when user logs in or library tracks update
+  // 2. Fetch cloud data ONCE per uid, and only re-match in memory when library tracks update
   useEffect(() => {
     if (!currentUser || !db) return;
     let isCancelled = false;
 
     const fetchAndMergeCloudMusic = async () => {
       try {
-        let cloudDoc = await getDoc(doc(db, 'users', currentUser.uid, 'music_cloud', 'profile')).catch(() => null);
-        if (!cloudDoc || !cloudDoc.exists()) {
-          // Fallback to top-level user doc musicCloudData
-          const userDoc = await getDoc(doc(db, 'users', currentUser.uid)).catch(() => null);
-          if (userDoc && userDoc.exists() && userDoc.data().musicCloudData) {
-            cloudDataRef.current = userDoc.data().musicCloudData;
+        const uidTag = currentUser.uid;
+        if ((cloudDataRef as any).fetchedForUid !== uidTag) {
+          let cloudDoc = await getDoc(doc(db, 'users', uidTag, 'music_cloud', 'profile')).catch(() => null);
+          if (!cloudDoc || !cloudDoc.exists()) {
+            // Fallback to top-level user doc musicCloudData
+            const userDoc = await getDoc(doc(db, 'users', uidTag)).catch(() => null);
+            if (userDoc && userDoc.exists() && userDoc.data().musicCloudData) {
+              cloudDataRef.current = userDoc.data().musicCloudData;
+            }
+          } else {
+            cloudDataRef.current = cloudDoc.data();
           }
-        } else {
-          cloudDataRef.current = cloudDoc.data();
+          (cloudDataRef as any).fetchedForUid = uidTag;
         }
 
         const cloud = cloudDataRef.current;
@@ -1489,6 +1493,23 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
   }, []);
 
+  const resumeOrPlayCurrent = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio || !currentTrack || !audio.paused) return;
+    isIntendedPlayingRef.current = true;
+    audio.muted = false;
+    audio.volume = 1.0;
+    if (eqAudioGraphRef.current?.ctx && eqAudioGraphRef.current.ctx.state !== 'running') {
+      eqAudioGraphRef.current.ctx.resume().catch(() => {});
+    }
+    audio
+      .play()
+      .then(() => setIsPlaying(true))
+      .catch(() => {
+        isIntendedPlayingRef.current = false;
+      });
+  }, [currentTrack]);
+
   // Sync Web MediaSession API + Native Android Notification Shade & Lock-Screen Media Widget
   useEffect(() => {
     if (!currentTrack) {
@@ -1531,8 +1552,8 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           ],
         });
         navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
-        navigator.mediaSession.setActionHandler('play', () => togglePlayPause());
-        navigator.mediaSession.setActionHandler('pause', () => togglePlayPause());
+        navigator.mediaSession.setActionHandler('play', () => resumeOrPlayCurrent());
+        navigator.mediaSession.setActionHandler('pause', () => pauseMusic());
         navigator.mediaSession.setActionHandler('previoustrack', () => playPreviousTrack());
         navigator.mediaSession.setActionHandler('nexttrack', () => playNextTrack());
         navigator.mediaSession.setActionHandler('seekto', (details) => {
@@ -1550,7 +1571,8 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     isShuffle,
     settings.notificationControls,
     settings.lockScreenControls,
-    togglePlayPause,
+    resumeOrPlayCurrent,
+    pauseMusic,
     playPreviousTrack,
     playNextTrack,
     seekTo,
@@ -1562,8 +1584,12 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const detail = (e as CustomEvent)?.detail;
       if (!detail || !detail.action) return;
       const act = String(detail.action);
-      if (act === 'toggle' || act === 'play' || act === 'pause') {
+      if (act === 'toggle') {
         togglePlayPause();
+      } else if (act === 'play') {
+        resumeOrPlayCurrent();
+      } else if (act === 'pause') {
+        pauseMusic();
       } else if (act === 'next') {
         playNextTrack();
       } else if (act === 'prev') {
@@ -1586,7 +1612,7 @@ export const MusicProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => {
       window.removeEventListener('MAXPLAY_NATIVE_MEDIA_ACTION', handleNativeMediaAction);
     };
-  }, [togglePlayPause, playNextTrack, playPreviousTrack, cyclePlayModeThreeWay, currentTrack, seekTo]);
+  }, [togglePlayPause, resumeOrPlayCurrent, pauseMusic, playNextTrack, playPreviousTrack, cyclePlayModeThreeWay, currentTrack, seekTo]);
 
   // Apply 5-Band Equaliser + Bass + Immersive Audio + Volume Boost:
   // - Inside Native Android APK: use Android hardware Equalizer, BassBoost & LoudnessEnhancer (NEVER call createMediaElementSource which silences WebView <audio>!)

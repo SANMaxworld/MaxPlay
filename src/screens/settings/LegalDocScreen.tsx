@@ -18,8 +18,7 @@ import {
   Heart,
   Shield
 } from 'lucide-react';
-import { doc, getDoc } from 'firebase/firestore';
-import { db } from '../../services/firebase';
+import { ContentVault } from '../../services/contentVault';
 import { MaxPlayLogo } from '../../components/common/MaxPlayLogo';
 
 export type LegalDocType = 'about' | 'privacy' | 'agreement';
@@ -54,9 +53,8 @@ export const LegalDocScreen: React.FC<LegalDocScreenProps> = ({
     const fetchLegalData = async () => {
       try {
         setLoading(true);
-        const snap = await getDoc(doc(db, 'settings', 'legal'));
-        if (snap.exists() && isMounted) {
-          const docData = snap.data();
+        const docData = await ContentVault.fetchDocCached<any>('settings', 'legal', 'legal');
+        if (docData && isMounted) {
           setData(docData as any);
           try {
             if (docData.updatedAt) {

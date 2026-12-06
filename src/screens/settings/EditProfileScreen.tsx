@@ -18,8 +18,7 @@ import {
   Film
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { doc, onSnapshot } from 'firebase/firestore';
-import { db } from '../../services/firebase';
+import { ContentVault } from '../../services/contentVault';
 import { useAuth } from '../../hooks/useAuth';
 
 interface EditProfileScreenProps {
@@ -125,14 +124,31 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ onBack }) 
   const [avatarGroups, setAvatarGroups] = useState<AvatarGroup[]>(() => loadCachedAvatarGroups());
   const [showMoreAvatarsModal, setShowMoreAvatarsModal] = useState(false);
 
-  // Subscribe to Admin-configured Preset Avatar Groups in Firestore + storage sync
+  // Subscribe to Admin-configured Preset Avatar Groups via ContentVault (0 live onSnapshot!)
   useEffect(() => {
-    const unsub = onSnapshot(
-      doc(db, 'settings', 'avatar_presets'),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data();
-          const validGroups = normalizeAvatarGroups(data?.groups);
+    ContentVault.initialize().catch(() => {});
+    ContentVault.fetchDocCached<any>('settings', 'avatar_presets', 'avatar_presets')
+      .then((data) => {
+        const rawGroups = Array.isArray(data) ? data : data?.groups;
+        if (rawGroups) {
+          const validGroups = normalizeAvatarGroups(rawGroups);
+          if (validGroups.length > 0) {
+            setAvatarGroups(validGroups);
+            try {
+              localStorage.setItem('maxplay_avatar_presets_cache', JSON.stringify(validGroups));
+            } catch {}
+          }
+        }
+      })
+      .catch(() => {});
+
+    const unsub = ContentVault.subscribeConfig<any>(
+      'avatar_presets',
+      null,
+      (data) => {
+        const rawGroups = Array.isArray(data) ? data : data?.groups;
+        if (rawGroups) {
+          const validGroups = normalizeAvatarGroups(rawGroups);
           if (validGroups.length > 0) {
             setAvatarGroups(validGroups);
             try {
@@ -141,9 +157,6 @@ export const EditProfileScreen: React.FC<EditProfileScreenProps> = ({ onBack }) 
             return;
           }
         }
-        setAvatarGroups(loadCachedAvatarGroups());
-      },
-      () => {
         setAvatarGroups(loadCachedAvatarGroups());
       }
     );

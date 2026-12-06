@@ -6,7 +6,7 @@ import { CollectionDetailScreen } from '../screens/content/CollectionDetailScree
 import { NetworkDetailScreen } from '../screens/content/NetworkDetailScreen';
 import { DetailErrorBoundary } from '../components/common/DetailErrorBoundary';
 import { ContentItem, NetworkItem } from '../types';
-import { subscribeToContent } from '../services/contentService';
+import { fetchContentById } from '../services/contentService';
 import { SmartStreamService } from '../services/smartStreamService';
 
 interface HomeStackProps {
@@ -67,17 +67,14 @@ export const HomeStack: React.FC<HomeStackProps> = ({
     };
     window.addEventListener('MAXPLAY_SELECT_CONTENT', handleSelectExternal);
 
-    // Handle ?watch=<contentId> or /open/<contentId> deep link from shared content card
-    let unsubDeepLink: (() => void) | undefined;
+    // Handle ?watch=<contentId> or /open/<contentId> deep link from shared content card via ContentVault-first lookup
+    let deepLinkCancelled = false;
     const openByWatchId = (targetId: string) => {
       if (!targetId) return;
-      if (unsubDeepLink) unsubDeepLink();
-      let opened = false;
-      unsubDeepLink = subscribeToContent((items) => {
-        if (opened) return;
-        const found = items.find((c) => c.id === targetId);
-        if (found) {
-          opened = true;
+      deepLinkCancelled = false;
+      fetchContentById(targetId)
+        .then((found) => {
+          if (deepLinkCancelled || !found) return;
           handledDeepLinkRef.current = true;
           try {
             const cleanUrl = new URL(window.location.href);
@@ -85,8 +82,8 @@ export const HomeStack: React.FC<HomeStackProps> = ({
             window.history.replaceState({}, '', cleanUrl.toString());
           } catch {}
           handleSelect(found);
-        }
-      });
+        })
+        .catch(() => {});
     };
 
     try {
@@ -107,10 +104,10 @@ export const HomeStack: React.FC<HomeStackProps> = ({
     window.addEventListener('MAXPLAY_OPEN_WATCH_CONTENT', handleOpenWatchContentEvent);
 
     return () => {
+      deepLinkCancelled = true;
       window.removeEventListener('MAXPLAY_POP_STACK_HOME', handlePopStack);
       window.removeEventListener('MAXPLAY_SELECT_CONTENT', handleSelectExternal);
       window.removeEventListener('MAXPLAY_OPEN_WATCH_CONTENT', handleOpenWatchContentEvent);
-      if (unsubDeepLink) unsubDeepLink();
     };
   }, []);
 

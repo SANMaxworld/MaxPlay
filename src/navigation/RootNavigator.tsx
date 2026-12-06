@@ -18,7 +18,6 @@ import { STORAGE_KEYS } from '../utils/constants';
 import { useGeneralSettings, isUpdateMessageAlreadyInstalled } from '../hooks/useGeneralSettings';
 import { MaintenanceScreen } from '../screens/common/MaintenanceScreen';
 import { SuspendedAccountModal } from '../components/common/SuspendedAccountModal';
-import { subscribeToAnnouncements } from '../services/contentService';
 import { NativeBridgeService } from '../services/nativeBridgeService';
 import { adManager } from '../services/adService';
 import { MusicProvider } from '../context/MusicContext';
@@ -45,6 +44,7 @@ export const RootNavigator: React.FC = () => {
     updateReleaseNotes,
     updateBannerUrl,
     adminUpdateMessage,
+    announcements,
   } = useGeneralSettings();
 
   // Offline Auto-Detection
@@ -217,9 +217,10 @@ export const RootNavigator: React.FC = () => {
       isFirstSnapshot = false;
     };
 
-    const unsub = subscribeToAnnouncements(user?.uid, (msgs) => {
-      processAnnouncements(msgs, false);
-    });
+    const filteredMsgs = (Array.isArray(announcements) ? announcements : []).filter(
+      (m: any) => !m?.targetUserId || m.targetUserId === 'all' || m.targetUserId === user?.uid
+    );
+    processAnnouncements(filteredMsgs, false);
 
     const handlePermissionGranted = () => {
       if (latestAnnouncementsRef.current.length > 0) {
@@ -229,10 +230,9 @@ export const RootNavigator: React.FC = () => {
     window.addEventListener('MAXPLAY_NOTIFICATION_PERMISSION_GRANTED', handlePermissionGranted);
 
     return () => {
-      unsub();
       window.removeEventListener('MAXPLAY_NOTIFICATION_PERMISSION_GRANTED', handlePermissionGranted);
     };
-  }, [user?.uid, showSplash, currentApkVersion]);
+  }, [announcements, user?.uid, showSplash, currentApkVersion]);
 
   // Auto-dismiss in-app push notification banner after 7 seconds
   useEffect(() => {

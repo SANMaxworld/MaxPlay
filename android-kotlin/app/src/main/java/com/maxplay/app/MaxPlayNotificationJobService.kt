@@ -18,12 +18,15 @@ import java.util.HashSet
 class MaxPlayNotificationJobService : JobService() {
 
     companion object {
-        const val JOB_ID = 202611
-        private const val PERIOD_MS = 15 * 60 * 1000L // 15 minutes (Android standard minimum periodic interval)
+        const val LEGACY_JOB_ID = 202611
+        const val JOB_ID = 202620
+        private const val PERIOD_MS = 6L * 60L * 60L * 1000L // 6 hours (1 manifest doc read per cycle)
 
         fun schedule(context: Context) {
             try {
                 val js = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
+                // Cancel legacy 15-minute poller on upgraded installs
+                try { js.cancel(LEGACY_JOB_ID) } catch (_: Throwable) {}
                 val isScheduled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                     js.getPendingJob(JOB_ID) != null
                 } else {
@@ -47,60 +50,54 @@ class MaxPlayNotificationJobService : JobService() {
                     val prefs = context.getSharedPreferences("maxplay_native_notifs", Context.MODE_PRIVATE)
                     val isInitialized = prefs.getBoolean("initialized", false)
                     val seenSet = HashSet(prefs.getStringSet("seen_doc_ids", emptySet()) ?: emptySet())
+                    val lastMsgVer = prefs.getLong("last_manifest_msg_ver", -1L)
 
                     val req = okhttp3.Request.Builder()
-                        .url(MainActivity.FIRESTORE_MESSAGES_REST_URL)
+                        .url(MainActivity.FIRESTORE_SYNC_MANIFEST_URL)
                         .header("User-Agent", InbuiltStreamScraper.DEFAULT_USER_AGENT)
                         .build()
 
                     InbuiltStreamScraper.okHttpClient.newCall(req).execute().use { resp ->
                         if (!resp.isSuccessful) return@use
                         val bodyStr = resp.body?.string() ?: return@use
-                        val root = JSONObject(bodyStr)
-                        val docs = root.optJSONArray("documents") ?: return@use
+                        val doc = JSONObject(bodyStr)
+                        val fields = doc.optJSONObject("fields") ?: return@use
 
-                        var newestNewTitle = ""
-                        var newestNewBody = ""
-                        var newestNewImg = ""
-                        var newestTimestamp = ""
+                        val manifestVerObj = fields.optJSONObject("messagesVersion")
+                        val manifestVer = manifestVerObj?.optString("integerValue")?.toLongOrNull()
+                            ?: manifestVerObj?.optDouble("doubleValue")?.toLong()
+                            ?: 0L
 
-                        for (i in 0 until docs.length()) {
-                            val doc = docs.optJSONObject(i) ?: continue
-                            val fullName = doc.optString("name", "")
-                            val docId = fullName.substringAfterLast("/")
-                            if (docId.isBlank()) continue
+                        if (manifestVer > 0L && manifestVer == lastMsgVer && isInitialized) {
+                            return@use
+                        }
 
-                            val fields = doc.optJSONObject("fields") ?: continue
-                            val targetType = fields.optJSONObject("targetType")?.optString("stringValue", "all") ?: "all"
-                            if (targetType == "user") continue
+                        val latestFields = fields.optJSONObject("latestMessage")
+                            ?.optJSONObject("mapValue")
+                            ?.optJSONObject("fields")
 
-                            if (!seenSet.contains(docId)) {
-                                seenSet.add(docId)
-                                val createdAt = fields.optJSONObject("createdAt")?.optString("stringValue", "")
-                                    ?: doc.optString("createTime", "")
-                                if (newestNewTitle.isBlank() || createdAt >= newestTimestamp) {
-                                    newestTimestamp = createdAt
-                                    newestNewTitle = fields.optJSONObject("title")?.optString("stringValue", "") ?: ""
-                                    newestNewBody = fields.optJSONObject("body")?.optString("stringValue", "") ?: "New update in MaxPlay"
-                                    val bannerUrl = fields.optJSONObject("bannerUrl")?.optString("stringValue", "") ?: ""
-                                    val imageUrl = fields.optJSONObject("imageUrl")?.optString("stringValue", "") ?: ""
-                                    val attachedFields = fields.optJSONObject("attachedContent")
-                                        ?.optJSONObject("mapValue")
-                                        ?.optJSONObject("fields")
-                                    val backdropUrl = attachedFields?.optJSONObject("backdropUrl")?.optString("stringValue", "") ?: ""
-                                    val posterUrl = attachedFields?.optJSONObject("posterUrl")?.optString("stringValue", "") ?: ""
-                                    newestNewImg = listOf(bannerUrl, imageUrl, backdropUrl, posterUrl).firstOrNull { it.isNotBlank() } ?: ""
-                                }
+                        var newTitle = ""
+                        var newBody = ""
+                        var newImg = ""
+                        if (latestFields != null) {
+                            val msgId = latestFields.optJSONObject("id")?.optString("stringValue", "") ?: ""
+                            val targetType = latestFields.optJSONObject("targetType")?.optString("stringValue", "all") ?: "all"
+                            if (msgId.isNotBlank() && targetType != "user" && !seenSet.contains(msgId)) {
+                                seenSet.add(msgId)
+                                newTitle = latestFields.optJSONObject("title")?.optString("stringValue", "") ?: ""
+                                newBody = latestFields.optJSONObject("body")?.optString("stringValue", "") ?: "New update in MaxPlay"
+                                newImg = latestFields.optJSONObject("bannerUrl")?.optString("stringValue", "") ?: ""
                             }
                         }
 
                         prefs.edit()
                             .putBoolean("initialized", true)
+                            .putLong("last_manifest_msg_ver", manifestVer)
                             .putStringSet("seen_doc_ids", seenSet)
                             .apply()
 
-                        if (isInitialized && newestNewTitle.isNotBlank()) {
-                            sendNativeNotification(context, newestNewTitle, newestNewBody, newestNewImg)
+                        if (isInitialized && newTitle.isNotBlank()) {
+                            sendNativeNotification(context, newTitle, newBody, newImg)
                         }
                     }
                 } catch (_: Throwable) {}

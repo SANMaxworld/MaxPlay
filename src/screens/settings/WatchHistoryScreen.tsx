@@ -2,9 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { ArrowLeft, Trash2, Clock, Play } from 'lucide-react';
 import { useAuthContext } from '../../context/AuthContext';
 import { HistoryItem as HistoryItemComponent } from '../../components/history/HistoryItem';
-import { subscribeToWatchHistory } from '../../services/contentService';
-import { doc, deleteDoc } from 'firebase/firestore';
-import { db } from '../../services/firebase';
+import {
+  subscribeToWatchHistory,
+  deleteWatchHistoryItem,
+  clearWatchHistory,
+} from '../../services/contentService';
 import { NativeBanner } from '../../components/ads/NativeBanner';
 
 interface WatchHistoryScreenProps {
@@ -32,7 +34,7 @@ export const WatchHistoryScreen: React.FC<WatchHistoryScreenProps> = ({
   const handleDeleteItem = async (id: string) => {
     if (!user?.uid) return;
     try {
-      await deleteDoc(doc(db, `watchHistory/${user.uid}/items`, id));
+      await deleteWatchHistoryItem(user.uid, id);
     } catch (e) {
       console.error('Delete history item error:', e);
     }
@@ -41,9 +43,7 @@ export const WatchHistoryScreen: React.FC<WatchHistoryScreenProps> = ({
   const handleClearAllConfirm = async () => {
     if (!user?.uid) return;
     try {
-      for (const item of historyItems) {
-        await deleteDoc(doc(db, `watchHistory/${user.uid}/items`, item.contentId));
-      }
+      await clearWatchHistory(user.uid);
     } catch (e) {
       console.error('Clear history error:', e);
     }

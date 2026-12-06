@@ -13,6 +13,7 @@ export interface CachedStreamMetadata {
   qualityLinks?: Record<string, string>;
   videoSources?: Record<string, Record<string, string>>;
   isDirectVideo?: boolean;
+  kind?: 'hls' | 'dash' | 'mp4';
   provider?: string;
   subServer?: string;
   rawM3u8Url?: string;
@@ -28,6 +29,7 @@ export interface CachedStreamMetadata {
     bandwidth?: number;
   }[];
   audioTracks?: string[];
+  subtitles?: { url: string; language?: string; label?: string; lang?: string }[];
   duration?: number;
   headers?: Record<string, string>;
   referer?: string;
@@ -91,9 +93,64 @@ export function getGhostFlixBaseDomain(): string {
   return "https://ghostflix.st";
 }
 
+export function getSevenReelsBaseDomain(): string {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const saved = localStorage.getItem("maxplay_sevenreels_base_domain");
+      if (saved && saved.trim()) return saved.trim().replace(/\/+$/, "");
+    }
+  } catch {}
+  return "https://7reels.cc";
+}
+
+export function isSevenReelsStream(url?: string): boolean {
+  if (!url) return false;
+  const lower = url.toLowerCase();
+  if (lower.includes("toonplay.") || lower.includes("streamindia.co.in") || lower.includes("flixcloud.cc")) {
+    return false;
+  }
+  return (
+    lower.includes("7reels.") ||
+    lower.includes("vidrock.net") ||
+    lower.includes("hscow.com") ||
+    lower.includes("vercetti.org") ||
+    lower.includes("fcxmb.com") ||
+    lower.includes("vidy.st") ||
+    lower.includes("vidfast.vc") ||
+    lower.includes("vidlink.pro") ||
+    lower.includes("vidzee.wtf") ||
+    lower.includes("vidreal.cc") ||
+    lower.includes("vidnest.fun") ||
+    lower.includes("vidcore.net") ||
+    lower.includes("vidup.to") ||
+    lower.includes("strigil.cc")
+  );
+}
+
+export function getToonPlayBaseDomain(): string {
+  try {
+    if (typeof localStorage !== "undefined") {
+      const saved = localStorage.getItem("maxplay_toonplay_base_domain");
+      if (saved && saved.trim()) return saved.trim().replace(/\/+$/, "");
+    }
+  } catch {}
+  return "https://toonplay.in";
+}
+
+export function isToonPlayStream(url?: string): boolean {
+  if (!url) return false;
+  const lower = url.toLowerCase();
+  return (
+    lower.includes("toonplay.") ||
+    lower.includes("streamindia.co.in") ||
+    lower.includes("flixcloud.cc")
+  );
+}
+
 export function isGhostFlixStream(url?: string): boolean {
   if (!url) return false;
   const lower = url.toLowerCase();
+  if (isSevenReelsStream(lower) || isToonPlayStream(lower)) return false;
   return (
     lower.includes("ghostflix.") ||
     lower.includes("hakunaymatata.com") ||
@@ -173,6 +230,12 @@ export class SmartStreamService {
         lower.includes("rousav.tech") ||
         lower.includes("vidbolt.") ||
         lower.includes("redflix.") ||
+        lower.includes("7reels.") ||
+        lower.includes("vidrock.net") ||
+        lower.includes("hscow.com") ||
+        lower.includes("fcxmb.com") ||
+        lower.includes("toonplay.") ||
+        lower.includes("streamindia.co.in") ||
         lower.includes("zephyrix") ||
         lower.includes("ravok") ||
         lower.includes("as-cdn") ||
@@ -230,6 +293,17 @@ export class SmartStreamService {
       lower.includes("zephyrix.org") ||
       lower.includes("zn-grid") ||
       lower.includes("redflix.") ||
+      lower.includes("7reels.") ||
+      lower.includes("vidrock.net") ||
+      lower.includes("hscow.com") ||
+      lower.includes("vercetti.org") ||
+      lower.includes("fcxmb.com") ||
+      lower.includes("vidy.st") ||
+      lower.includes("vidfast.vc") ||
+      lower.includes("vidlink.pro") ||
+      lower.includes("toonplay.") ||
+      lower.includes("streamindia.co.in") ||
+      lower.includes("flixcloud.cc") ||
       lower.includes("ghostflix.") ||
       lower.includes("rousav.tech") ||
       lower.includes("vidbolt.st") ||
@@ -727,6 +801,34 @@ export class SmartStreamService {
     ) {
       return "https://play.zephyrix.org/";
     }
+    if (lower.includes("7reels.")) {
+      return "https://7reels.cc/";
+    }
+    if (
+      lower.includes("vidrock") ||
+      lower.includes("planetaryodyssey") ||
+      lower.includes("ngcloud") ||
+      lower.includes("hscow.com") ||
+      lower.includes("vercetti.org") ||
+      lower.includes("fcxmb.com")
+    ) {
+      return "https://vidrock.net/";
+    }
+    if (lower.includes("vidy.st") || lower.includes("goldenkite.top") || lower.includes("darkisland.top") || lower.includes("videasy")) {
+      return "https://player.videasy.net/";
+    }
+    if (lower.includes("vidfast.vc")) {
+      return "https://vidfast.vc/";
+    }
+    if (lower.includes("vidlink.pro")) {
+      return "https://vidlink.pro/";
+    }
+    if (lower.includes("toonplay.") || lower.includes("streamindia.co.in")) {
+      return "https://toonplay.in/";
+    }
+    if (lower.includes("flixcloud.cc")) {
+      return "https://flixcloud.cc/";
+    }
     if (
       lower.includes("rousav.tech") ||
       lower.includes("vidbolt.xyz") ||
@@ -909,27 +1011,45 @@ export class SmartStreamService {
         return chosen && this.isExtractableSource(chosen) ? chosen : "";
       };
 
+      const s6Candidate = pickUrl(
+        targetObj?.senaryVideoUrl || targetObj?.senaryServerUrl || targetObj?.sevenReelsUrl || item?.senaryVideoUrl || item?.sevenReelsUrl,
+        targetObj?.senaryQualityLinks || targetObj?.senaryServerQualityLinks || item?.senaryQualityLinks
+      );
+      const s7Candidate = pickUrl(
+        targetObj?.septenaryVideoUrl || targetObj?.septenaryServerUrl || targetObj?.toonPlayUrl || item?.septenaryVideoUrl || item?.toonPlayUrl,
+        targetObj?.septenaryQualityLinks || targetObj?.septenaryServerQualityLinks || item?.septenaryQualityLinks
+      );
+
       const candidate =
         pickUrl(fallbackUrl, activeQualityLinks) ||
         pickUrl(targetObj?.secondaryVideoUrl || item?.secondaryVideoUrl, targetObj?.secondaryQualityLinks || item?.secondaryQualityLinks) ||
         pickUrl(targetObj?.tertiaryVideoUrl || item?.tertiaryVideoUrl, targetObj?.tertiaryQualityLinks || item?.tertiaryQualityLinks) ||
         pickUrl(targetObj?.quaternaryVideoUrl || item?.quaternaryVideoUrl, targetObj?.quaternaryQualityLinks || item?.quaternaryQualityLinks) ||
         pickUrl(targetObj?.quinaryVideoUrl || item?.quinaryVideoUrl, targetObj?.quinaryQualityLinks || item?.quinaryQualityLinks) ||
+        s6Candidate ||
+        s7Candidate ||
         (this.isExtractableSource(fallbackUrl) ? fallbackUrl : "");
 
       if (candidate) {
         this.prefetchStream(candidate);
       }
+      if (s6Candidate && s6Candidate !== candidate) {
+        this.prefetchStream(s6Candidate);
+      }
+      if (s7Candidate && s7Candidate !== candidate && s7Candidate !== s6Candidate) {
+        this.prefetchStream(s7Candidate);
+      }
 
-      // Pre-warm remaining alternate qualities in the background (e.g. 1080p if user starts on 720p)
+      // Pre-warm at most 2 alternate qualities in the background without triggering upstream 429 bursts
       if (activeQualityLinks && typeof activeQualityLinks === "object") {
-        Object.values(activeQualityLinks).forEach((altUrl) => {
-          if (typeof altUrl === "string" && altUrl !== candidate && this.isExtractableSource(altUrl)) {
+        Object.values(activeQualityLinks)
+          .filter((altUrl): altUrl is string => typeof altUrl === "string" && altUrl !== candidate && this.isExtractableSource(altUrl))
+          .slice(0, 2)
+          .forEach((altUrl, idx) => {
             setTimeout(() => {
               this.prefetchStream(altUrl);
-            }, 600);
-          }
-        });
+            }, 600 + idx * 450);
+          });
       }
     } catch {}
   }
@@ -1712,8 +1832,12 @@ export class SmartStreamService {
       lowerUrl.includes("play.zephyrix.org") ||
       lowerUrl.includes("zephyrix.org") ||
       lowerUrl.includes("zn-grid");
-    const isGhostFlix = isGhostFlixStream(lowerUrl);
+    const isSevenReels = isSevenReelsStream(lowerUrl);
+    const isToonPlay = isToonPlayStream(lowerUrl);
+    const isGhostFlix = !isSevenReels && !isToonPlay && isGhostFlixStream(lowerUrl);
     const isRedFlix =
+      !isSevenReels &&
+      !isToonPlay &&
       !isGhostFlix &&
       (lowerUrl.includes("redflix.") ||
         lowerUrl.includes("rousav.tech") ||
@@ -1726,34 +1850,34 @@ export class SmartStreamService {
       lowerUrl.includes("media.toonix.bond");
 
     // 1.1 Priority Tier (Android APK): Run high-speed Native Kotlin Scraper directly on device (Zero CORS)
-    // for ALL servers (Server 1 VOE, Server 2 Streamtape, Server 3 RedFlix, Server 4 Toonix, and Server 5 GhostFlix).
-    // Uses a generous timeout on cold start so Kotlin's native 4-thread PoW + fast mirror scraper completes
-    // instead of getting abandoned prematurely into slow single-threaded JS fallback.
+    // for ALL servers (Server 1..Server 7).
     if (isKotlinApp) {
       try {
         if (options.forceRefresh === true) {
           NativeBridgeService.clearStreamCachesOnNetworkSwitch();
         }
-        const nativeTimeoutMs = 18000;
+        const nativeTimeoutMs = isToonix || isRedFlix || isGhostFlix || isSevenReels || isToonPlay || isByseOrFilemoon ? 22000 : 18000;
         const nativeRes = await Promise.race([
           NativeBridgeService.extractStreamNative(trimmed),
           new Promise<null>((resolve) => setTimeout(() => resolve(null), nativeTimeoutMs)),
         ]);
         if (nativeRes && nativeRes.ok && nativeRes.m3u8Url) {
-          const ttlMs = isStreamtape ? 30 * 60 * 1000 : (isAnimeSalt || isAnimeWorld || isRedFlix || isToonix || isGhostFlix ? 25 * 60 * 1000 : 170 * 60 * 1000);
+          const ttlMs = isStreamtape ? 30 * 60 * 1000 : (isAnimeSalt || isAnimeWorld || isRedFlix || isToonix || isGhostFlix || isSevenReels || isToonPlay ? 25 * 60 * 1000 : 170 * 60 * 1000);
           const expiresAt = Date.now() + ttlMs;
           const refHeader = nativeRes.headers?.Referer || nativeRes.headers?.referer || this.resolveEmbedReferer(trimmed);
           this.registerStreamHostReferer(nativeRes.m3u8Url, refHeader);
           const metaPayload: CachedStreamMetadata = {
             qualities: nativeRes.qualities,
             qualityLinks: nativeRes.qualityLinks,
-            videoSources: nativeRes.isDirectVideo ? nativeRes.videoSources : undefined,
+            videoSources: (nativeRes.videoSources && typeof nativeRes.videoSources === 'object' && Object.keys(nativeRes.videoSources).length > 0) ? nativeRes.videoSources : undefined,
             isDirectVideo: nativeRes.isDirectVideo,
+            kind: nativeRes.kind || (nativeRes.isDirectVideo ? 'mp4' : 'hls'),
             provider: nativeRes.provider,
             subServer: nativeRes.subServer,
             rawM3u8Url: nativeRes.m3u8Url,
             downloadQualities: nativeRes.downloadQualities,
             audioTracks: nativeRes.audioTracks,
+            subtitles: Array.isArray((nativeRes as any).subtitles) ? (nativeRes as any).subtitles : undefined,
             duration: nativeRes.duration,
             headers: nativeRes.headers,
             referer: refHeader,
@@ -1776,7 +1900,7 @@ export class SmartStreamService {
     // 2. Call backend proxy endpoint (skip inside local Android APK where /api/extract-stream is an offline stub returning ok:false)
     if (!isKotlinApp) try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), isByseOrFilemoon || isStreamtape || isGhostFlix || isRedFlix ? 15000 : 8000);
+      const timeoutId = setTimeout(() => controller.abort(), isByseOrFilemoon || isStreamtape || isGhostFlix || isRedFlix || isSevenReels || isToonPlay ? 15000 : 8000);
 
       const response = await fetch("/api/extract-stream", {
         method: "POST",
@@ -1788,7 +1912,11 @@ export class SmartStreamService {
           url: trimmed,
           forceRefresh: options.forceRefresh === true,
           fast: true,
-          ...(isGhostFlix
+          ...(isToonPlay
+            ? { provider: "TOONPLAY", allowHevc: false }
+            : isSevenReels
+            ? { provider: "SEVENREELS", allowHevc: false }
+            : isGhostFlix
             ? { provider: "GHOSTFLIX", allowHevc: false }
             : isRedFlix
             ? { provider: "REDFLIX", allowHevc: false }
@@ -1806,6 +1934,8 @@ export class SmartStreamService {
           (result.provider === "TOONIX" && result.tier === "DIRECT_MP4") ||
           (result.provider === "GHOSTFLIX" && result.kind === "mp4") ||
           (result.provider === "REDFLIX" && result.kind === "mp4") ||
+          (result.provider === "SEVENREELS" && result.kind === "mp4") ||
+          (result.provider === "TOONPLAY" && result.kind === "mp4") ||
           (result.m3u8Url && String(result.m3u8Url).includes("/api/stream-proxy")) ||
           (result.m3u8Url && String(result.m3u8Url).includes("/hx?d="))
         );
@@ -1826,7 +1956,7 @@ export class SmartStreamService {
             const meta: CachedStreamMetadata = {
               qualities: result.qualities,
               qualityLinks: isKotlinApp && !isDirectMp4Stream ? (result.rawQualityLinks || result.qualityLinks) : result.qualityLinks,
-              videoSources: isDirectMp4Stream ? result.videoSources : undefined,
+              videoSources: (result.videoSources && typeof result.videoSources === 'object' && Object.keys(result.videoSources).length > 0) ? result.videoSources : undefined,
               isDirectVideo: isDirectMp4Stream,
               provider: result.provider,
               subServer: result.subServer,
@@ -1834,6 +1964,7 @@ export class SmartStreamService {
               proxiedM3u8Url: result.m3u8Url,
               downloadQualities: result.downloadQualities,
               audioTracks: result.audioTracks,
+              subtitles: Array.isArray(result.subtitles) ? result.subtitles : undefined,
               duration: result.duration,
               headers: result.headers,
               referer: refHeader,
@@ -1981,7 +2112,7 @@ export class SmartStreamService {
     }
 
     // 3.6 If backend proxy failed or timed out on VOE / Server 1, try client-side VOE extractor
-    if (!isByseOrFilemoon && !isStreamtape && !isAnimeSalt && !isAnimeWorld && !isRedFlix && !isToonix && !isGhostFlix) {
+    if (!isByseOrFilemoon && !isStreamtape && !isAnimeSalt && !isAnimeWorld && !isRedFlix && !isToonix && !isGhostFlix && !isSevenReels && !isToonPlay) {
       const clientVoe = await this.extractVoeClientSide(trimmed);
       if (clientVoe.ok && clientVoe.m3u8Url) {
         const ttlMs = 170 * 60 * 1000;

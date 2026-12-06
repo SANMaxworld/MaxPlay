@@ -9,11 +9,13 @@ import {
   getRedirectResult,
   GoogleAuthProvider,
   sendPasswordResetEmail,
+  signInAnonymously,
   updateProfile as updateFirebaseAuthProfile,
   User as FirebaseUser 
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '../services/firebase';
+import { ContentVault } from '../services/contentVault';
 import { UserProfile } from '../types';
 import { STORAGE_KEYS } from '../utils/constants';
 import { checkLoginRateLimit, recordFailedAttempt, resetLoginAttempts } from '../utils/rateLimiter';
@@ -61,42 +63,64 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   });
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
-  // Sync Firebase Auth user profile with Firestore users/{uid}
+  const lastLoginSyncInFlight = new Map<string, Promise<UserProfile>>();
+
+  // Sync Firebase Auth user profile with Firestore users/{uid} (deduplicated + 12h lastLoginAt throttle)
   const syncFirestoreUserProfile = async (fbUser: FirebaseUser): Promise<UserProfile> => {
-    try {
-      const userRef = doc(db, 'users', fbUser.uid);
-      const snap = await getDoc(userRef);
-      if (snap.exists()) {
-        const data = snap.data();
-        const profile: UserProfile = {
-          uid: fbUser.uid,
-          email: fbUser.email || data.email || '',
-          displayName: data.displayName || data.name || fbUser.displayName || fbUser.email?.split('@')[0] || 'MaxPlay User',
-          photoURL: fbUser.photoURL || data.photoURL || data.avatar || '',
-          gender: data.gender || 'Male',
-          age: data.age || 20,
-          idNumber: fbUser.uid ? fbUser.uid.substring(0, 8) : 'USER0001',
-          isPremium: data.isPremium || false,
-          points: data.points || 50,
-          bio: data.bio || 'MaxPlay enthusiast',
-          status: data.status || (data.isBlocked ? 'blocked' : 'active'),
-          isBlocked: data.isBlocked || data.status === 'blocked' || data.status === 'suspended',
-          blockReason: data.blockReason || '',
-          blockMessage: data.blockMessage || '',
-          blockedAt: data.blockedAt || '',
-          role: data.role || (data.isAdmin ? 'admin' : 'user'),
-          createdAt: data.createdAt || '',
-          lastLoginAt: new Date().toISOString()
-        };
-        // Update last login timestamp
-        await setDoc(userRef, {
-          lastLoginAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-          status: profile.status,
-          role: profile.role
-        }, { merge: true });
-        return profile;
-      } else {
+    const existingPromise = lastLoginSyncInFlight.get(fbUser.uid);
+    if (existingPromise) return existingPromise;
+
+    const task = (async (): Promise<UserProfile> => {
+      try {
+        const userRef = doc(db, 'users', fbUser.uid);
+        const snap = await getDoc(userRef);
+        if (snap.exists()) {
+          const data = snap.data();
+          const nowIso = new Date().toISOString();
+          const profile: UserProfile = {
+            uid: fbUser.uid,
+            email: fbUser.email || data.email || '',
+            displayName: data.displayName || data.name || fbUser.displayName || fbUser.email?.split('@')[0] || 'MaxPlay User',
+            photoURL: fbUser.photoURL || data.photoURL || data.avatar || '',
+            gender: data.gender || 'Male',
+            age: data.age || 20,
+            idNumber: fbUser.uid ? fbUser.uid.substring(0, 8) : 'USER0001',
+            isPremium: data.isPremium || false,
+            points: data.points || 50,
+            bio: data.bio || 'MaxPlay enthusiast',
+            status: data.status || (data.isBlocked ? 'blocked' : 'active'),
+            isBlocked: data.isBlocked || data.status === 'blocked' || data.status === 'suspended',
+            blockReason: data.blockReason || '',
+            blockMessage: data.blockMessage || '',
+            blockedAt: data.blockedAt || '',
+            role: data.role || (data.isAdmin ? 'admin' : 'user'),
+            createdAt: data.createdAt || '',
+            lastLoginAt: data.lastLoginAt || nowIso
+          };
+
+          // Throttle lastLoginAt write to at most once every 12 hours
+          let shouldWriteLogin = true;
+          try {
+            const stampKey = `maxplay_last_login_sync_${fbUser.uid}`;
+            const lastTs = Number(localStorage.getItem(stampKey) || '0');
+            if (Date.now() - lastTs < 12 * 60 * 60 * 1000) {
+              shouldWriteLogin = false;
+            } else {
+              localStorage.setItem(stampKey, String(Date.now()));
+            }
+          } catch {}
+
+          if (shouldWriteLogin) {
+            profile.lastLoginAt = nowIso;
+            setDoc(userRef, {
+              lastLoginAt: nowIso,
+              updatedAt: nowIso,
+              status: profile.status,
+              role: profile.role
+            }, { merge: true }).catch(() => {});
+          }
+          return profile;
+        } else {
         const newProfileData = {
           id: fbUser.uid,
           uid: fbUser.uid,
@@ -136,25 +160,30 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
           role: 'user',
           createdAt: newProfileData.createdAt
         };
+        }
+      } catch (e) {
+        console.warn('Firestore user profile sync error:', e);
+        return {
+          uid: fbUser.uid,
+          email: fbUser.email || 'user@maxplay.app',
+          displayName: fbUser.displayName || 'MaxPlay User',
+          photoURL: fbUser.photoURL || '',
+          gender: 'Male',
+          age: 20,
+          idNumber: fbUser.uid ? fbUser.uid.substring(0, 8) : 'USER0001',
+          isPremium: true,
+          points: 50,
+          bio: 'MaxPlay Streamer',
+          status: 'active',
+          isBlocked: false,
+          role: 'user'
+        };
       }
-    } catch (e) {
-      console.warn('Firestore user profile sync error:', e);
-      return {
-        uid: fbUser.uid,
-        email: fbUser.email || 'user@maxplay.app',
-        displayName: fbUser.displayName || 'MaxPlay User',
-        photoURL: fbUser.photoURL || '',
-        gender: 'Male',
-        age: 20,
-        idNumber: fbUser.uid ? fbUser.uid.substring(0, 8) : 'USER0001',
-        isPremium: true,
-        points: 50,
-        bio: 'MaxPlay Streamer',
-        status: 'active',
-        isBlocked: false,
-        role: 'user'
-      };
-    }
+    })();
+
+    lastLoginSyncInFlight.set(fbUser.uid, task);
+    setTimeout(() => lastLoginSyncInFlight.delete(fbUser.uid), 10000);
+    return task;
   };
 
   useEffect(() => {
@@ -181,31 +210,44 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         const profile = await syncFirestoreUserProfile(fbUser);
         setUser(profile);
         localStorage.setItem(STORAGE_KEYS.AUTH_USER, JSON.stringify(profile));
+        ContentVault.onAuthStateReady(true).catch(() => {});
       } else {
         const savedUser = localStorage.getItem(STORAGE_KEYS.AUTH_USER);
         if (savedUser) {
           try {
             const parsed = JSON.parse(savedUser);
             setUser(parsed);
-            // Also ensure synced in firestore if valid uid
+            // Also ensure synced in firestore at most once every 12 hours if valid uid
             if (parsed.uid) {
-              setDoc(doc(db, 'users', parsed.uid), {
-                id: parsed.uid,
-                uid: parsed.uid,
-                displayName: parsed.displayName,
-                name: parsed.displayName,
-                email: parsed.email,
-                photoURL: parsed.photoURL || '',
-                avatar: parsed.photoURL || '',
-                gender: parsed.gender || 'Male',
-                age: parsed.age || 20,
-                bio: parsed.bio || '',
-                isPremium: !!parsed.isPremium,
-                points: parsed.points || 100,
-                status: parsed.status || 'active',
-                role: parsed.role || 'user',
-                lastLoginAt: new Date().toISOString()
-              }, { merge: true }).catch(() => {});
+              let shouldSyncFallback = true;
+              try {
+                const stampKey = `maxplay_last_login_sync_${parsed.uid}`;
+                const lastTs = Number(localStorage.getItem(stampKey) || '0');
+                if (Date.now() - lastTs < 12 * 60 * 60 * 1000) {
+                  shouldSyncFallback = false;
+                } else {
+                  localStorage.setItem(stampKey, String(Date.now()));
+                }
+              } catch {}
+              if (shouldSyncFallback) {
+                setDoc(doc(db, 'users', parsed.uid), {
+                  id: parsed.uid,
+                  uid: parsed.uid,
+                  displayName: parsed.displayName,
+                  name: parsed.displayName,
+                  email: parsed.email,
+                  photoURL: parsed.photoURL || '',
+                  avatar: parsed.photoURL || '',
+                  gender: parsed.gender || 'Male',
+                  age: parsed.age || 20,
+                  bio: parsed.bio || '',
+                  isPremium: !!parsed.isPremium,
+                  points: parsed.points || 100,
+                  status: parsed.status || 'active',
+                  role: parsed.role || 'user',
+                  lastLoginAt: new Date().toISOString()
+                }, { merge: true }).catch(() => {});
+              }
             }
           } catch (e) {
             setUser(null);
@@ -280,9 +322,18 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       localStorage.setItem(STORAGE_KEYS.AUTH_USER, JSON.stringify(profile));
       return true;
     } catch (err: any) {
-      // Allow guest accounts to succeed smoothly without blocking
+      // Allow guest accounts to succeed smoothly without blocking (try Anonymous Auth so Firestore read rules pass too)
       if (cleanEmail.startsWith('guest_')) {
-        const fallbackUid = 'usr_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 6);
+        let anonUid = '';
+        try {
+          if (!auth.currentUser) {
+            const anonCred = await signInAnonymously(auth).catch(() => null);
+            anonUid = anonCred?.user?.uid || '';
+          } else {
+            anonUid = auth.currentUser.uid;
+          }
+        } catch {}
+        const fallbackUid = anonUid || ('usr_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 6));
         const generatedIdNumber = Math.floor(10000000 + Math.random() * 90000000).toString();
         const userDisplayName = cleanEmail.split('@')[0] || 'Guest User';
         const newUser: UserProfile = {
@@ -303,6 +354,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         };
         setUser(newUser);
         localStorage.setItem(STORAGE_KEYS.AUTH_USER, JSON.stringify(newUser));
+        ContentVault.onAuthStateReady(Boolean(auth.currentUser)).catch(() => {});
         return true;
       }
 
@@ -481,69 +533,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       console.log('Desktop detected. Initiating Google Sign-In with Popup...');
       const res = await signInWithPopup(auth, provider);
-      const googleUser = res.user;
-      const uid = googleUser.uid;
-      const generatedIdNumber = uid.substring(0, 8);
-
-      const userRef = doc(db, 'users', uid);
-      const userSnap = await getDoc(userRef);
-
-      let profileData: UserProfile;
-      if (userSnap.exists()) {
-        const d = userSnap.data();
-        profileData = {
-          uid,
-          email: googleUser.email || d.email || `${uid.substring(0, 6)}@gmail.com`,
-          displayName: googleUser.displayName || d.displayName || d.name || 'Google User',
-          photoURL: googleUser.photoURL || d.photoURL || d.avatar || '',
-          gender: d.gender || 'Male',
-          age: d.age || 20,
-          idNumber: d.idNumber || generatedIdNumber,
-          isPremium: d.isPremium || false,
-          points: d.points || 50,
-          bio: d.bio || 'MaxPlay Google Streamer',
-          status: d.status || 'active',
-          isBlocked: d.isBlocked || false,
-          role: d.role || 'user',
-          createdAt: d.createdAt || new Date().toISOString()
-        };
-      } else {
-        profileData = {
-          uid,
-          email: googleUser.email || `${uid.substring(0, 6)}@gmail.com`,
-          displayName: googleUser.displayName || 'Google User',
-          photoURL: googleUser.photoURL || '',
-          gender: 'Male',
-          age: 20,
-          idNumber: generatedIdNumber,
-          isPremium: false,
-          points: 50,
-          bio: 'MaxPlay Google Streamer',
-          status: 'active',
-          isBlocked: false,
-          role: 'user',
-          createdAt: new Date().toISOString()
-        };
-        await setDoc(userRef, {
-          id: uid,
-          uid,
-          email: profileData.email,
-          displayName: profileData.displayName,
-          name: profileData.displayName,
-          photoURL: profileData.photoURL,
-          avatar: profileData.photoURL,
-          gender: profileData.gender,
-          age: profileData.age,
-          idNumber: generatedIdNumber,
-          bio: profileData.bio,
-          isPremium: false,
-          points: 50,
-          role: 'user',
-          status: 'active',
-          createdAt: new Date().toISOString(),
-          lastLoginAt: new Date().toISOString()
-        }, { merge: true });
-      }
+      const profileData = await syncFirestoreUserProfile(res.user);
 
       setUser(profileData);
       localStorage.setItem(STORAGE_KEYS.AUTH_USER, JSON.stringify(profileData));

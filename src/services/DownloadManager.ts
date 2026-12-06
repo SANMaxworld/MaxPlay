@@ -19,7 +19,9 @@ export interface DownloadTask {
   tertiaryVideoUrl?: string;
   quaternaryVideoUrl?: string;
   quinaryVideoUrl?: string;
-  selectedServer?: 'server1' | 'server2' | 'server3' | 'server4' | 'server5';
+  senaryVideoUrl?: string;
+  septenaryVideoUrl?: string;
+  selectedServer?: 'server1' | 'server2' | 'server3' | 'server4' | 'server5' | 'server6' | 'server7';
   status: 'queued' | 'downloading' | 'paused' | 'completed' | 'failed';
   bytesDownloaded: number;
   totalBytes: number;
@@ -195,7 +197,9 @@ class DownloadManagerService {
     tertiaryVideoUrl?: string;
     quaternaryVideoUrl?: string;
     quinaryVideoUrl?: string;
-    selectedServer?: 'server1' | 'server2' | 'server3' | 'server4' | 'server5';
+    senaryVideoUrl?: string;
+    septenaryVideoUrl?: string;
+    selectedServer?: 'server1' | 'server2' | 'server3' | 'server4' | 'server5' | 'server6' | 'server7';
     estimatedBytes?: number;
   }): DownloadTask {
     const storageKey = this.buildStorageKey(params);
@@ -245,6 +249,8 @@ class DownloadManagerService {
       tertiaryVideoUrl: params.tertiaryVideoUrl,
       quaternaryVideoUrl: params.quaternaryVideoUrl,
       quinaryVideoUrl: params.quinaryVideoUrl,
+      senaryVideoUrl: params.senaryVideoUrl,
+      septenaryVideoUrl: params.septenaryVideoUrl,
       selectedServer: params.selectedServer || 'server1',
       status: hasActiveDownload ? 'queued' : 'downloading',
       bytesDownloaded: initialBytes,
@@ -402,6 +408,8 @@ class DownloadManagerService {
       tertiaryVideoUrl: task.tertiaryVideoUrl,
       quaternaryVideoUrl: task.quaternaryVideoUrl,
       quinaryVideoUrl: task.quinaryVideoUrl,
+      senaryVideoUrl: task.senaryVideoUrl,
+      septenaryVideoUrl: task.septenaryVideoUrl,
       selectedServer: task.selectedServer,
       preferFallbackRotationIndex: rotationIdx,
     });

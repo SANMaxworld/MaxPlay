@@ -18,3 +18,7 @@ android-kotlin/local.properties
 android-kotlin/app/build/
 android-kotlin/.idea/
 *.iml
+
+# Unstaged local convenience APK copies (canonical APKs stay in android-kotlin/dist-apks/ & public/maxplay*.apk)
+dist-apks/
+public/MaxPlay-*.apk

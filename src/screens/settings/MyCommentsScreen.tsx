@@ -79,7 +79,7 @@ export const MyCommentsScreen: React.FC<MyCommentsScreenProps> = ({
 
   useEffect(() => {
     loadData();
-  }, [user?.uid, contentList]);
+  }, [user?.uid]);
 
   // Handle 1-click Delete My Comment
   const handleDeleteComment = async (contentId: string, commentId: string) => {

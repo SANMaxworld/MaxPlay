@@ -12,7 +12,9 @@ import {
   Volume1,
   VolumeX,
   Zap,
-  ArrowLeft
+  ArrowLeft,
+  Flag,
+  CheckCircle2
 } from 'lucide-react';
 import { PlayerControls } from './PlayerControls';
 import { GestureHandler } from './GestureHandler';
@@ -20,8 +22,10 @@ import { SpeedDrawer } from './SpeedDrawer';
 import { QualityDrawer } from './QualityDrawer';
 import { AudioLangDrawer } from './AudioLangDrawer';
 import { SpeedCapsuleHUD } from './SpeedCapsuleHUD';
+import { CreativeBufferingLoader } from './CreativeBufferingLoader';
 import { adManager } from '../../services/adService';
 import { useAuth } from '../../context/AuthContext';
+import { submitPlaybackIssueReport } from '../../services/feedbackStore';
 import { SmartStreamService } from '../../services/smartStreamService';
 import { NativeBridgeService } from '../../services/nativeBridgeService';
 import { ClientHlsDownloader } from '../../services/clientHlsDownloader';
@@ -130,6 +134,7 @@ export const formatLanguageLabel = (name?: string, lang?: string, index?: number
 };
 
 interface InlinePlayerProps {
+  contentId?: string;
   videoUrl?: string;
   qualityLinks?: Record<string, string>;
   videoSources?: Record<string, any>;
@@ -155,16 +160,17 @@ interface InlinePlayerProps {
   onGlobalSeek?: (targetTime: number) => void;
   skipMarkers?: any;
   isSmartHls?: boolean;
-  selectedServer?: 'server1' | 'server2' | 'server3' | 'server4' | 'server5';
+  selectedServer?: 'server1' | 'server2' | 'server3' | 'server4' | 'server5' | 'server6' | 'server7';
   crossServerQualities?: string[];
   onDiscoveredAudioTracks?: (tracks: string[]) => void;
   onDiscoveredQualities?: (qualities: string[]) => void;
   onRequestCrossServerLanguageSwitch?: (lang: string) => void;
   userInitiatedPlayTrigger?: number;
-  onPlaybackErrorFallback?: (failedServer: 'server1' | 'server2' | 'server3' | 'server4' | 'server5', reason: string) => void;
+  onPlaybackErrorFallback?: (failedServer: 'server1' | 'server2' | 'server3' | 'server4' | 'server5' | 'server6' | 'server7', reason: string) => void;
 }
 
 export const InlinePlayer: React.FC<InlinePlayerProps> = ({
+  contentId,
   videoUrl,
   qualityLinks,
   videoSources,
@@ -201,8 +207,9 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
   const playerContainerRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
+  const dashRef = useRef<any>(null);
   const prevStreamKeyRef = useRef<string | undefined>(streamKey);
-  const prevServerRef = useRef<'server1' | 'server2' | 'server3' | 'server4' | 'server5'>(selectedServer);
+  const prevServerRef = useRef<'server1' | 'server2' | 'server3' | 'server4' | 'server5' | 'server6' | 'server7'>(selectedServer);
   const userPausedRef = useRef<boolean>(false);
   const hasTriggeredInitialAutoPlayRef = useRef<boolean>(false);
 
@@ -297,8 +304,13 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [videoStretchMode, setVideoStretchMode] = useState<'contain' | 'fill' | 'cover'>('contain');
   const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const [reportStatus, setReportStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
   const [manualRetrySeq, setManualRetrySeq] = useState<number>(0);
   const manualRetryingRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    setReportStatus('idle');
+  }, [playbackError, selectedServer]);
 
   const formatPlaybackErrorReason = useCallback((rawErr: any): string => {
     const msg = String(rawErr?.message || rawErr || '').trim();
@@ -332,8 +344,10 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
   const [isResolvingStream, setIsResolvingStream] = useState<boolean>(false);
   const [hlsQualities, setHlsQualities] = useState<string[]>([]);
   const [hlsAudioTracks, setHlsAudioTracks] = useState<{ id: number; name: string; lang: string }[]>([]);
+  const extractorAudioTracksRef = useRef<string[]>([]);
   const [runtimeDirectQualityLinks, setRuntimeDirectQualityLinks] = useState<Record<string, string>>({});
   const [runtimeDirectVideoSources, setRuntimeDirectVideoSources] = useState<Record<string, Record<string, string>>>({});
+  const [resolvedSubtitles, setResolvedSubtitles] = useState<Array<{ url: string; language?: string; label?: string; lang?: string }>>([]);
   const [actualQuality, setActualQuality] = useState<string>('');
   const isHlsStreamRef = useRef<boolean>(false);
   const streamRetryAttemptedRef = useRef<boolean>(false);
@@ -1305,8 +1319,10 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
       setIsLoading(true);
       setHlsQualities([]);
       setHlsAudioTracks([]);
+      extractorAudioTracksRef.current = [];
       setRuntimeDirectQualityLinks({});
       setRuntimeDirectVideoSources({});
+      setResolvedSubtitles([]);
       onDiscoveredQualities?.([]);
       onDiscoveredAudioTracks?.([]);
       setEmbedFallbackUrl('');
@@ -1314,14 +1330,18 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
     }
   }, [selectedServer, currentTime, isPlaying, hasStarted, onDiscoveredQualities, onDiscoveredAudioTracks]);
 
-  // Support language & quality switching on non-HLS direct MP4 matrices (e.g. Callisto)
+  // Support language & quality switching on direct MP4 matrices AND multi-URL HLS per-language streams (e.g. Server 7 MegaPlay Sub/Dub)
   useEffect(() => {
-    if (isHlsStreamRef.current) return;
+    const isHls = isHlsStreamRef.current;
+    const hasMultiAudioInHls = isHls && hlsAudioTracks.length > 1;
     const runtimeLangMap = pickLangMapFromSources(runtimeDirectVideoSources, currentLanguage || activeLanguage);
+    if (isHls && (hasMultiAudioInHls || Object.keys(runtimeDirectVideoSources).length <= 1)) {
+      return;
+    }
     const activeMap =
       runtimeLangMap && Object.keys(runtimeLangMap).length > 0
         ? runtimeLangMap
-        : countDistinctQualityUrls(runtimeDirectQualityLinks) > 1
+        : (!isHls && countDistinctQualityUrls(runtimeDirectQualityLinks) > 1)
         ? runtimeDirectQualityLinks
         : null;
     if (!activeMap) return;
@@ -1341,6 +1361,7 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
     currentLanguage,
     runtimeDirectQualityLinks,
     runtimeDirectVideoSources,
+    hlsAudioTracks.length,
     pickLangMapFromSources,
     resolvedStreamUrl,
     countDistinctQualityUrls,
@@ -1423,68 +1444,103 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
           const resolvedUrl = finalRes.streamUrl;
           let targetPlayableUrl = resolvedUrl;
           const lowerRes = resolvedUrl.toLowerCase();
+          const decodedLowerRes = (() => {
+            try { return decodeURIComponent(lowerRes); } catch { return lowerRes; }
+          })();
+          const resolvedMeta = SmartStreamService.getCachedStreamMeta(activeVideoUrl);
           const isDirectMp4Res =
-            lowerRes.includes('/hx?d=') ||
-            lowerRes.includes('workers.dev/hx') ||
-            isDirectProgressiveStreamUrl(resolvedUrl) ||
-            /\.(mp4|mkv|webm)(\?|$)/i.test(lowerRes);
+            resolvedMeta?.kind === 'mp4'
+              ? /\.(mp4|mkv|webm)(\?|$)/i.test(decodedLowerRes) || Boolean(resolvedMeta?.isDirectVideo)
+              : (lowerRes.includes('/proxy/segment?') ||
+                decodedLowerRes.includes('/hx?d=') ||
+                decodedLowerRes.includes('workers.dev/hx') ||
+                isDirectProgressiveStreamUrl(resolvedUrl) ||
+                /\.(mp4|mkv|webm)(\?|$)/i.test(decodedLowerRes));
           const isHlsRes =
             !isDirectMp4Res &&
-            (lowerRes.includes('.m3u8') ||
-              lowerRes.includes('m3u8') ||
-              lowerRes.includes('master.txt') ||
-              lowerRes.includes('urlset') ||
-              lowerRes.includes('/api/stream/s/') ||
-              lowerRes.includes('workers.dev/ep/') ||
-              lowerRes.includes('vidbolt.xyz/m/') ||
-              lowerRes.includes('stream.vidbolt.xyz/v/'));
-          const qScore = (q: string): number => (/4k/i.test(q) ? 2160 : /2k/i.test(q) ? 1440 : parseInt(q, 10) || 0);
-          if (!isHlsRes) {
-            const cachedMeta = SmartStreamService.getCachedStreamMeta(activeVideoUrl);
-            const vSources = cachedMeta?.videoSources;
-            const qLinks = cachedMeta?.qualityLinks;
-            if (vSources && typeof vSources === 'object') {
-              const allMatrixUrls = new Set<string>();
-              const langNames: string[] = [];
-              const qualSet = new Set<string>();
-              Object.entries(vSources).forEach(([lang, map]) => {
-                if (!lang || isQualityLabelKey(lang) || !map || typeof map !== 'object') return;
-                const qEntries = Object.entries(map).filter(([, u]) => typeof u === 'string' && u.trim().length > 0);
-                if (qEntries.length === 0) return;
-                langNames.push(lang);
-                qEntries.forEach(([q, u]) => {
-                  allMatrixUrls.add(SmartStreamService.sanitizeStreamUrl(String(u)));
-                  if (q && isQualityLabelKey(q) && q.toLowerCase() !== 'auto') qualSet.add(q.trim());
-                });
-              });
-              if (langNames.length > 0) {
-                onDiscoveredAudioTracks?.(langNames);
+            (resolvedMeta?.kind === 'hls' ||
+              decodedLowerRes.includes('.m3u8') ||
+              decodedLowerRes.includes('m3u8') ||
+              decodedLowerRes.includes('master.txt') ||
+              decodedLowerRes.includes('urlset') ||
+              decodedLowerRes.includes('/api/stream/s/') ||
+              decodedLowerRes.includes('workers.dev/ep/') ||
+              decodedLowerRes.includes('vidbolt.xyz/m/') ||
+              decodedLowerRes.includes('stream.vidbolt.xyz/v/') ||
+              decodedLowerRes.includes('planetaryodyssey.xyz/movie/') ||
+              decodedLowerRes.includes('planetaryodyssey.xyz/tv/') ||
+              decodedLowerRes.includes('vercetti.org/p/'));
+          if (Array.isArray(resolvedMeta?.subtitles) && resolvedMeta!.subtitles!.length > 0) {
+            setResolvedSubtitles(resolvedMeta!.subtitles!);
+          } else {
+            setResolvedSubtitles([]);
+          }
+          const qScore = (q: string): number => (/4k/i.test(q) ? 2160 : /2k|1440/i.test(q) ? 1440 : parseInt(q, 10) || 0);
+          const cachedMeta = resolvedMeta;
+          const vSources = cachedMeta?.videoSources;
+          const qLinks = cachedMeta?.qualityLinks;
+          const metaAudios = Array.isArray(cachedMeta?.audioTracks)
+            ? cachedMeta!.audioTracks
+                .map((a) => String(a || '').trim())
+                .filter((a) => a && !['default', 'original', 'und', 'unknown'].includes(a.toLowerCase()) && !isQualityLabelKey(a))
+            : [];
+
+          let resolvedLangNames: string[] = [];
+          const resolvedQualSet = new Set<string>();
+          if (Array.isArray(cachedMeta?.qualities)) {
+            cachedMeta!.qualities.forEach((q) => {
+              const cq = String(q || '').trim();
+              if (cq && cq.toLowerCase() !== 'auto' && isQualityLabelKey(cq)) resolvedQualSet.add(cq);
+            });
+          }
+
+          if (vSources && typeof vSources === 'object' && Object.keys(vSources).length > 0) {
+            const allMatrixUrls = new Set<string>();
+            const langNames: string[] = [];
+            Object.entries(vSources).forEach(([lang, map]) => {
+              if (!lang || isQualityLabelKey(lang) || !map || typeof map !== 'object') return;
+              const qEntries = Object.entries(map).filter(([, u]) => typeof u === 'string' && u.trim().length > 0);
+              if (qEntries.length === 0) return;
+              if (!['default', 'original'].includes(lang.toLowerCase().trim())) {
+                langNames.push(lang.trim());
               }
-              if (allMatrixUrls.size > 1 || langNames.length > 1) {
-                setRuntimeDirectVideoSources(vSources);
-                const sortedQuals = Array.from(qualSet).sort((a, b) => qScore(b) - qScore(a));
-                if (sortedQuals.length > 0) onDiscoveredQualities?.(sortedQuals);
-                const matchedLangMap = pickLangMapFromSources(vSources, currentLanguage || activeLanguage);
-                if (matchedLangMap) {
-                  const matchedDirect = SmartStreamService.selectSourceUrlForQuality(
-                    resolvedUrl,
-                    matchedLangMap,
-                    currentQuality || activeQuality || 'auto'
-                  );
-                  if (matchedDirect.chosenUrl) {
-                    targetPlayableUrl = SmartStreamService.sanitizeStreamUrl(matchedDirect.chosenUrl);
-                  }
+              qEntries.forEach(([q, u]) => {
+                allMatrixUrls.add(SmartStreamService.sanitizeStreamUrl(String(u)));
+                if (q && isQualityLabelKey(q) && q.toLowerCase() !== 'auto') resolvedQualSet.add(q.trim());
+              });
+            });
+            resolvedLangNames = langNames;
+            if (allMatrixUrls.size > 1 || langNames.length > 1) {
+              setRuntimeDirectVideoSources(vSources);
+              const matchedLangMap = pickLangMapFromSources(vSources, currentLanguage || activeLanguage);
+              if (matchedLangMap) {
+                const matchedDirect = SmartStreamService.selectSourceUrlForQuality(
+                  resolvedUrl,
+                  matchedLangMap,
+                  currentQuality || activeQuality || 'auto'
+                );
+                if (matchedDirect.chosenUrl) {
+                  targetPlayableUrl = SmartStreamService.sanitizeStreamUrl(matchedDirect.chosenUrl);
                 }
               }
-            } else if (countDistinctQualityUrls(qLinks) > 1 && qLinks) {
-              setRuntimeDirectQualityLinks(qLinks);
-              const distinctQualLabels = Object.keys(qLinks)
-                .map((q) => q.trim())
-                .filter((q) => q.toLowerCase() !== 'auto' && isQualityLabelKey(q))
-                .sort((a, b) => qScore(b) - qScore(a));
-              if (distinctQualLabels.length > 0) {
-                onDiscoveredQualities?.(distinctQualLabels);
+            }
+          }
+
+          const finalMetaLangs = Array.from(new Set([...resolvedLangNames, ...metaAudios]));
+          if (finalMetaLangs.length > 0) {
+            extractorAudioTracksRef.current = finalMetaLangs;
+            onDiscoveredAudioTracks?.(finalMetaLangs);
+          }
+
+          if (qLinks && typeof qLinks === 'object') {
+            Object.keys(qLinks).forEach((q) => {
+              const cq = q.trim();
+              if (cq && cq.toLowerCase() !== 'auto' && isQualityLabelKey(cq) && qLinks[q]) {
+                resolvedQualSet.add(cq);
               }
+            });
+            if (!isHlsRes && countDistinctQualityUrls(qLinks) > 1) {
+              setRuntimeDirectQualityLinks(qLinks);
               const matchedDirect = SmartStreamService.selectSourceUrlForQuality(
                 resolvedUrl,
                 qLinks,
@@ -1494,6 +1550,12 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
                 targetPlayableUrl = SmartStreamService.sanitizeStreamUrl(matchedDirect.chosenUrl);
               }
             }
+          }
+
+          const sortedMetaQuals = Array.from(resolvedQualSet).sort((a, b) => qScore(b) - qScore(a));
+          if (sortedMetaQuals.length > 0) {
+            if (isHlsRes) setHlsQualities(sortedMetaQuals);
+            onDiscoveredQualities?.(sortedMetaQuals);
           }
           setResolvedStreamUrl(targetPlayableUrl);
           setEmbedFallbackUrl('');
@@ -1657,6 +1719,7 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
       setHlsAudioTracks([]);
       setRuntimeDirectQualityLinks({});
       setRuntimeDirectVideoSources({});
+      setResolvedSubtitles([]);
       onDiscoveredQualities?.([]);
       onDiscoveredAudioTracks?.([]);
       setPlaybackError(null);
@@ -1711,66 +1774,136 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
     setIsLoading(true);
     setPlaybackError(null);
 
-    // Destroy old HLS instance
+    // Destroy old HLS / DASH instances
     if (hlsRef.current) {
       hlsRef.current.destroy();
       hlsRef.current = null;
     }
+    if (dashRef.current) {
+      try { dashRef.current.reset(); } catch {}
+      dashRef.current = null;
+    }
 
+    const resolvedMetaForPlayer = SmartStreamService.getCachedStreamMeta(activeVideoUrl) || SmartStreamService.getCachedStreamMeta(resolvedStreamUrl);
     const lowerResolved = resolvedStreamUrl.toLowerCase();
+    const decodedLowerResolved = (() => {
+      try { return decodeURIComponent(lowerResolved); } catch { return lowerResolved; }
+    })();
+    const isDashStream = resolvedMetaForPlayer?.kind === 'dash' || decodedLowerResolved.includes('.mpd');
     const isDirectMp4Stream =
-      lowerResolved.includes('/hx?d=') ||
-      lowerResolved.includes('workers.dev/hx') ||
-      /\.(mp4|mkv|webm)(\?|$)/i.test(lowerResolved);
+      !isDashStream &&
+      (resolvedMetaForPlayer?.kind === 'mp4'
+        ? Boolean(resolvedMetaForPlayer?.isDirectVideo) || /\.(mp4|mkv|webm)(\?|$)/i.test(decodedLowerResolved) || decodedLowerResolved.includes('/hx?d=') || decodedLowerResolved.includes('workers.dev/hx')
+        : (lowerResolved.includes('/proxy/segment?') ||
+          decodedLowerResolved.includes('/api/stream-proxy') ||
+          decodedLowerResolved.includes('/hx?d=') ||
+          decodedLowerResolved.includes('workers.dev/hx') ||
+          isDirectProgressiveStreamUrl(resolvedStreamUrl) ||
+          /\.(mp4|mkv|webm)(\?|$)/i.test(decodedLowerResolved)));
     const isHls =
+      !isDashStream &&
       !isDirectMp4Stream &&
-      (lowerResolved.includes('.m3u8') ||
-        lowerResolved.includes('m3u8') ||
-        lowerResolved.includes('master.txt') ||
-        lowerResolved.includes('urlset') ||
-        lowerResolved.includes('/api/stream/s/') ||
-        lowerResolved.includes('workers.dev/ep/') ||
-        lowerResolved.includes('vidbolt.xyz/m/') ||
-        lowerResolved.includes('stream.vidbolt.xyz/v/'));
+      (resolvedMetaForPlayer?.kind === 'hls' ||
+        decodedLowerResolved.includes('.m3u8') ||
+        decodedLowerResolved.includes('m3u8') ||
+        decodedLowerResolved.includes('master.txt') ||
+        decodedLowerResolved.includes('urlset') ||
+        decodedLowerResolved.includes('/api/stream/s/') ||
+        decodedLowerResolved.includes('workers.dev/ep/') ||
+        decodedLowerResolved.includes('vidbolt.xyz/m/') ||
+        decodedLowerResolved.includes('stream.vidbolt.xyz/v/') ||
+        decodedLowerResolved.includes('planetaryodyssey.xyz/movie/') ||
+        decodedLowerResolved.includes('planetaryodyssey.xyz/tv/') ||
+        decodedLowerResolved.includes('vercetti.org/p/'));
     isHlsStreamRef.current = isHls;
+
+    if (isDashStream) {
+      setHlsQualities([]);
+      setHlsAudioTracks([]);
+      let dashDisposed = false;
+      (async () => {
+        try {
+          const dashMod = await import('dashjs');
+          if (dashDisposed) return;
+          const dashNs: any = (dashMod as any).default || dashMod;
+          const player = dashNs.MediaPlayer().create();
+          dashRef.current = player;
+          player.initialize(video, resolvedStreamUrl, autoPlay && !userPausedRef.current);
+          player.on(dashNs.MediaPlayer.events.STREAM_INITIALIZED, () => {
+            setIsLoading(false);
+            if (targetStartTime > 0 && videoRef.current) {
+              try { videoRef.current.currentTime = targetStartTime; } catch {}
+            }
+            isInitialSeekDoneRef.current = true;
+            isSwitchingSourceRef.current = false;
+          });
+          player.on(dashNs.MediaPlayer.events.ERROR, (ev: any) => {
+            setIsLoading(false);
+            isSwitchingSourceRef.current = false;
+            const msg = ev?.error?.message || ev?.event?.message || '';
+            const isCodecErr = /codec|hevc|h265|mediasource|not supported/i.test(String(msg));
+            setPlaybackError(
+              isCodecErr
+                ? 'This DASH/HEVC stream is not supported by your browser decoder. Try a hardware-HEVC browser or switch server.'
+                : `DASH playback error: ${msg || 'Stream unavailable'}`
+            );
+          });
+        } catch (dashErr: any) {
+          if (dashDisposed) return;
+          setIsLoading(false);
+          setPlaybackError(dashErr?.message || 'DASH/HEVC stream unsupported on this browser.');
+        }
+      })();
+      return () => {
+        dashDisposed = true;
+        if (dashRef.current) {
+          try { dashRef.current.reset(); } catch {}
+          dashRef.current = null;
+        }
+      };
+    }
 
     if (isHls && Hls.isSupported()) {
       const hls = new Hls({
         startPosition: targetStartTime > 0 ? targetStartTime : -1,
-        enableWorker: true,
+        // Keep XHRs on WebView's main pipeline inside Android APK so CorsFreeWebViewClient.shouldInterceptRequest never misses OEM Worker requests
+        enableWorker: !NativeBridgeService.isRunningInKotlinApp(),
         lowLatencyMode: false,
         startFragPrefetch: true,
-        backBufferLength: 60,
-        maxBufferLength: 60,
-        maxMaxBufferLength: 120,
-        maxBufferSize: 80 * 1024 * 1024,
-        maxBufferHole: 0.8,
+        progressive: true,
+        backBufferLength: 30,
+        maxBufferLength: 35,
+        maxMaxBufferLength: 75,
+        maxBufferSize: 60 * 1024 * 1024,
+        maxBufferHole: 0.5,
         highBufferWatchdogPeriod: 2,
-        nudgeOffset: 0.15,
-        nudgeMaxRetry: 15,
-        abrEwmaDefaultEstimate: 4000000,
-        fragLoadingTimeOut: 60000,
-        fragLoadingMaxRetry: 10,
-        fragLoadingRetryDelay: 400,
-        manifestLoadingTimeOut: 30000,
-        manifestLoadingMaxRetry: 8,
-        manifestLoadingRetryDelay: 350,
-        levelLoadingTimeOut: 30000,
-        levelLoadingMaxRetry: 8,
-        levelLoadingRetryDelay: 350,
+        nudgeOffset: 0.1,
+        nudgeMaxRetry: 8,
+        abrEwmaDefaultEstimate: 1600000,
+        abrBandWidthFactor: 0.9,
+        abrBandWidthUpFactor: 0.7,
+        fragLoadingTimeOut: 45000,
+        fragLoadingMaxRetry: 8,
+        fragLoadingRetryDelay: 300,
+        manifestLoadingTimeOut: 25000,
+        manifestLoadingMaxRetry: 6,
+        manifestLoadingRetryDelay: 300,
+        levelLoadingTimeOut: 25000,
+        levelLoadingMaxRetry: 6,
+        levelLoadingRetryDelay: 300,
         fragLoadPolicy: {
           default: {
-            maxTimeToFirstByteMs: 20000,
-            maxLoadTimeMs: 90000,
+            maxTimeToFirstByteMs: 15000,
+            maxLoadTimeMs: 60000,
             timeoutRetry: {
-              maxNumRetry: 8,
-              retryDelayMs: 400,
-              maxRetryDelayMs: 4000,
+              maxNumRetry: 6,
+              retryDelayMs: 300,
+              maxRetryDelayMs: 3000,
             },
             errorRetry: {
-              maxNumRetry: 8,
-              retryDelayMs: 500,
-              maxRetryDelayMs: 5000,
+              maxNumRetry: 6,
+              retryDelayMs: 400,
+              maxRetryDelayMs: 3500,
             },
           },
         },
@@ -1788,8 +1921,9 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
           const classifiedLabels = data.levels.map((lvl: any) =>
             ClientHlsDownloader.classifyResolutionLabel(lvl.width || 0, lvl.height || 0, lvl.bitrate || 0)
           );
+          const qScore = (q: string): number => (/4k/i.test(q) ? 2160 : /2k/i.test(q) ? 1440 : parseInt(q, 10) || 0);
           const uniqueQualities = Array.from(new Set(classifiedLabels)).sort(
-            (a, b) => (parseInt(b) || 0) - (parseInt(a) || 0)
+            (a, b) => qScore(b) - qScore(a)
           );
           if (uniqueQualities.length > 0) {
             setHlsQualities(uniqueQualities);
@@ -1816,7 +1950,7 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
           onDiscoveredQualities?.([]);
         }
 
-        // 2. Auto-detect audio tracks from HLS
+        // 2. Auto-detect audio tracks from HLS while preserving multi-URL extractor languages (e.g. Server 7 MegaPlay Sub/Dub)
         if (hls.audioTracks && hls.audioTracks.length > 0) {
           const parsedAudio = hls.audioTracks.map((t, idx) => ({
             id: idx,
@@ -1826,9 +1960,14 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
           }));
           setHlsAudioTracks(parsedAudio);
           if (onDiscoveredAudioTracks) {
-            onDiscoveredAudioTracks(
-              Array.from(new Set(parsedAudio.map((a) => a.name).filter(Boolean)))
-            );
+            const parsedNames = parsedAudio.map((a) => a.name).filter(Boolean);
+            const fallbackTracks = extractorAudioTracksRef.current || [];
+            const hasOnlyGeneric = parsedNames.every((n) => n.toLowerCase().startsWith('audio track') || n.toLowerCase() === 'und');
+            const combinedNames =
+              fallbackTracks.length > 1 && (parsedNames.length <= 1 || hasOnlyGeneric)
+                ? Array.from(new Set(fallbackTracks))
+                : Array.from(new Set(parsedNames));
+            onDiscoveredAudioTracks(combinedNames);
           }
 
           const req = (activeLanguage || currentLanguage || '').trim();
@@ -1848,8 +1987,8 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
           }
         } else {
           setHlsAudioTracks([]);
-          if (onDiscoveredAudioTracks) {
-            onDiscoveredAudioTracks([]);
+          if (onDiscoveredAudioTracks && extractorAudioTracksRef.current.length > 0) {
+            onDiscoveredAudioTracks(Array.from(new Set(extractorAudioTracksRef.current)));
           }
         }
 
@@ -2003,7 +2142,7 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
       });
 
       hls.on(Hls.Events.ERROR, (_event, data) => {
-        // Active PTS buffer hole and stall-recovery watchdog
+        // Active PTS buffer hole bridge — ONLY bridge verified micro-gaps (< 0.65s); never blind-seek forward!
         if (
           !data.fatal &&
           (data.details === Hls.ErrorDetails.BUFFER_STALLED_ERROR ||
@@ -2014,20 +2153,15 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
           if (v && !userPausedRef.current) {
             const cur = v.currentTime;
             const buf = v.buffered;
-            let holeJumped = false;
             for (let i = 0; i < buf.length; i++) {
               const bStart = buf.start(i);
-              if (cur < bStart && bStart - cur < 1.8) {
-                console.log(`[InlinePlayer] Jumping PTS buffer gap: ${cur.toFixed(2)}s -> ${(bStart + 0.05).toFixed(2)}s`);
-                v.currentTime = bStart + 0.05;
+              const bEnd = buf.end(i);
+              if (cur < bStart && bStart - cur <= 0.65 && bEnd - bStart > 0.35) {
+                console.log(`[InlinePlayer] Bridging micro PTS gap: ${cur.toFixed(2)}s -> ${(bStart + 0.03).toFixed(2)}s`);
+                v.currentTime = bStart + 0.03;
                 v.play().catch(() => {});
-                holeJumped = true;
                 break;
               }
-            }
-            if (!holeJumped) {
-              v.currentTime = cur + 0.15;
-              v.play().catch(() => {});
             }
           }
         }
@@ -2115,8 +2249,10 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
                 hls.startLoad();
               } else {
                 setIsLoading(false);
-                setPlaybackError('Video stream connection temporarily lost. Please tap Retry.');
-                onPlaybackErrorFallback?.(selectedServer || 'server1', 'Network failure');
+                const httpCode = data?.response?.code ? `HTTP ${data.response.code}` : '';
+                const exactMsg = `HLS Network Failure (${data.details || data.type}${httpCode ? ` • ${httpCode}` : ''}${data?.reason ? ` • ${data.reason}` : ''})`;
+                setPlaybackError(exactMsg);
+                onPlaybackErrorFallback?.(selectedServer || 'server1', exactMsg);
               }
               break;
             }
@@ -2132,13 +2268,16 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
                 hls.recoverMediaError();
               }
               break;
-            default:
+            default: {
               if (tryStepDownToWeakerQuality()) return;
               setIsLoading(false);
               isSwitchingSourceRef.current = false;
-              setPlaybackError('Stream failed to load: ' + data.type);
-              onPlaybackErrorFallback?.(selectedServer || 'server1', 'Fatal stream error');
+              const httpCode = data?.response?.code ? `HTTP ${data.response.code}` : '';
+              const exactMsg = `HLS Fatal Error: ${data.type}${data.details ? ` • ${data.details}` : ''}${httpCode ? ` (${httpCode})` : ''}${data?.err?.message ? ` • ${data.err.message}` : ''}`;
+              setPlaybackError(exactMsg);
+              onPlaybackErrorFallback?.(selectedServer || 'server1', exactMsg);
               break;
+            }
           }
         }
       });
@@ -2588,18 +2727,55 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
 
       if (trackIdx !== -1) {
         performInstantHlsAudioSwitch(hlsRef.current, trackIdx, lang, true);
-      } else if (onRequestCrossServerLanguageSwitch) {
-        const hasDirectLangSource =
-          videoSources &&
-          typeof videoSources === 'object' &&
-          Object.keys(videoSources).some(
-            (k) =>
-              k.toLowerCase().trim() === lang.toLowerCase().trim() ||
-              ClientHlsDownloader.matchesTargetLanguage({ name: k, language: k, friendly: k }, lang)
+      } else {
+        const directLangMap =
+          pickLangMapFromSources(runtimeDirectVideoSources, lang) ||
+          pickLangMapFromSources(videoSources, lang);
+        if (directLangMap) {
+          const chosen = SmartStreamService.selectSourceUrlForQuality(
+            resolvedStreamUrl,
+            directLangMap,
+            currentQuality || activeQuality || 'auto'
           );
-        if (!hasDirectLangSource) {
+          const nextUrl = chosen.chosenUrl ? SmartStreamService.sanitizeStreamUrl(chosen.chosenUrl) : '';
+          if (nextUrl && nextUrl !== resolvedStreamUrl) {
+            setQualitySwitchDoneBadge(`Audio switched to ${lang}`);
+            if (doneBadgeTimerRef.current) clearTimeout(doneBadgeTimerRef.current);
+            doneBadgeTimerRef.current = setTimeout(() => setQualitySwitchDoneBadge(null), 2000);
+            if (savedSwitchTimeRef.current > 0.5) {
+              targetSeekTimeRef.current = savedSwitchTimeRef.current;
+              isInitialSeekDoneRef.current = false;
+            }
+            setIsLoading(true);
+            setResolvedStreamUrl(nextUrl);
+          }
+        } else if (onRequestCrossServerLanguageSwitch) {
           lastCrossServerLangReqRef.current = `${selectedServer}:${lang.toLowerCase().trim()}`;
           onRequestCrossServerLanguageSwitch(lang);
+        }
+      }
+    } else if (isHlsStreamRef.current) {
+      // HLS stream with separate per-language master URLs (e.g. Server 7 MegaPlay Sub/Dub)
+      const directLangMap =
+        pickLangMapFromSources(runtimeDirectVideoSources, lang) ||
+        pickLangMapFromSources(videoSources, lang);
+      if (directLangMap) {
+        const chosen = SmartStreamService.selectSourceUrlForQuality(
+          resolvedStreamUrl,
+          directLangMap,
+          currentQuality || activeQuality || 'auto'
+        );
+        const nextUrl = chosen.chosenUrl ? SmartStreamService.sanitizeStreamUrl(chosen.chosenUrl) : '';
+        if (nextUrl && nextUrl !== resolvedStreamUrl) {
+          setQualitySwitchDoneBadge(`Audio switched to ${lang}`);
+          if (doneBadgeTimerRef.current) clearTimeout(doneBadgeTimerRef.current);
+          doneBadgeTimerRef.current = setTimeout(() => setQualitySwitchDoneBadge(null), 2000);
+          if (savedSwitchTimeRef.current > 0.5) {
+            targetSeekTimeRef.current = savedSwitchTimeRef.current;
+            isInitialSeekDoneRef.current = false;
+          }
+          setIsLoading(true);
+          setResolvedStreamUrl(nextUrl);
         }
       }
     }
@@ -2757,6 +2933,7 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
         ) : (
           <video 
             referrerPolicy="no-referrer"
+            crossOrigin={resolvedSubtitles.length > 0 ? 'anonymous' : undefined}
             ref={videoRef}
             playsInline
             autoPlay={autoPlay}
@@ -2888,16 +3065,18 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
               const buf = v.buffered;
               for (let i = 0; i < buf.length; i++) {
                 const bStart = buf.start(i);
-                if (cur < bStart && bStart - cur < 2.0) {
-                  console.warn(`[InlinePlayer] onWaiting stall watchdog: jumping hole to ${(bStart + 0.05).toFixed(2)}s`);
-                  v.currentTime = bStart + 0.05;
+                const bEnd = buf.end(i);
+                if (cur < bStart && bStart - cur <= 0.75 && bEnd - bStart > 0.35) {
+                  console.warn(`[InlinePlayer] onWaiting stall bridge: jumping micro gap to ${(bStart + 0.03).toFixed(2)}s`);
+                  v.currentTime = bStart + 0.03;
                   v.play().catch(() => {});
                   return;
                 }
               }
-              v.currentTime = cur + 0.12;
-              v.play().catch(() => {});
-            }, 2000);
+              if (hlsRef.current) {
+                try { hlsRef.current.startLoad(); } catch {}
+              }
+            }, 4500);
           }}
           onPlaying={() => {
             if (waitingWatchdogTimerRef.current) {
@@ -3108,10 +3287,16 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
                   } else if (fresh && fresh.isEmbed && fresh.streamUrl) {
                     setEmbedFallbackUrl(fresh.streamUrl);
                     setResolvedStreamUrl('');
+                    setIsLoading(false);
+                  } else {
+                    setIsLoading(false);
+                    setPlaybackError('Stream host temporarily unavailable. Please tap Retry.');
                   }
                 })
                 .catch((retryErr) => {
                   console.warn('[InlinePlayer] Silent auto-retry error:', retryErr);
+                  setIsLoading(false);
+                  setPlaybackError(formatPlaybackErrorReason(retryErr));
                 });
               return;
             }
@@ -3120,9 +3305,19 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
             if (activeVideoUrl && (err?.code === 4 || err?.code === 2)) {
               console.warn('[InlinePlayer] Video load error code', err.code, 'on URL:', activeVideoUrl, 'Attempting fallback...');
               const fallbackCandidates = [
+                ...Object.values(runtimeDirectQualityLinks || {}),
                 ...(qualityLinks ? Object.values(qualityLinks) : []),
                 ...(videoSources ? Object.values(videoSources).flatMap(v => typeof v === 'object' ? Object.values(v) : [v]) : [])
-              ].filter(u => typeof u === 'string' && u.trim().length > 0 && u !== activeVideoUrl);
+              ]
+                .filter(
+                  (u): u is string =>
+                    typeof u === 'string' &&
+                    u.trim().length > 0 &&
+                    u !== activeVideoUrl &&
+                    u !== resolvedStreamUrl &&
+                    !SmartStreamService.isExtractableSource(u, isSmartHls)
+                )
+                .filter((u, idx, arr) => arr.indexOf(u) === idx);
 
               if (fallbackCandidates.length > 0) {
                 const nextUrl = fallbackCandidates[0];
@@ -3134,21 +3329,33 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
             }
 
             setIsLoading(false);
-            let msg = "Network connection unstable. Unable to reach stream server. Tap Retry to reconnect.";
+            let msg = `Stream source rejected (MEDIA_ERR_SRC_NOT_SUPPORTED${err?.message ? `: ${err.message}` : ''}).`;
             if (err) {
+              const rawDetail = err.message ? ` • ${err.message}` : '';
               switch (err.code) {
-                case 1: msg = "Playback aborted. Tap Retry to reload."; break;
-                case 2: msg = "Network connection interrupted. Tap Retry to reconnect."; break;
-                case 3: msg = "Video decode glitch. Tap Retry to resume."; break;
-                case 4: msg = "Network connection unstable. Unable to reach stream server. Tap Retry to reconnect."; break;
-                default: msg = "Stream server unreachable (" + (err.message || 'code ' + err.code) + "). Tap Retry.";
+                case 1: msg = `Playback aborted (MEDIA_ERR_ABORTED, code 1${rawDetail}).`; break;
+                case 2: msg = `Network connection interrupted (MEDIA_ERR_NETWORK, code 2${rawDetail}).`; break;
+                case 3: msg = `Video/Audio decode glitch (MEDIA_ERR_DECODE, code 3${rawDetail}).`; break;
+                case 4: msg = `Stream format or host unreachable (MEDIA_ERR_SRC_NOT_SUPPORTED, code 4${rawDetail}).`; break;
+                default: msg = `Video playback failure (code ${err.code}${rawDetail}).`;
               }
             }
-            console.error("Video Error Details:", err ? err.code : "null", "URL:", activeVideoUrl);
+            console.error("Video Error Details:", err ? err.code : "null", err?.message || "", "URL:", activeVideoUrl);
             setPlaybackError(msg);
             onPlaybackErrorFallback?.(selectedServer || 'server1', msg);
           }}
-        />
+        >
+          {resolvedSubtitles.map((sub, idx) => (
+            <track
+              key={`${sub.url}_${idx}`}
+              kind="subtitles"
+              src={sub.url}
+              srcLang={sub.lang || 'en'}
+              label={sub.language || sub.label || `Subtitle ${idx + 1}`}
+              default={idx === 0}
+            />
+          ))}
+        </video>
         )}
 
         {/* Horizontal Poster Backdrop: Remains visible while stream resolves/loads until the first video frame renders */}
@@ -3183,17 +3390,18 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
         )}
 
         {!isIframe && (isLoading || isResolvingStream || Boolean(switchingQualityLabel)) && !isInNativePip && (
-          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/45 pointer-events-none gap-2.5">
-            <Loader2 className="w-12 h-12 text-[#8B5CF6] animate-spin" />
-            {switchingQualityLabel ? (
-              <span className="text-xs sm:text-sm font-bold text-white tracking-wide bg-black/85 px-4 py-1.5 rounded-full border border-[#8B5CF6]/50 shadow-xl animate-pulse">
-                Your quality is switching to {switchingQualityLabel}...
-              </span>
-            ) : isResolvingStream ? (
-              <span className="text-xs font-medium text-white/80 tracking-wide bg-black/75 px-3 py-1 rounded-full border border-white/10">
-                {selectedServer === 'server3' ? 'Connecting to Server 3...' : 'Securing stream link...'}
-              </span>
-            ) : null}
+          <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/50 pointer-events-none">
+            <CreativeBufferingLoader
+              variant="minimal"
+              label={
+                switchingQualityLabel
+                  ? `Switching quality to ${switchingQualityLabel}...`
+                  : isResolvingStream
+                  ? `Connecting to ${selectedServer?.toUpperCase().replace('SERVER', 'Server ') || 'Server'}...`
+                  : null
+              }
+              subLabel={!switchingQualityLabel && !isResolvingStream ? 'Buffering stream...' : null}
+            />
           </div>
         )}
 
@@ -3206,19 +3414,26 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
         )}
 
         {!isIframe && (playbackError || !activeVideoUrl) && (
-          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/92 p-6 text-center text-white pointer-events-auto">
-            <AlertTriangle className="w-10 h-10 text-amber-500 mb-3" />
+          <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/92 p-5 sm:p-6 text-center text-white pointer-events-auto overflow-y-auto">
+            <AlertTriangle className="w-9 h-9 sm:w-10 sm:h-10 text-amber-500 mb-2.5 shrink-0" />
             <p className="font-bold text-base sm:text-lg mb-1.5 max-w-md">
-              {playbackError ? 'Stream Playback Issue' : 'No Video Stream Available'}
+              {playbackError ? 'Playback Glitch Detected' : 'No Video Stream Available'}
             </p>
-            <p className="text-xs sm:text-sm text-zinc-300 mb-4 max-w-md leading-relaxed bg-white/5 border border-white/10 rounded-xl px-3.5 py-2">
-              {playbackError || 'No stream URL is configured for this server yet. Try switching server or check Admin Panel.'}
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-3">
+            <div className="text-left w-full max-w-md mb-4 rounded-xl bg-white/5 border border-red-500/30 px-3.5 py-2.5 shadow-inner">
+              <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-amber-400 mb-1">
+                <span>Exact Glitch Reason</span>
+                <span>{selectedServer ? selectedServer.toUpperCase().replace('SERVER', 'Server ') : 'Stream'}</span>
+              </div>
+              <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed break-words font-mono">
+                {playbackError || 'No stream URL is configured for this server yet.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
                 onClick={() => {
                   setPlaybackError(null);
+                  setReportStatus('idle');
                   manualRetryingRef.current = true;
                   userPausedRef.current = false;
                   wasPlayingBeforeSwitchRef.current = true;
@@ -3235,10 +3450,57 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
                   }
                   handleControlInteraction();
                 }}
-                className="px-4 py-2 bg-[#8B5CF6] hover:bg-[#7C3AED] rounded-lg text-sm font-semibold transition active:scale-95 cursor-pointer shadow-lg shadow-purple-700/30"
+                className="px-4 py-2 bg-[#8B5CF6] hover:bg-[#7C3AED] rounded-lg text-xs sm:text-sm font-semibold transition active:scale-95 cursor-pointer shadow-lg shadow-purple-700/30"
               >
                 Retry Stream
               </button>
+              {playbackError && (
+                <button
+                  type="button"
+                  disabled={reportStatus === 'sending' || reportStatus === 'sent'}
+                  onClick={async () => {
+                    if (reportStatus === 'sending' || reportStatus === 'sent') return;
+                    setReportStatus('sending');
+                    const res = await submitPlaybackIssueReport({
+                      title: title || 'Unknown Video',
+                      contentId,
+                      server: selectedServer || 'server1',
+                      quality: currentQuality || activeQuality || 'auto',
+                      language: currentLanguage || activeLanguage || 'Original',
+                      streamUrl: resolvedStreamUrl || activeVideoUrl,
+                      exactError: playbackError,
+                      user,
+                    });
+                    setReportStatus(res.ok ? 'sent' : 'error');
+                  }}
+                  className={`px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition active:scale-95 cursor-pointer flex items-center gap-1.5 shadow-lg ${
+                    reportStatus === 'sent'
+                      ? 'bg-emerald-600/90 text-white cursor-default'
+                      : reportStatus === 'error'
+                      ? 'bg-red-600 hover:bg-red-500 text-white'
+                      : 'bg-amber-600 hover:bg-amber-500 text-white shadow-amber-900/30'
+                  }`}
+                >
+                  {reportStatus === 'sent' ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      Reported to Admin
+                    </>
+                  ) : reportStatus === 'sending' ? (
+                    'Reporting...'
+                  ) : reportStatus === 'error' ? (
+                    <>
+                      <Flag className="w-3.5 h-3.5" />
+                      Retry Report
+                    </>
+                  ) : (
+                    <>
+                      <Flag className="w-3.5 h-3.5" />
+                      Report to Admin
+                    </>
+                  )}
+                </button>
+              )}
               {activeVideoUrl && (
                 <button
                   type="button"
@@ -3248,13 +3510,13 @@ export const InlinePlayer: React.FC<InlinePlayerProps> = ({
                     setResolvedStreamUrl('');
                     setPlaybackError(null);
                   }}
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-medium transition active:scale-95 cursor-pointer text-center flex items-center shadow-lg shadow-emerald-900/30"
+                  className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-xs sm:text-sm font-medium transition active:scale-95 cursor-pointer text-center flex items-center shadow-lg shadow-emerald-900/30"
                 >
                   Play in Web Player
                 </button>
               )}
               {activeVideoUrl && (
-                <a href={activeVideoUrl} target="_blank" rel="noopener noreferrer" className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-lg text-sm font-medium transition active:scale-95 cursor-pointer text-center flex items-center">
+                <a href={activeVideoUrl} target="_blank" rel="noopener noreferrer" className="px-3.5 py-2 bg-white/10 hover:bg-white/20 rounded-lg text-xs sm:text-sm font-medium transition active:scale-95 cursor-pointer text-center flex items-center">
                   Open Externally
                 </a>
               )}

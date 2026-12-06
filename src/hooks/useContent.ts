@@ -13,6 +13,8 @@ import {
   DEFAULT_SCREENS_CATEGORIES
 } from '../services/contentService';
 import { ContentItem } from '../types';
+import { ContentVault } from '../services/contentVault';
+import { MaxPlayAutoSync } from '../services/maxPlayAutoSync';
 
 const loadFromCache = <T>(key: string, defaultValue: T): T => {
   if (typeof window === 'undefined') return defaultValue;
@@ -53,12 +55,16 @@ const initialContentCacheRaw = loadFromCache<ContentItem[]>('maxplay_content_cac
     c.id !== 'animesalt-demon-slayer-infinity-castle' &&
     !c.title?.includes('Infinity Castle (AnimeSalt Engine)')
 );
-const initialContentCache = initialContentCacheRaw.length > 0
-  ? initialContentCacheRaw
-  : SAMPLE_CONTENT_ITEMS.filter((c) => !isContentUnlisted(c));
+const initialVaultSnapshot = ContentVault.getContentSnapshot();
+const initialContentCache =
+  initialVaultSnapshot.length > 0
+    ? initialVaultSnapshot
+    : initialContentCacheRaw.length > 0
+    ? initialContentCacheRaw
+    : SAMPLE_CONTENT_ITEMS.filter((c) => !isContentUnlisted(c));
 
 const initialBannersCacheRaw = loadFromCache<any[]>('maxplay_hero_banners_cache', []);
-const initialBannersCache = initialBannersCacheRaw.length > 0 ? initialBannersCacheRaw : DEFAULT_HERO_BANNERS;
+const initialBannersCache = Array.isArray(initialBannersCacheRaw) ? initialBannersCacheRaw : [];
 
 const initialRowsCacheRaw = loadFromCache<Record<string, any[]>>('maxplay_home_rows_cache', {});
 const initialRowsCache = Object.keys(initialRowsCacheRaw).length > 0 ? initialRowsCacheRaw : DEFAULT_SCREENS_ROWS;
@@ -145,14 +151,16 @@ function ensureGlobalSubscriptions() {
     }
   });
 
-  // 4. Subscribe to Firestore Content (Real items)
+  // 0. Initialize MaxPlay Auto Sync Department (Vault + versioned 2.6.0.x diff sync)
+  MaxPlayAutoSync.start();
+
+  // 4. Subscribe to Content Vault (IndexedDB-backed, 0 live collection onSnapshot!)
   subscribeToContent((items) => {
     contentReceived = true;
     if (items && Array.isArray(items)) {
       const visibleItems = items.filter((c) => !isContentUnlisted(c));
       globalState.contentList = visibleItems;
       globalState.loading = false;
-      saveToCacheAsync('maxplay_content_cache', visibleItems);
     }
     checkAllLoaded();
     notifySubscribers();
@@ -192,6 +200,11 @@ export function useContent() {
 
   const refresh = useCallback(async () => {
     setError(null);
+    try {
+      await MaxPlayAutoSync.syncNow('manual');
+    } catch (e: any) {
+      setError(e?.message || null);
+    }
   }, []);
 
   const contentList = globalState.contentList;

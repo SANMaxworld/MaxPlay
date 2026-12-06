@@ -140,15 +140,9 @@ try {
 
 export const db = firestoreDb;
 
-// Safe non-blocking connection check with graceful offline fallback
+// Startup Firestore read probe removed: ContentVault + persistentLocalCache handle offline/online sync with 0 boot reads
 async function testFirestoreConnection() {
-  try {
-    if (typeof window !== 'undefined' && db) {
-      await getDoc(doc(db, 'settings', 'general')).catch(() => {});
-    }
-  } catch (error: any) {
-    // Non-blocking fallback
-  }
+  // Intentionally no-op to avoid unconditional getDoc('settings/general') on every app start
 }
 
 if (typeof window !== 'undefined') {

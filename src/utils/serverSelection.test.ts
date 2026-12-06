@@ -71,6 +71,18 @@ describe('serverSelection', () => {
       resolveServerWhenMissingOrCorrupt('server5', { server1: false, server2: true, server3: false, server4: false, server5: false }),
       'server2'
     );
+    assert.equal(
+      resolveServerWhenMissingOrCorrupt('server6', { server1: true, server2: true, server3: true, server4: true, server5: true, server6: true, server7: true }),
+      'server6'
+    );
+    assert.equal(
+      resolveServerWhenMissingOrCorrupt('server7', { server1: true, server2: true, server3: true, server4: true, server5: true, server6: false, server7: true }),
+      'server7'
+    );
+    assert.equal(
+      resolveServerWhenMissingOrCorrupt('server1', { server1: false, server2: false, server3: false, server4: false, server5: false, server6: true, server7: true }),
+      'server6'
+    );
   });
 
   it('filters out corrupt quality links and checks multi-audio videoSources cleanly', () => {

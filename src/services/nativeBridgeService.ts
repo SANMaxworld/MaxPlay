@@ -17,6 +17,8 @@ export interface NativeScrapeResult {
   qualityLinks?: Record<string, string>;
   videoSources?: Record<string, Record<string, string>>;
   isDirectVideo?: boolean;
+  kind?: 'hls' | 'dash' | 'mp4';
+  tier?: string;
   provider?: string;
   subServer?: string;
   downloadQualities?: {
@@ -970,6 +972,8 @@ export class NativeBridgeService {
               ? scrapeData.videoSources
               : undefined,
           isDirectVideo: Boolean(scrapeData.isDirectVideo) || isDirectMp4Master,
+          kind: scrapeData.kind || (isDirectMp4Master ? 'mp4' : 'hls'),
+          tier: scrapeData.tier || undefined,
           provider: scrapeData.provider || undefined,
           subServer: scrapeData.subServer || undefined,
           downloadQualities: meta.downloadQualities,

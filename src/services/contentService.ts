@@ -18,6 +18,8 @@ import {
 import { db } from './firebase';
 import { ContentItem, EpisodeItem, CommentItem, CommentReplyItem, SeasonData } from '../types';
 import defaultCatalog from '../data/defaultCatalog.json';
+import { ContentVault, bumpSyncManifest, filterPublicContent, isContentUnlisted as vaultIsContentUnlisted } from './contentVault';
+import { LocalUserVault } from './localUserVault';
 
 export const CONTENT_COLLECTION = 'content';
 export const MESSAGES_COLLECTION = 'messages';
@@ -39,12 +41,11 @@ export const isContentUnlisted = (item: any): boolean => {
   return vis === 'unlisted';
 };
 
-// Fast Cache-First & Offline Engine Helpers
-let memoryContentCache: ContentItem[] | null = null;
-
+// Fast Cache-First & Offline Engine Helpers (backed by MaxPlay Content Vault)
 export const getCachedContentFast = (): ContentItem[] => {
-  if (memoryContentCache && memoryContentCache.length > 0) {
-    return memoryContentCache;
+  const vaultItems = ContentVault.getContentSnapshot();
+  if (vaultItems && vaultItems.length > 0) {
+    return vaultItems;
   }
   if (typeof window !== 'undefined') {
     try {
@@ -52,8 +53,7 @@ export const getCachedContentFast = (): ContentItem[] => {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          memoryContentCache = parsed;
-          return parsed;
+          return filterPublicContent(parsed);
         }
       }
     } catch (_) {}
@@ -72,189 +72,30 @@ export const syncContentToServerCache = async (items: ContentItem[]) => {
   } catch (_) {}
 };
 
-// Listen to all content in real-time
+// Listen to content via MaxPlay Content Vault (IndexedDB + 1-read Delta Sync; 0 live collection onSnapshot!)
 export const subscribeToContent = (callback: (items: ContentItem[]) => void) => {
-  let hasEmitted = false;
-
-  // 1. Immediately supply cached items synchronously so UI renders in <5ms without blank delay or quota wait
-  const localItems = getCachedContentFast();
-  if (localItems && localItems.length > 0) {
-    const publicLocal = localItems.filter(
-      (c) => !isContentUnlisted(c) && c.id !== 'animesalt-demon-slayer-infinity-castle' && !c.title?.includes('Infinity Castle (AnimeSalt Engine)')
-    );
-    if (publicLocal.length > 0) {
-      callback(publicLocal);
-      hasEmitted = true;
-    }
-  }
-
-  // 2. Fetch server cache in background for any updates or full episode data
-  if (typeof window !== 'undefined') {
-    fetch('/server_db_cache.json')
-      .then((res) => res.json())
-      .then((dbData) => {
-        if (dbData && Array.isArray(dbData.content) && dbData.content.length > 0) {
-          const publicServer = dbData.content.filter(
-            (c: any) => !isContentUnlisted(c) && c.id !== 'animesalt-demon-slayer-infinity-castle' && !c.title?.includes('Infinity Castle (AnimeSalt Engine)')
-          );
-          if (publicServer.length > 0) {
-            memoryContentCache = publicServer;
-            try {
-              localStorage.setItem('maxplay_content_cache', JSON.stringify(publicServer));
-            } catch (_) {}
-            callback(publicServer);
-          }
-        }
-      })
-      .catch(() => {});
-  }
-
-  const q = query(collection(db, CONTENT_COLLECTION));
-  return onSnapshot(q, (snapshot) => {
-    if (snapshot.empty) {
-      const fallbackList = getCachedContentFast().filter(
-        (c) => !isContentUnlisted(c) && c.id !== 'animesalt-demon-slayer-infinity-castle' && !c.title?.includes('Infinity Castle (AnimeSalt Engine)')
-      );
-      callback(fallbackList);
-      return;
-    }
-    const list: ContentItem[] = snapshot.docs.map(docSnap => {
-      const data = docSnap.data();
-      const computedEpisodesList = (data.episodesList && data.episodesList.length > 0)
-        ? data.episodesList
-        : (data.seasonsData && data.seasonsData.length > 0 ? data.seasonsData.flatMap((s: any) => s.episodes || []) : null);
-      const isMovieDoc = data.type === 'movie' || data.uploadMode === 'movie';
-      return {
-        ...(data as any),
-        id: docSnap.id,
-        title: data.title || '',
-        type: data.type || 'anime',
-        description: data.description || '',
-        posterUrl: data.posterUrl || '',
-        backdropUrl: data.backdropUrl || '',
-        rating: data.rating || 9.0,
-        year: data.year || 2024,
-        country: data.country || 'Japan',
-        genres: data.genres || ['Action'],
-        mature: data.mature || false,
-        duration: typeof data.duration === 'number' && data.duration > 0 ? data.duration : 1400,
-        seasons: typeof data.seasons === 'number' ? data.seasons : (Array.isArray(data.seasonsData) && data.seasonsData.length > 0 ? data.seasonsData.length : (isMovieDoc ? 0 : 1)),
-        episodes: typeof data.episodes === 'number'
-          ? data.episodes
-          : (Array.isArray(computedEpisodesList) && computedEpisodesList.length > 0 ? computedEpisodesList.length : (isMovieDoc ? 0 : 12)),
-        hasExternalSeasons: data.hasExternalSeasons || false,
-        seasonsData: data.seasonsData || null,
-        episodesList: computedEpisodesList,
-        videoUrl: data.videoUrl || null,
-        secondaryVideoUrl: data.secondaryVideoUrl || data.secondaryServerUrl || data.secondaryUrl || undefined,
-        secondaryServerUrl: data.secondaryServerUrl || data.secondaryVideoUrl || data.secondaryUrl || undefined,
-        tertiaryVideoUrl: data.tertiaryVideoUrl || data.tertiaryServerUrl || data.tertiaryUrl || undefined,
-        tertiaryServerUrl: data.tertiaryServerUrl || data.tertiaryVideoUrl || data.tertiaryUrl || undefined,
-        quaternaryVideoUrl: data.quaternaryVideoUrl || data.quaternaryServerUrl || data.quaternaryUrl || undefined,
-        quaternaryServerUrl: data.quaternaryServerUrl || data.quaternaryVideoUrl || data.quaternaryUrl || undefined,
-        quinaryVideoUrl: data.quinaryVideoUrl || data.quinaryServerUrl || data.quinaryUrl || undefined,
-        quinaryServerUrl: data.quinaryServerUrl || data.quinaryVideoUrl || data.quinaryUrl || undefined,
-        videoLinks: data.videoLinks || null,
-        movieParts: data.movieParts || undefined,
-        uploader: data.uploader || { name: 'MaxPlay Admin', verified: true },
-        trending: data.trending || false,
-        featured: data.featured || false,
-        views: data.views || 0,
-        availableLanguages: data.availableLanguages || (Array.isArray(data.languages) ? data.languages : undefined),
-        audioLanguages: data.audioLanguages || undefined,
-        audioTracks: data.audioTracks || undefined,
-        verifiedDownloadLanguages: data.verifiedDownloadLanguages || data.downloadAudioTracks || undefined,
-        downloadAudioTracks: data.downloadAudioTracks || data.verifiedDownloadLanguages || undefined,
-        videoSources: data.videoSources || undefined,
-        qualityLinks: data.qualityLinks || undefined,
-        secondaryQualityLinks: data.secondaryQualityLinks || data.secondaryServerQualityLinks || undefined,
-        secondaryServerQualityLinks: data.secondaryServerQualityLinks || data.secondaryQualityLinks || undefined,
-        tertiaryQualityLinks: data.tertiaryQualityLinks || data.tertiaryServerQualityLinks || undefined,
-        tertiaryServerQualityLinks: data.tertiaryServerQualityLinks || data.tertiaryQualityLinks || undefined,
-        tertiaryVideoSources: data.tertiaryVideoSources || data.redflixVideoSources || undefined,
-        tertiaryAudioTracks: data.tertiaryAudioTracks || data.redflixAudioTracks || undefined,
-        quaternaryQualityLinks: data.quaternaryQualityLinks || data.quaternaryServerQualityLinks || undefined,
-        quaternaryServerQualityLinks: data.quaternaryServerQualityLinks || data.quaternaryQualityLinks || undefined,
-        downloadQualities: data.downloadQualities || undefined,
-        secondaryDownloadQualities: data.secondaryDownloadQualities || undefined,
-        tertiaryDownloadQualities: data.tertiaryDownloadQualities || data.redflixDownloadQualities || undefined,
-        quaternaryDownloadQualities: data.quaternaryDownloadQualities || undefined,
-        isSmartHls: data.isSmartHls || undefined,
-        isAnimeSalt: data.isAnimeSalt || undefined,
-        isAnimeWorld: data.isAnimeWorld || undefined,
-        animeWorldUrl: data.animeWorldUrl || undefined,
-        animeWorldQualityLinks: data.animeWorldQualityLinks || undefined,
-        animeWorldAudioTracks: data.animeWorldAudioTracks || undefined,
-        isRedFlix: data.isRedFlix || undefined,
-        redflixUrl: data.redflixUrl || undefined,
-        redflixBaseDomain: data.redflixBaseDomain || undefined,
-        redflixSubServer: data.redflixSubServer || undefined,
-        redflixQualityLinks: data.redflixQualityLinks || undefined,
-        redflixVideoSources: data.redflixVideoSources || data.tertiaryVideoSources || undefined,
-        redflixAudioTracks: data.redflixAudioTracks || undefined,
-        redflixDownloadQualities: data.redflixDownloadQualities || undefined,
-        isToonix: data.isToonix || undefined,
-        toonixUrl: data.toonixUrl || undefined,
-        toonixBaseDomain: data.toonixBaseDomain || undefined,
-        toonixTier: data.toonixTier || undefined,
-        toonixQualityLinks: data.toonixQualityLinks || undefined,
-        toonixAudioTracks: data.toonixAudioTracks || undefined,
-        toonixDownloadQualities: data.toonixDownloadQualities || undefined,
-        isGhostFlix: data.isGhostFlix || undefined,
-        ghostflixUrl: data.ghostflixUrl || undefined,
-        ghostflixBaseDomain: data.ghostflixBaseDomain || undefined,
-        ghostflixSubServer: data.ghostflixSubServer || undefined,
-        ghostflixQualityLinks: data.ghostflixQualityLinks || undefined,
-        ghostflixAudioTracks: data.ghostflixAudioTracks || undefined,
-        ghostflixDownloadQualities: data.ghostflixDownloadQualities || undefined,
-        ghostflixVideoSources: data.ghostflixVideoSources || undefined,
-        quinaryQualityLinks: data.quinaryQualityLinks || data.quinaryServerQualityLinks || undefined,
-        quinaryVideoSources: data.quinaryVideoSources || data.ghostflixVideoSources || undefined,
-        quinaryAudioTracks: data.quinaryAudioTracks || data.ghostflixAudioTracks || undefined,
-        quinaryDownloadQualities: data.quinaryDownloadQualities || data.ghostflixDownloadQualities || undefined,
-        skipMarkers: data.skipMarkers || undefined,
-        chunks: data.chunks || undefined,
-        language: data.language || undefined,
-        languages: Array.isArray(data.languages) && data.languages.length > 0
-          ? data.languages
-          : (Array.isArray(data.availableLanguages) && data.availableLanguages.length > 0
-              ? data.availableLanguages
-              : (Array.isArray(data.audioLanguages) && data.audioLanguages.length > 0
-                  ? data.audioLanguages
-                  : (data.language ? [data.language] : []))),
-        createdAt: data.createdAt || new Date().toISOString(),
-        homeRows: data.homeRows || [],
-        searchHotSection: data.searchHotSection || null,
-        searchHotPosition: data.searchHotPosition || 0
-      } as ContentItem;
-    });
-
-    const publicList = list.filter(
-      (c) => !isContentUnlisted(c) && c.id !== 'animesalt-demon-slayer-infinity-castle' && !c.title?.includes('Infinity Castle (AnimeSalt Engine)')
-    );
-
-    memoryContentCache = publicList;
-    try {
-      localStorage.setItem('maxplay_content_cache', JSON.stringify(publicList));
-    } catch (_) {}
-    syncContentToServerCache(publicList);
-
-    callback(publicList);
-  }, (err) => {
-    console.warn('[ContentService] Firestore subscription warning (quota or offline), serving cached items:', err?.message || err);
-    const fallbackList = getCachedContentFast().filter(
-      (c) => !isContentUnlisted(c) && c.id !== 'animesalt-demon-slayer-infinity-castle' && !c.title?.includes('Infinity Castle (AnimeSalt Engine)')
-    );
-    callback(fallbackList);
+  ContentVault.initialize().catch(() => {});
+  return ContentVault.subscribeContent((items) => {
+    callback(items && items.length > 0 ? items : SAMPLE_CONTENT_ITEMS);
   });
 };
 
-// Fetch External Partitioned Seasons if present
+// Fetch External Partitioned Seasons (IndexedDB-cached with updatedAt invalidation -> max 1 getDoc on miss)
 export const fetchExternalSeasons = async (contentId: string): Promise<SeasonData[] | null> => {
+  const vaultRaw = ContentVault.getRawContentById(contentId);
+  const expectedUpdatedAt = vaultRaw ? (vaultRaw as any).updatedAt : undefined;
+
+  const cachedSeasons = await ContentVault.getCachedSeasons(contentId, expectedUpdatedAt).catch(() => null);
+  if (cachedSeasons && cachedSeasons.length > 0) {
+    return cachedSeasons;
+  }
+
   try {
     const snap = await getDoc(doc(db, 'content_seasons', contentId));
     if (snap.exists() && snap.data()?.seasonsData) {
-      return snap.data().seasonsData as SeasonData[];
+      const seasonsData = snap.data().seasonsData as SeasonData[];
+      ContentVault.saveCachedSeasons(contentId, seasonsData, expectedUpdatedAt).catch(() => {});
+      return seasonsData;
     }
   } catch (err) {
     console.warn('[ContentService] Error fetching external seasons:', err);
@@ -263,7 +104,9 @@ export const fetchExternalSeasons = async (contentId: string): Promise<SeasonDat
     try {
       const res = await fetch('/one_piece_seasons.json');
       if (res.ok) {
-        return (await res.json()) as SeasonData[];
+        const seasonsData = (await res.json()) as SeasonData[];
+        ContentVault.saveCachedSeasons(contentId, seasonsData, expectedUpdatedAt).catch(() => {});
+        return seasonsData;
       }
     } catch (_) {}
   }
@@ -275,6 +118,7 @@ export const fetchExternalSeasons = async (contentId: string): Promise<SeasonDat
         const dbData = await res.json();
         const match = (dbData.content || []).find((c: any) => c.id === contentId);
         if (match && match.seasonsData && match.seasonsData.length > 0) {
+          ContentVault.saveCachedSeasons(contentId, match.seasonsData as SeasonData[], expectedUpdatedAt).catch(() => {});
           return match.seasonsData as SeasonData[];
         }
       }
@@ -283,17 +127,18 @@ export const fetchExternalSeasons = async (contentId: string): Promise<SeasonDat
   return null;
 };
 
-// Fetch Content Detail by ID
+// Fetch Content Detail by ID (Vault-first -> 0 Firestore reads if cached)
 export const fetchContentById = async (id: string): Promise<ContentItem | null> => {
   if (id === 'animesalt-demon-slayer-infinity-castle') {
     return null;
   }
 
-  // 1. Check local cache first (saves 100% of Firestore reads!)
-  const localList = getCachedContentFast();
-  let cachedMatch = localList.find((c) => c.id === id);
+  await ContentVault.initialize().catch(() => {});
+
+  // 1. Check ContentVault raw store first (saves 100% of Firestore reads!)
+  let cachedMatch = ContentVault.getRawContentById(id) || getCachedContentFast().find((c) => c.id === id);
   if (cachedMatch) {
-    if (isContentUnlisted(cachedMatch)) return null;
+    if (vaultIsContentUnlisted(cachedMatch) || isContentUnlisted(cachedMatch)) return null;
     if (cachedMatch.type !== 'movie' && (!cachedMatch.seasonsData || !cachedMatch.seasonsData[0]?.episodes)) {
       try {
         const extSeasons = await fetchExternalSeasons(id);
@@ -303,13 +148,14 @@ export const fetchContentById = async (id: string): Promise<ContentItem | null> 
             seasonsData: extSeasons,
             episodesList: extSeasons.flatMap((s: any) => s.episodes || [])
           };
+          ContentVault.upsertLocalContent(cachedMatch).catch(() => {});
         }
       } catch (_) {}
     }
     return cachedMatch;
   }
 
-  // 2. Try Firestore getDoc
+  // 2. Fallback: Fetch single doc from Firestore if not in Vault yet, then save to Vault
   try {
     const docSnap = await getDoc(doc(db, CONTENT_COLLECTION, id));
     if (docSnap.exists()) {
@@ -328,12 +174,14 @@ export const fetchContentById = async (id: string): Promise<ContentItem | null> 
         ? data.episodesList
         : (seasonsData && seasonsData.length > 0 ? seasonsData.flatMap((s: any) => s.episodes || []) : null);
 
-      return {
+      const hydrated = {
         id: docSnap.id,
         ...data,
         seasonsData,
         episodesList
       } as ContentItem;
+      ContentVault.upsertLocalContent(hydrated).catch(() => {});
+      return hydrated;
     }
   } catch (err) {
     console.warn('[ContentService] Fetch content by ID warning (quota or offline):', err);
@@ -390,9 +238,13 @@ export const subscribeToEpisodes = (contentId: string, callback: (episodes: Epis
   });
 };
 
-// Subscribe to Comments subcollection
+// Subscribe to Comments subcollection (bounded to latest 40 comments)
 export const subscribeToComments = (contentId: string, callback: (comments: CommentItem[]) => void) => {
-  const commentsRef = collection(db, `${CONTENT_COLLECTION}/${contentId}/comments`);
+  const commentsRef = query(
+    collection(db, `${CONTENT_COLLECTION}/${contentId}/comments`),
+    orderBy('createdAt', 'desc'),
+    limit(40)
+  );
   return onSnapshot(commentsRef, (snapshot) => {
     if (!snapshot.empty) {
       const comments: CommentItem[] = snapshot.docs.map(docSnap => ({
@@ -420,6 +272,7 @@ export const subscribeToComments = (contentId: string, callback: (comments: Comm
 export const addCommentToContent = async (contentId: string, user: { uid: string; displayName: string; photoURL?: string }, text: string) => {
   try {
     const commentsRef = collection(db, `${CONTENT_COLLECTION}/${contentId}/comments`);
+    const now = new Date().toISOString();
     const docRef = await addDoc(commentsRef, {
       contentId,
       userId: user.uid,
@@ -430,8 +283,14 @@ export const addCommentToContent = async (contentId: string, user: { uid: string
       likes: 0,
       likedBy: [],
       replies: [],
-      createdAt: new Date().toISOString()
+      createdAt: now
     });
+    LocalUserVault.recordCommentActivity(user.uid, {
+      contentId,
+      commentId: docRef.id,
+      kind: 'comment',
+      updatedAt: now
+    }).catch(() => {});
     return docRef.id;
   } catch (err) {
     console.error('Error adding comment:', err);
@@ -450,6 +309,7 @@ export const addReplyToComment = async (
   try {
     const commentRef = doc(db, `${CONTENT_COLLECTION}/${contentId}/comments`, commentId);
     const commentSnap = await getDoc(commentRef);
+    const now = new Date().toISOString();
     const newReply = {
       id: `reply-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
       commentId,
@@ -461,7 +321,7 @@ export const addReplyToComment = async (
       time: 'Just now',
       likes: 0,
       likedBy: [],
-      createdAt: new Date().toISOString()
+      createdAt: now
     };
 
     if (commentSnap.exists()) {
@@ -470,6 +330,13 @@ export const addReplyToComment = async (
       await updateDoc(commentRef, {
         replies: [...existingReplies, newReply]
       });
+      LocalUserVault.recordCommentActivity(user.uid, {
+        contentId,
+        commentId,
+        replyId: newReply.id,
+        kind: 'reply',
+        updatedAt: now
+      }).catch(() => {});
     }
     return newReply;
   } catch (err) {
@@ -493,6 +360,16 @@ export const toggleCommentLike = async (contentId: string, commentId: string, us
         likes: newLikes,
         likedBy: newLikedBy
       });
+      if (hasLiked) {
+        LocalUserVault.removeCommentActivityRef(userId, contentId, commentId, undefined, 'liked_comment').catch(() => {});
+      } else {
+        LocalUserVault.recordCommentActivity(userId, {
+          contentId,
+          commentId,
+          kind: 'liked_comment',
+          updatedAt: new Date().toISOString()
+        }).catch(() => {});
+      }
       return { likes: newLikes, isLiked: !hasLiked };
     }
   } catch (err) {
@@ -508,10 +385,12 @@ export const toggleReplyLike = async (contentId: string, commentId: string, repl
     const snap = await getDoc(commentRef);
     if (snap.exists()) {
       const data = snap.data();
+      let nowLiked = false;
       const replies = (data.replies || []).map((r: any) => {
         if (r.id === replyId) {
           const likedBy: string[] = r.likedBy || [];
           const hasLiked = likedBy.includes(userId);
+          nowLiked = !hasLiked;
           const newLikedBy = hasLiked ? likedBy.filter((id: string) => id !== userId) : [...likedBy, userId];
           const newLikes = hasLiked ? Math.max(0, (r.likes || 1) - 1) : (r.likes || 0) + 1;
           return { ...r, likes: newLikes, likedBy: newLikedBy };
@@ -519,6 +398,17 @@ export const toggleReplyLike = async (contentId: string, commentId: string, repl
         return r;
       });
       await updateDoc(commentRef, { replies });
+      if (nowLiked) {
+        LocalUserVault.recordCommentActivity(userId, {
+          contentId,
+          commentId,
+          replyId,
+          kind: 'liked_reply',
+          updatedAt: new Date().toISOString()
+        }).catch(() => {});
+      } else {
+        LocalUserVault.removeCommentActivityRef(userId, contentId, commentId, replyId, 'liked_reply').catch(() => {});
+      }
     }
   } catch (err) {
     console.error('Error toggling reply like:', err);
@@ -602,198 +492,48 @@ export const updateReportStatus = async (reportId: string, status: 'resolved' | 
   }
 };
 
-// Subscribe to User MyList
+// Subscribe to User MyList (100% Local Phone Storage via LocalUserVault - 0 Firestore reads/writes)
 export const subscribeToMyList = (userId: string, callback: (itemIds: string[]) => void) => {
-  const ref = collection(db, `myList/${userId}/items`);
-  return onSnapshot(ref, (snapshot) => {
-    const ids = snapshot.docs.map(docSnap => docSnap.id);
-    callback(ids);
-  }, (err) => console.warn('MyList listener warning:', err));
+  return LocalUserVault.subscribeMyList(userId, callback);
 };
 
-// Toggle MyList Item
+// Toggle MyList Item (100% Local Phone Storage via LocalUserVault - 0 Firestore reads/writes)
 export const toggleMyListItem = async (userId: string, contentId: string, isCurrentlyAdded: boolean) => {
-  try {
-    const docRef = doc(db, `myList/${userId}/items`, contentId);
-    if (isCurrentlyAdded) {
-      await deleteDoc(docRef);
-    } else {
-      await setDoc(docRef, {
-        contentId,
-        addedAt: new Date().toISOString()
-      });
-    }
-  } catch (err) {
-    console.error('Toggle MyList error:', err);
-  }
+  await LocalUserVault.toggleMyListItem(userId, contentId, isCurrentlyAdded);
 };
 
+// Subscribe to User Watch History (100% Local Phone Storage via LocalUserVault - 0 Firestore reads/writes)
 export const subscribeToWatchHistory = (userId: string, callback: (items: any[]) => void) => {
-  const ref = collection(db, `watchHistory/${userId}/items`);
-  const q = query(ref, orderBy('watchedAt', 'desc'));
-  return onSnapshot(q, (snapshot) => {
-    const items = snapshot.docs.map(docSnap => docSnap.data());
-    callback(items);
-  }, (err) => {
-    console.warn('Watch history listener warning:', err);
-    callback([]);
-  });
+  return LocalUserVault.subscribeWatchHistory(userId, callback);
 };
 
-// Subscribe to User Watch Progress (Ultra-Resilient Dual Firestore + Master Index)
+export const deleteWatchHistoryItem = async (userId: string, contentId: string) => {
+  await LocalUserVault.deleteWatchHistoryItem(userId, contentId);
+};
+
+export const clearWatchHistory = async (userId: string) => {
+  await LocalUserVault.clearWatchHistory(userId);
+};
+
+// Get User Watch Progress (100% Local Phone Storage via LocalUserVault - 0 Firestore reads)
 export const getUserProgress = async (userId: string, contentId: string) => {
-  try {
-    let progressData: any = null;
-
-    // 1. Parallel Firestore lookup: userProgress AND watchHistory simultaneously!
-    let upData: any = null;
-    let whData: any = null;
-
-    const [upResult, whResult] = await Promise.allSettled([
-      getDoc(doc(db, `userProgress/${userId}/progress`, contentId)),
-      getDoc(doc(db, `watchHistory/${userId}/items`, contentId))
-    ]);
-
-    if (upResult.status === 'fulfilled' && upResult.value.exists()) {
-      upData = upResult.value.data();
-    }
-    if (whResult.status === 'fulfilled' && whResult.value.exists()) {
-      whData = whResult.value.data();
-      // Normalize watchHistory fields if needed
-      if (whData.episodeIndex === undefined && whData.currentEpisode !== undefined) {
-        whData.episodeIndex = Math.max(0, Number(whData.currentEpisode) - 1);
-      }
-    }
-
-    // Merge smart: if both exist, compare episodeIndex and timestamps
-    if (upData && whData) {
-      const upEp = upData.episodeIndex ?? 0;
-      const whEp = whData.episodeIndex ?? 0;
-
-      if (whEp > upEp) {
-        // watchHistory has reached a higher episode (e.g. Episode 27 vs Episode 1)
-        progressData = { ...upData, ...whData };
-      } else if (upEp > whEp) {
-        // userProgress has reached a higher episode
-        progressData = { ...whData, ...upData };
-      } else {
-        // Same episode, choose the one with more recent timestamp
-        const upTime = new Date(upData.lastWatchedAt || 0).getTime();
-        const whTime = new Date(whData.watchedAt || whData.lastWatchedAt || 0).getTime();
-        if (whTime > upTime) {
-          progressData = { ...upData, ...whData };
-        } else {
-          progressData = { ...whData, ...upData };
-        }
-      }
-    } else {
-      progressData = upData || whData;
-    }
-
-    // 2. Also inspect Local Master Series Index & watchHistory array in localStorage
-    try {
-      const seriesKey = `maxplay_series_progress_${userId}_${contentId}`;
-      const raw = localStorage.getItem(seriesKey) || localStorage.getItem(`maxplay_series_progress_${contentId}`);
-      if (raw) {
-        const localParsed = JSON.parse(raw);
-        if (localParsed) {
-          if (!progressData) {
-            progressData = localParsed;
-          } else {
-            const localEp = localParsed.episodeIndex ?? 0;
-            const curEp = progressData.episodeIndex ?? 0;
-            if (localEp > curEp) {
-              progressData = { ...progressData, ...localParsed };
-            }
-          }
-        }
-      }
-      // Also check maxplay_watch_history in localStorage
-      const historyRaw = localStorage.getItem('maxplay_watch_history');
-      if (historyRaw) {
-        const list = JSON.parse(historyRaw);
-        if (Array.isArray(list)) {
-          const match = list.find((h: any) => h.contentId === contentId || h.id === contentId);
-          if (match) {
-            const mEp = match.episodeIndex ?? (match.episodeNum ? match.episodeNum - 1 : 0);
-            const curEp = progressData?.episodeIndex ?? 0;
-            if (!progressData || mEp > curEp) {
-              progressData = { ...(progressData || {}), ...match, episodeIndex: mEp };
-            }
-          }
-        }
-      }
-    } catch {
-      // ignore
-    }
-
-    return progressData;
-  } catch (err) {
-    console.warn('Get user progress error:', err);
-    return null;
-  }
+  return LocalUserVault.getUserProgress(userId, contentId);
 };
 
+// Save User Watch Progress (100% Local Phone Storage via LocalUserVault - 0 Firestore writes)
 export const saveUserProgress = async (userId: string, contentId: string, progressData: any) => {
-  try {
-    const timestamp = new Date().toISOString();
-
-    // 1. Always update Local Master Series Index
-    try {
-      const seriesKey = `maxplay_series_progress_${userId}_${contentId}`;
-      const payloadWithTime = {
-        ...progressData,
-        lastWatchedAt: timestamp
-      };
-      localStorage.setItem(seriesKey, JSON.stringify(payloadWithTime));
-      localStorage.setItem(`maxplay_series_progress_${contentId}`, JSON.stringify(payloadWithTime));
-    } catch {
-      // ignore
-    }
-
-    // 2. Persist to Firestore userProgress
-    const ref = doc(db, `userProgress/${userId}/progress`, contentId);
-    await setDoc(ref, {
-      contentId,
-      ...progressData,
-      lastWatchedAt: timestamp
-    }, { merge: true });
-
-    // 3. Also record in Watch History with rich playback state
-    const historyRef = doc(db, `watchHistory/${userId}/items`, contentId);
-    await setDoc(historyRef, {
-      contentId,
-      title: progressData.title || 'Untitled',
-      thumbnailUrl: progressData.thumbnailUrl || '',
-      watchedSeconds: progressData.currentTime || progressData.watchedSeconds || 0,
-      currentTime: progressData.currentTime || progressData.watchedSeconds || 0,
-      duration: progressData.duration || 0,
-      percentWatched: progressData.percentWatched || 0,
-      seasonIndex: progressData.seasonIndex ?? 0,
-      episodeIndex: progressData.episodeIndex ?? 0,
-      partIndex: progressData.partIndex ?? 0,
-      currentEpisode: (progressData.episodeIndex !== undefined ? progressData.episodeIndex + 1 : progressData.currentEpisode) || 1,
-      totalEpisodes: progressData.totalEpisodes || 1,
-      activeLanguage: progressData.activeLanguage || '',
-      activeQuality: progressData.activeQuality || '',
-      partKey: progressData.partKey || '',
-      partProgressMap: progressData.partProgressMap || {},
-      type: progressData.type || 'anime',
-      watchedAt: timestamp
-    }, { merge: true });
-  } catch (err) {
-    console.error('Save user progress error:', err);
-  }
+  return LocalUserVault.saveUserProgress(userId, contentId, progressData);
 };
 
-// Subscribe to Messages / Announcements
+// Subscribe to Messages / Announcements via ContentVault (0 live onSnapshot listeners)
 export const subscribeToAnnouncements = (userId: string | undefined, callback: (msgs: any[]) => void) => {
-  const ref = collection(db, MESSAGES_COLLECTION);
-  return onSnapshot(ref, (snapshot) => {
-    const msgs = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as any));
-    const filteredMsgs = msgs.filter(m => !m.targetUserId || m.targetUserId === 'all' || m.targetUserId === userId);
+  return ContentVault.subscribeConfig<any[]>('messages', [], (msgs) => {
+    const safeList = Array.isArray(msgs) ? msgs : [];
+    const filteredMsgs = safeList.filter(
+      (m) => !m?.targetUserId || m.targetUserId === 'all' || m.targetUserId === userId
+    );
     callback(filteredMsgs);
-  }, (err) => console.warn('Messages listener warning:', err));
+  });
 };
 
 // HERO BANNERS (Realtime Firestore)
@@ -853,61 +593,16 @@ export const DEFAULT_HERO_BANNERS = ((defaultCatalog as any)?.heroBanners && (de
 ];
 
 export const subscribeToHeroBanners = (callback: (banners: any[]) => void) => {
-  // 1. Immediately provide cached or default banners
-  if (typeof window !== 'undefined') {
-    try {
-      const saved = localStorage.getItem('maxplay_hero_banners_cache');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          callback(parsed);
-        } else {
-          callback(DEFAULT_HERO_BANNERS);
-        }
-      } else {
-        callback(DEFAULT_HERO_BANNERS);
-      }
-    } catch (_) {
-      callback(DEFAULT_HERO_BANNERS);
-    }
-  }
-
-  const ref = collection(db, HERO_BANNERS_COLLECTION);
-  return onSnapshot(ref, (snapshot) => {
-    if (snapshot.empty) {
-      callback(DEFAULT_HERO_BANNERS);
-      return;
-    }
-
-    const banners = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-    const validBanners = banners.filter(
+  return ContentVault.subscribeConfig<any[]>('heroBanners', [], (banners) => {
+    const safeBanners = Array.isArray(banners) ? banners : [];
+    const validBanners = safeBanners.filter(
       (b: any) =>
         b &&
         (b.title || b.imageUrl || b.backdropUrl || b.contentId) &&
         b.id !== 'animesalt-demon-slayer-infinity-castle' &&
         !b.title?.includes('Infinity Castle (AnimeSalt Engine)')
     );
-    
-    if (validBanners.length > 0) {
-      try {
-        localStorage.setItem('maxplay_hero_banners_cache', JSON.stringify(validBanners));
-      } catch (_) {}
-      callback(validBanners);
-    } else {
-      callback(DEFAULT_HERO_BANNERS);
-    }
-  }, (err) => {
-    console.warn('[ContentService] Hero banners listener error (quota or network), serving defaults:', err?.message || err);
-    try {
-      const saved = localStorage.getItem('maxplay_hero_banners_cache');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return callback(parsed);
-        }
-      }
-    } catch (_) {}
-    callback(DEFAULT_HERO_BANNERS);
+    callback(validBanners);
   });
 };
 
@@ -926,6 +621,7 @@ export const saveHeroBanner = async (banner: any) => {
       updatedAt: new Date().toISOString()
     };
     await setDoc(doc(db, HERO_BANNERS_COLLECTION, bannerId), cleanData, { merge: true });
+    await bumpSyncManifest({ bumpFields: ['bannersVersion'] });
   } catch (err) {
     console.error('Save hero banner error:', err);
   }
@@ -934,6 +630,7 @@ export const saveHeroBanner = async (banner: any) => {
 export const deleteHeroBanner = async (bannerId: string) => {
   try {
     await deleteDoc(doc(db, HERO_BANNERS_COLLECTION, bannerId));
+    await bumpSyncManifest({ bumpFields: ['bannersVersion'] });
   } catch (err) {
     console.error('Delete hero banner error:', err);
   }
@@ -943,22 +640,17 @@ export const deleteHeroBanner = async (bannerId: string) => {
 export const SETTINGS_COLLECTION = 'settings';
 
 export const subscribeToSearchSettings = (callback: (data: { everyoneSearching: string[]; popularSearches: string[] }) => void) => {
-  const ref = doc(db, SETTINGS_COLLECTION, 'search');
-  return onSnapshot(ref, (snap) => {
-    if (snap.exists()) {
-      callback(snap.data() as any);
-    } else {
-      callback({
-        everyoneSearching: [],
-        popularSearches: []
-      });
-    }
-  }, (err) => console.warn('Search settings listener error:', err));
+  return ContentVault.subscribeConfig<{ everyoneSearching: string[]; popularSearches: string[] }>(
+    'search',
+    { everyoneSearching: [], popularSearches: [] },
+    callback
+  );
 };
 
 export const saveSearchSettings = async (data: { everyoneSearching: string[]; popularSearches: string[] }) => {
   try {
     await setDoc(doc(db, SETTINGS_COLLECTION, 'search'), data, { merge: true });
+    await bumpSyncManifest({ bumpFields: ['searchVersion'] });
   } catch (err) {
     console.error('Save search settings error:', err);
   }
@@ -1015,6 +707,8 @@ export const saveContentWithEpisodes = async (contentItem: ContentItem, episodeL
         }, { merge: true });
       }
     }
+    await ContentVault.upsertLocalContent(docData as ContentItem).catch(() => {});
+    await bumpSyncManifest({ bumpContent: { id: contentId, op: 'upsert', stamp: docData.updatedAt } });
     return contentId;
   } catch (err) {
     console.error('Save content with episodes error:', err);
@@ -1026,6 +720,8 @@ export const saveContentWithEpisodes = async (contentItem: ContentItem, episodeL
 export const deleteContentItem = async (contentId: string) => {
   try {
     await deleteDoc(doc(db, CONTENT_COLLECTION, contentId));
+    await ContentVault.removeLocalContent(contentId).catch(() => {});
+    await bumpSyncManifest({ bumpContent: { id: contentId, op: 'delete' } });
   } catch (err) {
     console.error('Delete content item error:', err);
     throw err;
@@ -1047,6 +743,7 @@ export const deleteCommentFromContent = async (contentId: string, commentId: str
       // Allow delete if userId matches or demo session
       if (data.userId === userId || !data.userId || data.userId.startsWith('user-') || userId.startsWith('user-')) {
         await deleteDoc(commentRef);
+        LocalUserVault.removeCommentActivityRef(userId, contentId, commentId).catch(() => {});
         return true;
       }
     }
@@ -1073,6 +770,7 @@ export const deleteReplyFromComment = async (contentId: string, commentId: strin
         return true;
       });
       await updateDoc(commentRef, { replies: updatedReplies });
+      LocalUserVault.removeCommentActivityRef(userId, contentId, commentId, replyId, 'reply').catch(() => {});
       return true;
     }
     return false;
@@ -1133,99 +831,150 @@ export const getUserAllCommentsAndActivity = async (
   });
 
   try {
-    // Try collection group query first
-    const commentsQuery = query(collectionGroup(db, 'comments'));
-    const snapshot = await getDocs(commentsQuery);
-    
-    if (!snapshot.empty) {
-      snapshot.docs.forEach((docSnap) => {
+    // Bounded user-scoped query (eliminates unfiltered collectionGroup full-database scan!)
+    const seenDocKeys = new Set<string>();
+    const docSnaps: { id: string; contentId: string; data: CommentItem }[] = [];
+
+    try {
+      const myCommentsQuery = query(
+        collectionGroup(db, 'comments'),
+        where('userId', '==', userId),
+        limit(50)
+      );
+      const mySnap = await getDocs(myCommentsQuery);
+      mySnap.docs.forEach((docSnap) => {
         const data = docSnap.data() as CommentItem;
-        const commentId = docSnap.id;
         const contentId = data.contentId || docSnap.ref.parent.parent?.id || '';
-        const content = contentMap.get(contentId);
-
-        const commentObj: CommentItem = {
-          ...data,
-          id: commentId,
-          contentId,
-        };
-
-        // 1. My Comments
-        if (data.userId === userId) {
-          result.myComments.push({
-            comment: commentObj,
-            content,
-          });
-        }
-
-        // 2. My Replies
-        if (data.replies && Array.isArray(data.replies)) {
-          data.replies.forEach((reply: CommentReplyItem) => {
-            if (reply.userId === userId) {
-              result.myReplies.push({
-                reply: {
-                  ...reply,
-                  contentId,
-                  commentId,
-                },
-                parentCommentId: commentId,
-                parentUsername: data.username,
-                parentText: data.text,
-                content,
-              });
-            }
-          });
-        }
-
-        // 3. My Likes (Comments I liked)
-        const likedBy = data.likedBy || [];
-        if (likedBy.includes(userId)) {
-          result.myLikes.push({
-            item: {
-              id: commentId,
-              text: data.text,
-              username: data.username,
-              avatarUrl: data.avatarUrl,
-              likes: data.likes || 0,
-              time: data.time || 'Recently',
-              createdAt: data.createdAt,
-            },
-            type: 'comment',
-            contentId,
-            commentId,
-            content,
-          });
-        }
-
-        // My Likes (Replies I liked)
-        if (data.replies && Array.isArray(data.replies)) {
-          data.replies.forEach((reply: CommentReplyItem) => {
-            const rLikedBy = reply.likedBy || [];
-            if (rLikedBy.includes(userId)) {
-              result.myLikes.push({
-                item: {
-                  id: reply.id,
-                  text: reply.text,
-                  username: reply.username,
-                  avatarUrl: reply.avatarUrl,
-                  likes: reply.likes || 0,
-                  time: reply.time || 'Recently',
-                  createdAt: reply.createdAt,
-                  replyToUsername: reply.replyToUsername,
-                },
-                type: 'reply',
-                contentId,
-                commentId,
-                replyId: reply.id,
-                content,
-              });
-            }
-          });
+        const key = `${contentId}::${docSnap.id}`;
+        if (!seenDocKeys.has(key)) {
+          seenDocKeys.add(key);
+          docSnaps.push({ id: docSnap.id, contentId, data });
         }
       });
+    } catch (qErr) {
+      console.warn('[ContentService] Filtered user comments query warning:', qErr);
     }
+
+    // Also inspect LocalUserVault comment activity refs (replies & likes tracked locally on phone)
+    try {
+      const localRefs = await LocalUserVault.getCommentActivityRefs(userId);
+      const uniqueTargets = new Map<string, { contentId: string; commentId: string }>();
+      for (const r of localRefs) {
+        if (!r.contentId || !r.commentId) continue;
+        const key = `${r.contentId}::${r.commentId}`;
+        if (!seenDocKeys.has(key) && !uniqueTargets.has(key)) {
+          uniqueTargets.set(key, { contentId: r.contentId, commentId: r.commentId });
+        }
+        if (uniqueTargets.size >= 25) break;
+      }
+
+      if (uniqueTargets.size > 0) {
+        const fetched = await Promise.allSettled(
+          Array.from(uniqueTargets.values()).map((t) =>
+            getDoc(doc(db, `${CONTENT_COLLECTION}/${t.contentId}/comments`, t.commentId))
+          )
+        );
+        fetched.forEach((res) => {
+          if (res.status === 'fulfilled' && res.value.exists()) {
+            const snap = res.value;
+            const data = snap.data() as CommentItem;
+            const contentId = data.contentId || snap.ref.parent.parent?.id || '';
+            const key = `${contentId}::${snap.id}`;
+            if (!seenDocKeys.has(key)) {
+              seenDocKeys.add(key);
+              docSnaps.push({ id: snap.id, contentId, data });
+            }
+          }
+        });
+      }
+    } catch (refErr) {
+      console.warn('[ContentService] Local comment activity fetch warning:', refErr);
+    }
+
+    docSnaps.forEach(({ id: commentId, contentId, data }) => {
+      const content = contentMap.get(contentId);
+
+      const commentObj: CommentItem = {
+        ...data,
+        id: commentId,
+        contentId,
+      };
+
+      // 1. My Comments
+      if (data.userId === userId) {
+        result.myComments.push({
+          comment: commentObj,
+          content,
+        });
+      }
+
+      // 2. My Replies
+      if (data.replies && Array.isArray(data.replies)) {
+        data.replies.forEach((reply: CommentReplyItem) => {
+          if (reply.userId === userId) {
+            result.myReplies.push({
+              reply: {
+                ...reply,
+                contentId,
+                commentId,
+              },
+              parentCommentId: commentId,
+              parentUsername: data.username,
+              parentText: data.text,
+              content,
+            });
+          }
+        });
+      }
+
+      // 3. My Likes (Comments I liked)
+      const likedBy = data.likedBy || [];
+      if (likedBy.includes(userId)) {
+        result.myLikes.push({
+          item: {
+            id: commentId,
+            text: data.text,
+            username: data.username,
+            avatarUrl: data.avatarUrl,
+            likes: data.likes || 0,
+            time: data.time || 'Recently',
+            createdAt: data.createdAt,
+          },
+          type: 'comment',
+          contentId,
+          commentId,
+          content,
+        });
+      }
+
+      // My Likes (Replies I liked)
+      if (data.replies && Array.isArray(data.replies)) {
+        data.replies.forEach((reply: CommentReplyItem) => {
+          const rLikedBy = reply.likedBy || [];
+          if (rLikedBy.includes(userId)) {
+            result.myLikes.push({
+              item: {
+                id: reply.id,
+                text: reply.text,
+                username: reply.username,
+                avatarUrl: reply.avatarUrl,
+                likes: reply.likes || 0,
+                time: reply.time || 'Recently',
+                createdAt: reply.createdAt,
+                replyToUsername: reply.replyToUsername,
+              },
+              type: 'reply',
+              contentId,
+              commentId,
+              replyId: reply.id,
+              content,
+            });
+          }
+        });
+      }
+    });
   } catch (err) {
-    console.warn('CollectionGroup query fallback warning:', err);
+    console.warn('Bounded comments activity warning:', err);
   }
 
   // Sort all sections by date descending
@@ -1250,10 +999,10 @@ export const getUserAllCommentsAndActivity = async (
   return result;
 };
 
-// Get User Comments (Simple list)
+// Get User Comments (Simple bounded list)
 export const getUserComments = async (userId: string) => {
   try {
-    const commentsQuery = query(collectionGroup(db, 'comments'), where('userId', '==', userId));
+    const commentsQuery = query(collectionGroup(db, 'comments'), where('userId', '==', userId), limit(50));
     const snapshot = await getDocs(commentsQuery);
     const docs = snapshot.docs.map(doc => ({
       id: doc.id,
@@ -1278,43 +1027,10 @@ export const DEFAULT_CATEGORIES = ((defaultCatalog as any)?.categories && (defau
 ];
 
 export const subscribeToCategories = (callback: (data: any[]) => void) => {
-  if (typeof window !== 'undefined') {
-    try {
-      const saved = localStorage.getItem('maxplay_categories_cache');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) callback(parsed);
-        else callback(DEFAULT_CATEGORIES);
-      } else {
-        callback(DEFAULT_CATEGORIES);
-      }
-    } catch (_) {
-      callback(DEFAULT_CATEGORIES);
-    }
-  }
-
-  const q = doc(db, 'settings', 'categories');
-  return onSnapshot(q, (docSnap) => {
-    if (docSnap.exists()) {
-      const list = docSnap.data().list || [];
-      const sorted = list.sort((a: any, b: any) => (a.order || 0) - (b.order || 0));
-      try {
-        localStorage.setItem('maxplay_categories_cache', JSON.stringify(sorted));
-      } catch (_) {}
-      callback(sorted.length > 0 ? sorted : DEFAULT_CATEGORIES);
-    } else {
-      callback(DEFAULT_CATEGORIES);
-    }
-  }, (err) => {
-    console.warn('[ContentService] Categories listener fallback to defaults:', err?.message || err);
-    try {
-      const saved = localStorage.getItem('maxplay_categories_cache');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return callback(parsed);
-      }
-    } catch (_) {}
-    callback(DEFAULT_CATEGORIES);
+  return ContentVault.subscribeConfig<any[]>('categories', DEFAULT_CATEGORIES, (list) => {
+    const safeList = Array.isArray(list) && list.length > 0 ? [...list] : [...DEFAULT_CATEGORIES];
+    safeList.sort((a: any, b: any) => (a.order || 0) - (b.order || 0));
+    callback(safeList);
   });
 };
 
@@ -1340,43 +1056,8 @@ export const DEFAULT_SCREENS_ROWS = ((defaultCatalog as any)?.screens_rows && Ob
 };
 
 export const subscribeToHomeRows = (callback: (data: any) => void) => {
-  if (typeof window !== 'undefined') {
-    try {
-      const saved = localStorage.getItem('maxplay_home_rows_cache');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object') callback(parsed);
-        else callback(DEFAULT_SCREENS_ROWS);
-      } else {
-        callback(DEFAULT_SCREENS_ROWS);
-      }
-    } catch (_) {
-      callback(DEFAULT_SCREENS_ROWS);
-    }
-  }
-
-  const q = doc(db, 'settings', 'screens_rows');
-  return onSnapshot(q, (docSnap) => {
-    if (docSnap.exists()) {
-      const d = docSnap.data() || {};
-      const rows = d.rows && typeof d.rows === 'object' ? d.rows : d;
-      try {
-        localStorage.setItem('maxplay_home_rows_cache', JSON.stringify(rows));
-      } catch (_) {}
-      callback(rows);
-    } else {
-      callback(DEFAULT_SCREENS_ROWS);
-    }
-  }, (err) => {
-    console.warn('[ContentService] Homerows listener fallback to defaults:', err?.message || err);
-    try {
-      const saved = localStorage.getItem('maxplay_home_rows_cache');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object') return callback(parsed);
-      }
-    } catch (_) {}
-    callback(DEFAULT_SCREENS_ROWS);
+  return ContentVault.subscribeConfig<any>('screens_rows', DEFAULT_SCREENS_ROWS, (rows) => {
+    callback(rows && typeof rows === 'object' && Object.keys(rows).length > 0 ? rows : DEFAULT_SCREENS_ROWS);
   });
 };
 
@@ -1388,42 +1069,7 @@ export const DEFAULT_SCREENS_CATEGORIES = ((defaultCatalog as any)?.screens_cate
 };
 
 export const subscribeToScreensCategories = (callback: (data: any) => void) => {
-  if (typeof window !== 'undefined') {
-    try {
-      const saved = localStorage.getItem('maxplay_screens_categories_cache');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object') callback(parsed);
-        else callback(DEFAULT_SCREENS_CATEGORIES);
-      } else {
-        callback(DEFAULT_SCREENS_CATEGORIES);
-      }
-    } catch (_) {
-      callback(DEFAULT_SCREENS_CATEGORIES);
-    }
-  }
-
-  const q = doc(db, 'settings', 'screens_categories');
-  return onSnapshot(q, (docSnap) => {
-    if (docSnap.exists()) {
-      const d = docSnap.data() || {};
-      const cats = d.categories && typeof d.categories === 'object' ? d.categories : d;
-      try {
-        localStorage.setItem('maxplay_screens_categories_cache', JSON.stringify(cats));
-      } catch (_) {}
-      callback(cats);
-    } else {
-      callback(DEFAULT_SCREENS_CATEGORIES);
-    }
-  }, (err) => {
-    console.warn('[ContentService] Screens categories listener fallback to defaults:', err?.message || err);
-    try {
-      const saved = localStorage.getItem('maxplay_screens_categories_cache');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object') return callback(parsed);
-      }
-    } catch (_) {}
-    callback(DEFAULT_SCREENS_CATEGORIES);
+  return ContentVault.subscribeConfig<any>('screens_categories', DEFAULT_SCREENS_CATEGORIES, (cats) => {
+    callback(cats && typeof cats === 'object' && Object.keys(cats).length > 0 ? cats : DEFAULT_SCREENS_CATEGORIES);
   });
 };

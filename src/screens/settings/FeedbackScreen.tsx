@@ -8,11 +8,10 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../hooks/useAuth';
 import { db } from '../../services/firebase';
-import { 
-  collection, addDoc, getDocs, query, where, orderBy, onSnapshot 
-} from 'firebase/firestore';
+import { collection, addDoc } from 'firebase/firestore';
 import { UserFeedback } from '../../types';
 import { NativeBanner } from '../../components/ads/NativeBanner';
+import { FeedbackStore } from '../../services/feedbackStore';
 
 interface FeedbackScreenProps {
   onBack: () => void;
@@ -54,37 +53,19 @@ export const FeedbackScreen: React.FC<FeedbackScreenProps> = ({ onBack }) => {
     }
   }, [user?.email]);
 
-  // Load user feedbacks in real-time
+  // Load user feedbacks via shared FeedbackStore (no dedicated onSnapshot listener)
   useEffect(() => {
-    if (!user?.uid) return;
-    setLoadingHistory(true);
-
-    try {
-      const q = query(
-        collection(db, 'feedbacks'),
-        where('userId', '==', user.uid)
-      );
-
-      const unsubscribe = onSnapshot(q, (snapshot) => {
-        const list: UserFeedback[] = [];
-        snapshot.forEach((doc) => {
-          list.push({ id: doc.id, ...doc.data() } as UserFeedback);
-        });
-
-        // Sort client side by latest
-        list.sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
-        setMyFeedbacks(list);
-        setLoadingHistory(false);
-      }, (error) => {
-        console.warn('Feedback snapshot error:', error);
-        setLoadingHistory(false);
-      });
-
-      return () => unsubscribe();
-    } catch (e) {
-      console.warn('Error setting up feedback listener:', e);
+    if (!user?.uid) {
+      setMyFeedbacks([]);
       setLoadingHistory(false);
+      return;
     }
+    setLoadingHistory(true);
+    const unsub = FeedbackStore.subscribeFeedbacks(user.uid, (list) => {
+      setMyFeedbacks(list);
+      setLoadingHistory(false);
+    });
+    return () => unsub();
   }, [user?.uid]);
 
   useEffect(() => {
@@ -237,7 +218,13 @@ export const FeedbackScreen: React.FC<FeedbackScreenProps> = ({ onBack }) => {
     };
 
     try {
-      await addDoc(collection(db, 'feedbacks'), feedbackPayload);
+      const docRef = await addDoc(collection(db, 'feedbacks'), feedbackPayload);
+      if (user?.uid) {
+        FeedbackStore.prependSubmittedFeedback(user.uid, {
+          id: docRef.id,
+          ...feedbackPayload,
+        });
+      }
       setIsSubmitting(false);
       setSubmitSuccessModal(true);
 

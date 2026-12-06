@@ -31,6 +31,9 @@ import {
   collection,
   getDocs,
   deleteDoc,
+  query,
+  where,
+  limit,
 } from 'firebase/firestore';
 import { db } from '../../services/firebase';
 import { downloadManager, DownloadTask, DownloadedFile } from '../../services/DownloadManager';
@@ -231,11 +234,19 @@ export const DownloadsScreen: React.FC<DownloadsScreenProps> = ({
     }
   }, [activeFilter, deviceScannedVideos.length, scanPhoneLocalVideos]);
 
-  // Auto-discover nearby/active Direct Transfer sessions when Receive tab is open
+  // Auto-discover nearby/active Direct Transfer sessions when Receive tab is open (bounded query <= 12 recent tasks)
   const fetchActiveTransferSessions = useCallback(async () => {
     setIsSearchingSessions(true);
     try {
-      const snap = await getDocs(collection(db, 'downloads', 'p2p_sessions', 'tasks'));
+      const cutoffMs = Date.now() - 20 * 60 * 1000;
+      const q = query(
+        collection(db, 'downloads', 'p2p_sessions', 'tasks'),
+        where('createdAt', '>=', cutoffMs),
+        limit(12)
+      );
+      const snap = await getDocs(q).catch(() =>
+        getDocs(query(collection(db, 'downloads', 'p2p_sessions', 'tasks'), limit(12)))
+      );
       const now = Date.now();
       const valid: DirectTransferSession[] = [];
       snap.forEach((d) => {
