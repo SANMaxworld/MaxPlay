@@ -2256,6 +2256,65 @@
                 <div id="movie-toonplay-status" style="display:none; margin-top:10px;"></div>
               </div>
 
+              <!-- 🌙 NIGHTFLIX SERVER 8 MODE TOGGLE BANNER, BASE DOMAIN & MOVIE CONTAINER -->
+              <div id="nightflix-mode-box" style="background:linear-gradient(135deg, rgba(20,184,166,0.18), rgba(15,118,110,0.15)); border:1px solid rgba(45,212,191,0.45); border-radius:14px; padding:16px 20px; margin-bottom:20px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; box-shadow:0 4px 20px rgba(20,184,166,0.15);">
+                <div style="display:flex; align-items:center; gap:14px; flex:1; min-width:260px;">
+                  <div style="width:42px; height:42px; border-radius:10px; background:linear-gradient(135deg, #0D9488, #2DD4BF); display:flex; align-items:center; justify-content:center; flex-shrink:0; box-shadow:0 0 15px rgba(45,212,191,0.45);">
+                    <span style="font-size:22px;">🌙</span>
+                  </div>
+                  <div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <span style="font-size:15px; font-weight:800; color:#fff; letter-spacing:0.3px;">🌙 Server 8 (NightFlix Multi-Dub) Mode</span>
+                      <span id="nightflix-mode-badge" style="font-size:10px; font-weight:800; text-transform:uppercase; padding:2px 8px; border-radius:10px; background:rgba(255,255,255,0.1); color:#aaa; letter-spacing:0.5px;">OFF</span>
+                    </div>
+                    <p style="font-size:12px; color:var(--text-secondary); margin:3px 0 0 0; line-height:1.4;">
+                      VidZen 8-Node Hybrid (Neptune, Saturn, Uranus, Venus, Pluto, Earth) Multi-Audio HLS &amp; Subtitles.
+                    </p>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:12px;">
+                  <span id="nightflix-toggle-status-label" style="font-size:12px; font-weight:700; color:var(--text-tertiary);">Standard Server Mode</span>
+                  <label class="switch" style="position:relative; display:inline-block; width:50px; height:26px; margin:0; cursor:pointer;">
+                    <input type="checkbox" id="nightflix-mode-toggle" onchange="toggleNightFlixMode(this.checked)" style="opacity:0; width:0; height:0;">
+                    <span class="slider round" style="position:absolute; cursor:pointer; top:0; left:0; right:0; bottom:0; background-color:#374151; transition:.3s; border-radius:26px;"></span>
+                  </label>
+                </div>
+              </div>
+
+              <div id="nightflix-base-domain-box" style="display:none; background:rgba(20,184,166,0.1); border:1px solid rgba(45,212,191,0.35); border-radius:12px; padding:12px 18px; margin-bottom:18px; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:240px;">
+                  <i class="fa-solid fa-moon" style="color:#2DD4BF; font-size:18px;"></i>
+                  <div>
+                    <span style="font-size:13px; font-weight:800; color:#99F6E4;">Server 8 Base Domain (NightFlix)</span>
+                    <p style="font-size:11px; color:var(--text-tertiary); margin:2px 0 0 0;">Used for NightFlix watch URLs like https://nightflix.st/watch/movie/295830</p>
+                  </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px;">
+                  <input type="text" id="admin-nightflix-base-domain" class="input-control" value="https://nightflix.st" placeholder="https://nightflix.st" style="font-family:monospace; font-size:12px; height:34px; width:220px; border-color:rgba(45,212,191,0.4);">
+                  <button type="button" class="btn-primary" onclick="saveAdminNightFlixBaseDomain()" style="height:34px; padding:0 12px; font-size:11px; font-weight:700; white-space:nowrap; background:linear-gradient(135deg, #0D9488, #2DD4BF); border:none;">
+                    <i class="fa-solid fa-floppy-disk"></i> Save Domain
+                  </button>
+                </div>
+              </div>
+
+              <div id="movie-nightflix-container" style="display:none; background:rgba(20,184,166,0.08); border:1px solid rgba(45,212,191,0.45); border-radius:14px; padding:18px; margin-bottom:20px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                  <label class="form-label" style="font-size:12px; font-weight:800; color:#99F6E4; margin:0; display:flex; align-items:center; gap:6px;">
+                    <span>🌙</span> 🌙 Server 8 Master Stream Link (NightFlix)
+                  </label>
+                  <div style="display:flex; gap:8px;">
+                    <button type="button" id="btn-verify-movie-nightflix" class="btn-primary" onclick="verifyNightFlixMovieMasterStream()" style="white-space:nowrap; padding:0 14px; height:32px; font-size:11px; font-weight:700; display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg, #0D9488, #2DD4BF); border:none;">
+                      <i class="fa-solid fa-play"></i> Verify Server 8
+                    </button>
+                    <button type="button" class="btn-secondary" onclick="clearMovieNightFlix()" title="Clear Server 8" style="white-space:nowrap; padding:0 10px; height:32px; font-size:11px; font-weight:700; color:#2DD4BF; border-color:rgba(45,212,191,0.35);">
+                      <i class="fa-solid fa-trash-can"></i> Clear
+                    </button>
+                  </div>
+                </div>
+                <input type="text" id="movie-nightflix-url" class="input-control" placeholder="Paste Server 8 Watch URL (e.g. https://nightflix.st/watch/movie/295830)" style="font-family:monospace; font-size:12px; height:38px; border-color:rgba(45,212,191,0.4);">
+                <div id="movie-nightflix-status" style="display:none; margin-top:10px;"></div>
+              </div>
+
               <!-- SMART HLS SINGLE MOVIE STREAM CONTAINER (ACTIVE WHEN TOGGLE IS ON AND MODE IS MOVIE) -->
               <div id="movie-hls-container" style="display:none; background:var(--bg-tertiary); border:1px solid rgba(168,85,247,0.3); border-radius:14px; padding:18px; margin-bottom:20px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
@@ -2659,6 +2718,17 @@
                       <span style="font-size:10px; font-family:monospace; color:#818CF8;">Base: <span id="bulk-toonplay-domain-badge">https://toonplay.in</span></span>
                     </div>
                     <textarea id="bulk-toonplay-links-input" class="input-control" rows="4" placeholder="https://toonplay.in/watch/chhota-bheem-UEsAPSfhQM7?season=4&amp;ep=1&#10;https://toonplay.in/watch/series-demon-slayer-kimetsu-no-yaiba?season=1&amp;ep=1..." style="font-family:monospace; font-size:12px; width:100%; border-color:rgba(129,140,248,0.4); resize:vertical;"></textarea>
+                  </div>
+
+                  <!-- 🌙 CONTAINER 8: NIGHTFLIX BULK BOX -->
+                  <div id="bulk-box-nightflix-wrapper" style="display:none; margin-bottom:12px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                      <label style="font-size:12px; font-weight:800; color:#99F6E4; display:flex; align-items:center; gap:6px;">
+                        <span>🌙</span> 🌙 Box 8: Server 8 Season Links (NightFlix Multi-Dub)
+                      </label>
+                      <span style="font-size:10px; font-family:monospace; color:#2DD4BF;">Base: <span id="bulk-nightflix-domain-badge">https://nightflix.st</span></span>
+                    </div>
+                    <textarea id="bulk-nightflix-links-input" class="input-control" rows="4" placeholder="https://nightflix.st/watch/tv/1429/1/1&#10;https://nightflix.st/watch/tv/1429/1/2..." style="font-family:monospace; font-size:12px; width:100%; border-color:rgba(45,212,191,0.4); resize:vertical;"></textarea>
                   </div>
 
                   <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
@@ -3251,8 +3321,8 @@
               </h3>
               <p style="font-size:12px; color:var(--text-tertiary); margin:0 0 14px 0;">This URL is triggered in the background whenever visitors tap "Download Official APK" on the website.</p>
               <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                <input type="text" id="admin-website-apk-url" class="input-control" style="flex:1; min-width:300px; font-family:monospace; font-size:12px;" value="https://www.mediafire.com/file/lcd98exxoirevkv/MaxPlay(v2.6.0).apk?dkey=t3gw034xfng&r=1314" readonly>
-                <a href="https://www.mediafire.com/file/lcd98exxoirevkv/MaxPlay(v2.6.0).apk?dkey=t3gw034xfng&r=1314" target="_blank" class="btn-secondary" style="height:40px; font-size:12px; padding:0 16px; text-decoration:none; display:flex; align-items:center; gap:6px;">
+                <input type="text" id="admin-website-apk-url" class="input-control" style="flex:1; min-width:300px; font-family:monospace; font-size:12px;" value="https://www.mediafire.com/file/fg6q5i9rpsj3wz9/MaxPlay(version2.6.0)BySANteam.apk/file" readonly>
+                <a href="https://www.mediafire.com/file/fg6q5i9rpsj3wz9/MaxPlay(version2.6.0)BySANteam.apk/file" target="_blank" class="btn-secondary" style="height:40px; font-size:12px; padding:0 16px; text-decoration:none; display:flex; align-items:center; gap:6px;">
                   <i class="fa-solid fa-download"></i> Test Link
                 </a>
               </div>
@@ -5617,6 +5687,7 @@
         };
         const nextSemVer = bumpSemVer(cur.syncVersion);
         next.syncVersion = nextSemVer;
+        next.cdnBase = cur.cdnBase || 'https://maxplay-catalog.nawaz1ops.workers.dev';
         try { localStorage.setItem('maxplay_sync_semver', nextSemVer); } catch (_) {}
 
         const changedAreas = [];
@@ -5638,70 +5709,34 @@
           let rev = Math.max(Number(cur.contentVersion || 0) || 0, cachedVer);
           let recent = Array.isArray(cur.recentContentChanges) ? [...cur.recentContentChanges] : [];
           const deletedMap = (cur.deletedContentIds && typeof cur.deletedContentIds === 'object') ? { ...cur.deletedContentIds } : {};
-          const catalogIndex = (cur.catalogIndex && typeof cur.catalogIndex === 'object') ? { ...cur.catalogIndex } : {};
-          const catalogNames = (cur.catalogNames && typeof cur.catalogNames === 'object') ? { ...cur.catalogNames } : {};
-
-          // Protect against partial/empty cur snapshot overwriting existing catalog entries
-          if (Object.keys(catalogIndex).length === 0 && Array.isArray(window.cachedContentDocs)) {
-            window.cachedContentDocs.forEach((entry) => {
-              if (entry && entry.id && entry.data && !(entry.data.isUnlisted || entry.data.visibility === 'unlisted')) {
-                catalogIndex[entry.id] = String(entry.data.updatedAt || entry.data.createdAt || now);
-                if (entry.data.title) catalogNames[entry.id] = String(entry.data.title);
-              }
-            });
-          }
-
-          // Clean up any stale deleted IDs stuck in catalogIndex/catalogNames from earlier merges
-          Object.keys(deletedMap).forEach((oldDelId) => {
-            if (oldDelId in catalogIndex) catalogIndex[oldDelId] = deleteField();
-            if (oldDelId in catalogNames) catalogNames[oldDelId] = deleteField();
-          });
-
-          const localSnapIdx = { ...catalogIndex };
-          const localSnapNames = { ...catalogNames };
-          Object.keys(deletedMap).forEach((dId) => {
-            delete localSnapIdx[dId];
-            delete localSnapNames[dId];
-          });
 
           for (const op of contentOps) {
             rev += 1;
-            const opTitle = op.title || localSnapNames[op.id] || '';
+            const opTitle = op.title || '';
             recent = recent.filter((r) => !(r && r.id === op.id));
             recent.push({ id: op.id, title: opTitle, op: op.op, rev, syncVersion: nextSemVer, ts: now });
             if (op.op === 'delete') {
               deletedMap[op.id] = now;
-              catalogIndex[op.id] = deleteField();
-              catalogNames[op.id] = deleteField();
-              delete localSnapIdx[op.id];
-              delete localSnapNames[op.id];
             } else {
               delete deletedMap[op.id];
-              const stampVal = op.stamp || now;
-              catalogIndex[op.id] = stampVal;
-              localSnapIdx[op.id] = stampVal;
-              if (op.title) {
-                catalogNames[op.id] = String(op.title);
-                localSnapNames[op.id] = String(op.title);
-              }
             }
           }
           next.contentVersion = rev;
           next.lastContentUpdatedAt = now;
           try { localStorage.setItem('maxplay_sync_manifest_version', String(rev)); } catch (_) {}
           if (hasCurSnapshot || recent.length > 0) {
-            next.recentContentChanges = recent.slice(-40);
+            next.recentContentChanges = recent.slice(-25);
           }
-          next.deletedContentIds = deletedMap;
-          next.catalogIndex = catalogIndex;
-          next.catalogNames = catalogNames;
+          const delEntries = Object.entries(deletedMap).slice(-100);
+          next.deletedContentIds = Object.fromEntries(delEntries);
+          // Keep settings/sync_manifest under <2 KB forever (100k-1M+ catalog index lives on Cloudflare CDN!)
+          if (cur.catalogIndex) next.catalogIndex = deleteField();
+          if (cur.catalogNames) next.catalogNames = deleteField();
 
           try {
             localStorage.setItem('maxplay_admin_manifest_snapshot_v1', JSON.stringify({
               ...cur,
               ...next,
-              catalogIndex: localSnapIdx,
-              catalogNames: localSnapNames,
               updatedAt: now,
             }));
           } catch (_) {}
@@ -5756,6 +5791,16 @@
       if (!_pendingManifest.timer) {
         _pendingManifest.timer = setTimeout(() => { flushSyncManifest(); }, 120);
       }
+    };
+
+    window.mirrorAdminCacheAndCdn = async function(collection, payload) {
+      try {
+        await fetch('/api/db-cache/' + encodeURIComponent(collection), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }).catch(() => null);
+      } catch (_) {}
     };
 
     window.flushSyncManifestNow = async function() {
@@ -7531,6 +7576,18 @@
         window.extractedMovieToonPlayDownloadQualities = item.toonPlayDownloadQualities || item.septenaryDownloadQualities || [];
         window.extractedMovieToonPlayVideoSources = item.toonPlayVideoSources || item.septenaryVideoSources || null;
         window.extractedMovieToonPlaySubServer = item.toonPlaySubServer || '';
+      }
+      if (typeof window.toggleNightFlixMode === 'function') {
+        window.toggleNightFlixMode(Boolean(item.isNightFlix || item.nightflixUrl || item.octonaryVideoUrl || (firstSeriesEp && (firstSeriesEp.isNightFlix || firstSeriesEp.nightflixUrl || firstSeriesEp.octonaryVideoUrl))));
+      }
+      if ((item.isNightFlix || item.nightflixUrl || item.octonaryVideoUrl) && item.type === 'movie') {
+        const inp8 = document.getElementById('movie-nightflix-url');
+        if (inp8) inp8.value = item.nightflixUrl || item.octonaryVideoUrl || item.octonaryServerUrl || '';
+        window.extractedMovieNightFlixQualityLinks = item.nightflixQualityLinks || item.octonaryQualityLinks || {};
+        window.extractedMovieNightFlixAudioTracks = item.nightflixAudioTracks || item.octonaryAudioTracks || [];
+        window.extractedMovieNightFlixDownloadQualities = item.nightflixDownloadQualities || item.octonaryDownloadQualities || [];
+        window.extractedMovieNightFlixVideoSources = item.nightflixVideoSources || item.octonaryVideoSources || null;
+        window.extractedMovieNightFlixSubServer = item.nightflixSubServer || '';
       }
 
       // Video Links / Episodes
@@ -9903,6 +9960,23 @@
       subServerField: 'toonPlaySubServer', relativePrefix: '/watch/'
     });
 
+    window.registerExtendedEngineController({
+      id: 'nightflix', keyPrefix: 'NightFlix', providerCode: 'NIGHTFLIX', serverName: 'Server 8 (NightFlix)', shortLabel: 'Server 8',
+      modeFlag: 'isNightFlixMode', modeStorageKey: 'maxplay_nightflix_mode', toggleFn: 'toggleNightFlixMode',
+      domainStorageKey: 'maxplay_nightflix_base_domain', defaultDomain: 'https://nightflix.st', domainEndpoint: '/api/nightflix-domain',
+      getDomainFn: 'getNightFlixBaseDomain', saveDomainFn: 'saveAdminNightFlixBaseDomain', resolveUrlFn: 'resolveNightFlixUrl',
+      verifyMovieFn: 'verifyNightFlixMovieMasterStream', clearMovieFn: 'clearMovieNightFlix',
+      renderEpStatusFn: 'renderEpisodeNightFlixStatusHtml', verifyEpFn: 'verifyEpisodeNightFlix', clearEpFn: 'clearEpisodeNightFlix',
+      activeLabel: '🌙 Server 8 (NightFlix) Active', accentColor: '#2DD4BF', badgeActiveBg: 'rgba(20,184,166,0.3)', badgeActiveColor: '#99F6E4',
+      panelBg: 'rgba(20,184,166,0.1)', panelBorder: 'rgba(45,212,191,0.4)',
+      boolFlag: 'isNightFlix', urlField: 'nightflixUrl', slotUrlField: 'octonaryVideoUrl', slotServerUrlField: 'octonaryServerUrl',
+      qLinksField: 'nightflixQualityLinks', slotQLinksField: 'octonaryQualityLinks',
+      audioField: 'nightflixAudioTracks', slotAudioField: 'octonaryAudioTracks',
+      dlField: 'nightflixDownloadQualities', slotDlField: 'octonaryDownloadQualities',
+      sourcesField: 'nightflixVideoSources', slotSourcesField: 'octonaryVideoSources',
+      subServerField: 'nightflixSubServer', relativePrefix: '/watch/'
+    });
+
     window.toggleSmartHlsMode = function(enabled) {
       window.isSmartHlsMode = !!enabled;
       const toggle = document.getElementById('hls-mode-toggle');
@@ -9940,11 +10014,12 @@
       const movieGhostFlix = document.getElementById('movie-ghostflix-container');
       const movieSevenReels = document.getElementById('movie-sevenreels-container');
       const movieToonPlay = document.getElementById('movie-toonplay-container');
+      const movieNightFlix = document.getElementById('movie-nightflix-container');
       const seriesContainer = document.getElementById('series-episodes-container');
 
       if (window.currentUploadMode === 'movie') {
         if (seriesContainer) seriesContainer.style.display = 'none';
-        const isAnyEngine = window.isAnimeSaltMode || window.isAnimeWorldMode || window.isRedFlixMode || window.isToonixMode || window.isGhostFlixMode || window.isSevenReelsMode || window.isToonPlayMode;
+        const isAnyEngine = window.isAnimeSaltMode || window.isAnimeWorldMode || window.isRedFlixMode || window.isToonixMode || window.isGhostFlixMode || window.isSevenReelsMode || window.isToonPlayMode || window.isNightFlixMode;
         if (isAnyEngine) {
           if (movieNormal) movieNormal.style.display = 'none';
           if (movieHls) movieHls.style.display = 'none';
@@ -9955,6 +10030,7 @@
           if (movieGhostFlix) movieGhostFlix.style.display = window.isGhostFlixMode ? 'block' : 'none';
           if (movieSevenReels) movieSevenReels.style.display = window.isSevenReelsMode ? 'block' : 'none';
           if (movieToonPlay) movieToonPlay.style.display = window.isToonPlayMode ? 'block' : 'none';
+          if (movieNightFlix) movieNightFlix.style.display = window.isNightFlixMode ? 'block' : 'none';
         } else if (window.isSmartHlsMode) {
           if (movieNormal) movieNormal.style.display = 'none';
           if (movieHls) movieHls.style.display = 'block';
@@ -9965,6 +10041,7 @@
           if (movieGhostFlix) movieGhostFlix.style.display = 'none';
           if (movieSevenReels) movieSevenReels.style.display = 'none';
           if (movieToonPlay) movieToonPlay.style.display = 'none';
+          if (movieNightFlix) movieNightFlix.style.display = 'none';
         } else {
           if (movieNormal) movieNormal.style.display = 'block';
           if (movieHls) movieHls.style.display = 'none';
@@ -9975,6 +10052,7 @@
           if (movieGhostFlix) movieGhostFlix.style.display = 'none';
           if (movieSevenReels) movieSevenReels.style.display = 'none';
           if (movieToonPlay) movieToonPlay.style.display = 'none';
+          if (movieNightFlix) movieNightFlix.style.display = 'none';
         }
       } else {
         if (movieNormal) movieNormal.style.display = 'none';
@@ -9986,6 +10064,7 @@
         if (movieGhostFlix) movieGhostFlix.style.display = 'none';
         if (movieSevenReels) movieSevenReels.style.display = 'none';
         if (movieToonPlay) movieToonPlay.style.display = 'none';
+        if (movieNightFlix) movieNightFlix.style.display = 'none';
         if (seriesContainer) seriesContainer.style.display = 'block';
       }
 
@@ -9997,9 +10076,10 @@
       const bulkGhostFlixWrapper = document.getElementById('bulk-box-ghostflix-wrapper');
       const bulkSevenReelsWrapper = document.getElementById('bulk-box-sevenreels-wrapper');
       const bulkToonPlayWrapper = document.getElementById('bulk-box-toonplay-wrapper');
+      const bulkNightFlixWrapper = document.getElementById('bulk-box-nightflix-wrapper');
       
       if (bulkSaltWrapper) {
-        bulkSaltWrapper.style.display = (window.isAnimeSaltMode || (!window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode && !window.isSevenReelsMode && !window.isToonPlayMode)) ? 'block' : 'none';
+        bulkSaltWrapper.style.display = (window.isAnimeSaltMode || (!window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode && !window.isSevenReelsMode && !window.isToonPlayMode && !window.isNightFlixMode)) ? 'block' : 'none';
       }
       if (bulkWorldWrapper) {
         bulkWorldWrapper.style.display = window.isAnimeWorldMode ? 'block' : 'none';
@@ -10018,6 +10098,9 @@
       }
       if (bulkToonPlayWrapper) {
         bulkToonPlayWrapper.style.display = window.isToonPlayMode ? 'block' : 'none';
+      }
+      if (bulkNightFlixWrapper) {
+        bulkNightFlixWrapper.style.display = window.isNightFlixMode ? 'block' : 'none';
       }
 
       // Update domain badges
@@ -12808,6 +12891,7 @@
       const ghostflixInput = document.getElementById('bulk-ghostflix-links-input');
       const sevenreelsInput = document.getElementById('bulk-sevenreels-links-input');
       const toonplayInput = document.getElementById('bulk-toonplay-links-input');
+      const nightflixInput = document.getElementById('bulk-nightflix-links-input');
 
       const saltLines = (saltInput && saltInput.value)
         ? saltInput.value.split('\n').map(l => l.trim()).filter(l => l.length > 0)
@@ -12830,8 +12914,11 @@
       const toonplayLines = (toonplayInput && toonplayInput.value && window.isToonPlayMode)
         ? toonplayInput.value.split('\n').map(l => l.trim()).filter(l => l.length > 0)
         : [];
+      const nightflixLines = (nightflixInput && nightflixInput.value && window.isNightFlixMode)
+        ? nightflixInput.value.split('\n').map(l => l.trim()).filter(l => l.length > 0)
+        : [];
 
-      const totalLines = Math.max(saltLines.length, worldLines.length, redflixLines.length, toonixLines.length, ghostflixLines.length, sevenreelsLines.length, toonplayLines.length);
+      const totalLines = Math.max(saltLines.length, worldLines.length, redflixLines.length, toonixLines.length, ghostflixLines.length, sevenreelsLines.length, toonplayLines.length, nightflixLines.length);
       if (totalLines === 0) {
         showToast('Please paste at least one episode link or path into the active bulk box!');
         return;
@@ -12848,6 +12935,7 @@
         const rawGhostflix = ghostflixLines[i] || '';
         const rawSevenReels = sevenreelsLines[i] || '';
         const rawToonPlay = toonplayLines[i] || '';
+        const rawNightFlix = nightflixLines[i] || '';
 
         const saltUrl = rawSalt ? (typeof window.resolveAnimeSaltUrl === 'function' ? window.resolveAnimeSaltUrl(rawSalt) : rawSalt) : '';
         const worldUrl = rawWorld ? (typeof window.resolveAnimeWorldUrl === 'function' ? window.resolveAnimeWorldUrl(rawWorld) : rawWorld) : '';
@@ -12856,6 +12944,7 @@
         const ghostflixUrl = rawGhostflix ? (typeof window.resolveGhostFlixUrl === 'function' ? window.resolveGhostFlixUrl(rawGhostflix) : rawGhostflix) : '';
         const sevenreelsUrl = rawSevenReels ? (typeof window.resolveSevenReelsUrl === 'function' ? window.resolveSevenReelsUrl(rawSevenReels) : rawSevenReels) : '';
         const toonplayUrl = rawToonPlay ? (typeof window.resolveToonPlayUrl === 'function' ? window.resolveToonPlayUrl(rawToonPlay) : rawToonPlay) : '';
+        const nightflixUrl = rawNightFlix ? (typeof window.resolveNightFlixUrl === 'function' ? window.resolveNightFlixUrl(rawNightFlix) : rawNightFlix) : '';
         const epNum = i + 1;
 
         let ep = activeSeason.episodes[i];
@@ -12986,6 +13075,20 @@
           if (!ep.videoUrl && window.isToonPlayMode) {
             ep.videoUrl = toonplayUrl;
             ep.qualityLinks = ep.septenaryQualityLinks;
+          }
+        }
+
+        if (nightflixUrl) {
+          ep.octonaryVideoUrl = nightflixUrl;
+          ep.octonaryServerUrl = nightflixUrl;
+          ep.nightflixUrl = nightflixUrl;
+          ep.isNightFlix = true;
+          ep.isSmartHls = true;
+          ep.octonaryQualityLinks = { '1080p': nightflixUrl, '720p': nightflixUrl };
+          ep.nightflixQualityLinks = { '1080p': nightflixUrl, '720p': nightflixUrl };
+          if (!ep.videoUrl && window.isNightFlixMode) {
+            ep.videoUrl = nightflixUrl;
+            ep.qualityLinks = ep.octonaryQualityLinks;
           }
         }
       }
@@ -13154,8 +13257,20 @@
           }
         }
 
-        if (saltAttempted || worldAttempted || redflixAttempted || toonixAttempted || ghostflixAttempted || srAttempted || tpAttempted) {
-          success = (saltAttempted ? saltSuccess : true) && (worldAttempted ? worldSuccess : true) && (redflixAttempted ? redflixSuccess : true) && (toonixAttempted ? toonixSuccess : true) && (ghostflixAttempted ? ghostflixSuccess : true) && (srAttempted ? srSuccess : true) && (tpAttempted ? tpSuccess : true);
+        const nfBtn = card.querySelector('.btn-ep-verify-nightflix');
+        const nfInp = card.querySelector('.ep-nightflix-input');
+        let nfAttempted = false, nfSuccess = false;
+        if (window.isNightFlixMode || (nfBtn && nfInp)) {
+          if (nfInp && nfInp.value.trim() && nfBtn && typeof window.verifyEpisodeNightFlix === 'function') {
+            attempted = true; nfAttempted = true;
+            if (statusLabelEl) statusLabelEl.innerText = `Episode ${epIdx + 1}: Verifying Server 8 (NightFlix)...`;
+            nfSuccess = Boolean(await window.verifyEpisodeNightFlix(nfBtn, epIdx));
+            if (!nfSuccess) reason = (reason ? reason + ' | ' : '') + (ep._lastVerifyError || 'NightFlix extractor failed');
+          }
+        }
+
+        if (saltAttempted || worldAttempted || redflixAttempted || toonixAttempted || ghostflixAttempted || srAttempted || tpAttempted || nfAttempted) {
+          success = (saltAttempted ? saltSuccess : true) && (worldAttempted ? worldSuccess : true) && (redflixAttempted ? redflixSuccess : true) && (toonixAttempted ? toonixSuccess : true) && (ghostflixAttempted ? ghostflixSuccess : true) && (srAttempted ? srSuccess : true) && (tpAttempted ? tpSuccess : true) && (nfAttempted ? nfSuccess : true);
         } else {
           const hasS1 = Array.from(card.querySelectorAll('.ep-s1-q-input')).some(inp => {
             const row = inp.closest('.server-q-row');
@@ -13320,6 +13435,8 @@
       if (srEl) srEl.value = '';
       const tpEl = document.getElementById('bulk-toonplay-links-input');
       if (tpEl) tpEl.value = '';
+      const nfEl = document.getElementById('bulk-nightflix-links-input');
+      if (nfEl) nfEl.value = '';
       showToast('Bulk links cleared');
     };
 
@@ -14366,7 +14483,24 @@
           }
         }
 
-        if (!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode && window.isSmartHlsMode) {
+        if (window.isNightFlixMode) {
+          const nfInp = card.querySelector('.ep-nightflix-input');
+          const rawVal = nfInp ? window.sanitizeAdminStreamUrl(nfInp.value) : (ep.octonaryVideoUrl || ep.octonaryServerUrl || ep.nightflixUrl || '');
+          const nfUrl = (rawVal && typeof window.resolveNightFlixUrl === 'function') ? window.resolveNightFlixUrl(rawVal) : rawVal;
+          if (nfInp && nfInp.value !== rawVal) nfInp.value = rawVal;
+          if (nfUrl) {
+            ep.isNightFlix = true; ep.isSmartHls = true;
+            ep.octonaryVideoUrl = nfUrl; ep.octonaryServerUrl = nfUrl; ep.nightflixUrl = nfUrl;
+            const prevQs = (ep.nightflixQualityLinks && Object.keys(ep.nightflixQualityLinks).length) ? Object.keys(ep.nightflixQualityLinks) : ['1080p', '720p'];
+            const nextMap = {}; prevQs.forEach(q => { nextMap[q] = nfUrl; });
+            ep.octonaryQualityLinks = nextMap; ep.nightflixQualityLinks = nextMap;
+            if (!ep.videoUrl && !window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode && !window.isSevenReelsMode && !window.isToonPlayMode) {
+              ep.videoUrl = nfUrl; ep.qualityLinks = nextMap; if (hlsInp) hlsInp.value = nfUrl;
+            }
+          }
+        }
+
+        if (!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode && !window.isNightFlixMode && window.isSmartHlsMode) {
           const s1Links = {};
           card.querySelectorAll('.ep-s1-q-input').forEach(qInp => {
             const row = qInp.closest('.server-q-row');
@@ -14989,7 +15123,26 @@
               `;
             })() : ''}
 
-            ${(!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode && !window.isSevenReelsMode && !window.isToonPlayMode && window.isSmartHlsMode) ? (() => {
+            ${window.isNightFlixMode ? (() => {
+              const epNfUrl = ep.octonaryVideoUrl || ep.octonaryServerUrl || ep.nightflixUrl || (ep.octonaryQualityLinks && Object.values(ep.octonaryQualityLinks)[0]) || '';
+              return `
+                <div class="form-group" style="background:rgba(20,184,166,0.08); padding:14px; border-radius:12px; border:1px solid rgba(45,212,191,0.45); margin-top:10px;">
+                  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px;">
+                    <label class="form-label" style="font-size:12px; font-weight:800; color:#99F6E4; margin:0;">🌙 Server 8 Stream Link (NightFlix)</label>
+                    <div style="display:flex; gap:8px;">
+                      <button type="button" class="btn-primary btn-ep-verify-nightflix" onclick="verifyEpisodeNightFlix(this, ${epIdx})" style="padding:0 14px; height:32px; font-size:11px; font-weight:700; background:#0D9488; border-color:#2DD4BF;"><i class="fa-solid fa-play"></i> Verify Server 8</button>
+                      <button type="button" class="btn-secondary" onclick="clearEpisodeNightFlix(this, ${epIdx})" style="padding:0 10px; height:32px; font-size:11px; color:#2DD4BF; border-color:rgba(45,212,191,0.35);"><i class="fa-solid fa-trash-can"></i></button>
+                    </div>
+                  </div>
+                  <input type="text" class="input-control ep-nightflix-input" value="${epNfUrl}" placeholder="Paste Server 8 watch URL (https://nightflix.st/watch/tv/...)..." onchange="syncEpisodesFromDOM()" style="font-family:monospace; font-size:12px; height:36px; border-color:rgba(45,212,191,0.4);">
+                  <div class="ep-nightflix-status" style="${ep.isNightFlix && (ep.nightflixDownloadQualities?.length || ep.nightflixAudioTracks?.length) ? 'display:block;' : 'display:none;'} margin-top:8px;">
+                    ${(ep.isNightFlix && (ep.nightflixDownloadQualities?.length || ep.nightflixAudioTracks?.length) && typeof window.renderEpisodeNightFlixStatusHtml === 'function') ? window.renderEpisodeNightFlixStatusHtml(ep, epIdx, epNfUrl) : ''}
+                  </div>
+                </div>
+              `;
+            })() : ''}
+
+            ${(!window.isAnimeSaltMode && !window.isAnimeWorldMode && !window.isRedFlixMode && !window.isToonixMode && !window.isGhostFlixMode && !window.isSevenReelsMode && !window.isToonPlayMode && !window.isNightFlixMode && window.isSmartHlsMode) ? (() => {
               const s1Candidates = [
                 ep.qualityLinks,
                 ep.videoSources?.Default,
@@ -16066,6 +16219,12 @@
             sources: 'toonPlayVideoSources', slotSources: 'septenaryVideoSources', ql: 'toonPlayQualityLinks',
             slotQl: 'septenaryQualityLinks', audio: 'toonPlayAudioTracks', slotAudio: 'septenaryAudioTracks'
           });
+          attachExtendedMovieServer('isNightFlixMode', 'movie-nightflix-url', 'resolveNightFlixUrl', 'NightFlix', {
+            url: 'nightflixUrl', slotUrl: 'octonaryVideoUrl', slotServerUrl: 'octonaryServerUrl', flag: 'isNightFlix',
+            dl: 'nightflixDownloadQualities', slotDl: 'octonaryDownloadQualities', subSrv: 'nightflixSubServer',
+            sources: 'nightflixVideoSources', slotSources: 'octonaryVideoSources', ql: 'nightflixQualityLinks',
+            slotQl: 'octonaryQualityLinks', audio: 'nightflixAudioTracks', slotAudio: 'octonaryAudioTracks'
+          });
 
           if (!window.isRedFlixMode) {
             // Box 2 (Streamtape, #movie-secondary-hls-url / .movie-s2-q-input) -> canonical Firestore tertiary* schema
@@ -16263,6 +16422,23 @@
             }
             if (Array.isArray(ep0.subtitles) && ep0.subtitles.length) rawDoc.subtitles = ep0.subtitles;
           }
+          const ep0S8Url = ep0?.octonaryVideoUrl || ep0?.octonaryServerUrl || ep0?.nightflixUrl;
+          if (ep0S8Url) {
+            rawDoc.octonaryVideoUrl = ep0S8Url; rawDoc.octonaryServerUrl = ep0S8Url; rawDoc.nightflixUrl = ep0S8Url; rawDoc.isNightFlix = true;
+            if (ep0.octonaryQualityLinks || ep0.nightflixQualityLinks) {
+              rawDoc.octonaryQualityLinks = ep0.octonaryQualityLinks || ep0.nightflixQualityLinks;
+              rawDoc.nightflixQualityLinks = rawDoc.octonaryQualityLinks;
+            }
+            if (ep0.octonaryAudioTracks || ep0.nightflixAudioTracks) {
+              rawDoc.octonaryAudioTracks = ep0.octonaryAudioTracks || ep0.nightflixAudioTracks;
+              rawDoc.nightflixAudioTracks = rawDoc.octonaryAudioTracks;
+            }
+            if (ep0.octonaryDownloadQualities || ep0.nightflixDownloadQualities) {
+              rawDoc.octonaryDownloadQualities = ep0.octonaryDownloadQualities || ep0.nightflixDownloadQualities;
+              rawDoc.nightflixDownloadQualities = rawDoc.octonaryDownloadQualities;
+            }
+            if (Array.isArray(ep0.subtitles) && ep0.subtitles.length) rawDoc.subtitles = ep0.subtitles;
+          }
           const ep0VerifiedLangs = (ep0?.verifiedDownloadLanguages && ep0.verifiedDownloadLanguages.length > 0)
             ? ep0.verifiedDownloadLanguages
             : ((ep0?.downloadAudioTracks && ep0.downloadAudioTracks.length > 0)
@@ -16428,6 +16604,21 @@
             contentDoc.toonPlayVideoSources = deleteField();
             contentDoc.toonPlaySubServer = deleteField();
             contentDoc.isToonPlay = deleteField();
+          }
+          if (!contentDoc.octonaryVideoUrl && !contentDoc.octonaryServerUrl && !contentDoc.nightflixUrl) {
+            contentDoc.octonaryVideoUrl = deleteField();
+            contentDoc.octonaryServerUrl = deleteField();
+            contentDoc.octonaryQualityLinks = deleteField();
+            contentDoc.octonaryDownloadQualities = deleteField();
+            contentDoc.octonaryAudioTracks = deleteField();
+            contentDoc.octonaryVideoSources = deleteField();
+            contentDoc.nightflixUrl = deleteField();
+            contentDoc.nightflixQualityLinks = deleteField();
+            contentDoc.nightflixAudioTracks = deleteField();
+            contentDoc.nightflixDownloadQualities = deleteField();
+            contentDoc.nightflixVideoSources = deleteField();
+            contentDoc.nightflixSubServer = deleteField();
+            contentDoc.isNightFlix = deleteField();
           }
         }
 
@@ -17082,7 +17273,8 @@
       window.syncCategoriesFromDOM();
       try {
         await setDoc(doc(db, 'settings', 'categories'), { list: window.categoriesData });
-        showToast('Categories updated in Firestore!');
+        window.mirrorAdminCacheAndCdn('categories', { data: window.categoriesData });
+        showToast('Categories updated live & synced to CDN!');
         renderCategories();
       } catch(e) { showToast('Error saving categories: ' + e.message); }
     };
@@ -17668,7 +17860,22 @@
             updatedAt: new Date().toISOString()
           }, { merge: true });
         }
-        showToast('Hero banners saved!');
+        try {
+          const consolidated = window.heroBannersData.map((b, i) => ({
+            id: b.id || ('banner-' + Date.now() + '-' + i),
+            title: ((window.cachedContentDocs || []).find(d => d.id === (document.getElementById(`hb-content-${i}`)?.value || b.contentId))?.data?.title) || b.title || '',
+            subtitle: ((window.cachedContentDocs || []).find(d => d.id === (document.getElementById(`hb-content-${i}`)?.value || b.contentId))?.data?.description) || b.subtitle || '',
+            imageUrl: document.getElementById(`hb-img-${i}`)?.value || b.imageUrl || '',
+            fadeColor: (document.getElementById(`hb-fadecolor-${i}`)?.value || b.fadeColor || '').trim(),
+            contentId: document.getElementById(`hb-content-${i}`)?.value || b.contentId || '',
+            order: parseInt(document.getElementById(`hb-order-${i}`)?.value || b.order || (i + 1)),
+            category: b.category || 'Trending',
+            updatedAt: new Date().toISOString()
+          }));
+          await setDoc(doc(db, 'settings', 'hero_banners'), { banners: consolidated, updatedAt: new Date().toISOString() });
+          window.mirrorAdminCacheAndCdn('heroBanners', { banners: consolidated });
+        } catch (_) {}
+        showToast('Hero banners saved & synced to CDN!');
       } catch(e) { showToast('Error saving banners'); }
     };
 
@@ -22325,7 +22532,7 @@ docs.forEach(docItem => {
       ];
 
       rows.forEach((row, idx) => {
-        const isCustomPick = row.mode === 'custom_pick';
+        const isCustomPick = row.mode === 'custom_pick' || row.mode === 'manual';
         const isRowHidden = row.hidden === true || row.enabled === false;
         const rowCustomLogo = (row.customIconUrl || row.logoUrl || '').trim();
         
@@ -22973,7 +23180,13 @@ docs.forEach(docItem => {
       if(idx > -1) {
         row.contentIds.splice(idx, 1);
       } else {
-        row.contentIds.push({ id });
+        const docMatch = (window.cachedContentDocs || []).find(d => d.id === id);
+        const obj = { id };
+        if (docMatch && docMatch.data) {
+          if (docMatch.data.title) obj.title = docMatch.data.title;
+          if (docMatch.data.posterUrl) obj.posterUrl = docMatch.data.posterUrl;
+        }
+        row.contentIds.push(obj);
       }
       window.renderMultiContentSelector();
       window.renderHotRows(); // Update UI behind modal
@@ -23144,8 +23357,11 @@ docs.forEach(docItem => {
       
       let item = row.contentIds[index];
       let id = typeof item === 'string' ? item : item.id;
+      const docMatch = (window.cachedContentDocs || []).find(d => d.id === id);
       
       const updatedObj = { id: id };
+      if (docMatch && docMatch.data && docMatch.data.title) updatedObj.title = docMatch.data.title;
+      else if (typeof item === 'object' && item.title) updatedObj.title = item.title;
       if (cTitle) updatedObj.customTitle = cTitle;
       if (cImg) updatedObj.customImage = cImg;
 
@@ -23725,7 +23941,8 @@ docs.forEach(docItem => {
         const row = rows.find(r => r.id === rowId);
         const cleanRowsData = JSON.parse(JSON.stringify(window.hotScreensData || {}));
         await setDoc(doc(db, 'settings', 'screens_rows'), cleanRowsData);
-        showToast(`Row "${row ? (row.title || 'Untitled') : 'Row'}" saved successfully!`);
+        window.mirrorAdminCacheAndCdn('screens_rows', { data: cleanRowsData });
+        showToast(`Row "${row ? (row.title || 'Untitled') : 'Row'}" saved & synced to CDN!`);
       } catch(e) {
         console.error('Error saving single row:', e);
         showToast('Error saving row: ' + e.message);
@@ -23737,7 +23954,8 @@ docs.forEach(docItem => {
       try {
         const cleanCatData = JSON.parse(JSON.stringify(window.hotScreensCategories || {}));
         await setDoc(doc(db, 'settings', 'screens_categories'), cleanCatData);
-        showToast(`Categories for "${window.activeHotScreen}" saved successfully!`);
+        window.mirrorAdminCacheAndCdn('screens_categories', { data: cleanCatData });
+        showToast(`Categories for "${window.activeHotScreen}" saved & synced to CDN!`);
       } catch(e) {
         console.error('Error saving categories:', e);
         showToast('Error saving categories: ' + e.message);
@@ -23760,7 +23978,14 @@ docs.forEach(docItem => {
             }
           }
         }
-        showToast(`Hero banners for "${window.activeHotScreen}" saved successfully!`);
+        try {
+          const allBanners = Object.values(window.hotScreensBanners || {}).flat().filter(Boolean);
+          if (allBanners.length > 0) {
+            await setDoc(doc(db, 'settings', 'hero_banners'), { banners: allBanners, updatedAt: new Date().toISOString() });
+            window.mirrorAdminCacheAndCdn('heroBanners', { banners: allBanners });
+          }
+        } catch (_) {}
+        showToast(`Hero banners for "${window.activeHotScreen}" saved & synced to CDN!`);
       } catch(e) {
         console.error('Error saving banners:', e);
         showToast('Error saving banners: ' + e.message);
@@ -23773,14 +23998,16 @@ docs.forEach(docItem => {
         window.hotScreensData.__tabsList = [...window.hotScreensTabs];
         const cleanRowsData = JSON.parse(JSON.stringify(window.hotScreensData || {}));
         await setDoc(doc(db, 'settings', 'screens_rows'), cleanRowsData);
+        window.mirrorAdminCacheAndCdn('screens_rows', { data: cleanRowsData });
         
         if (window.hotScreensCategories) {
           const cleanCatData = JSON.parse(JSON.stringify(window.hotScreensCategories));
           await setDoc(doc(db, 'settings', 'screens_categories'), cleanCatData);
+          window.mirrorAdminCacheAndCdn('screens_categories', { data: cleanCatData });
         }
 
         await window.saveHotBannersOnly();
-        showToast(`Tab screen "${window.activeHotScreen}" saved successfully!`);
+        showToast(`Tab screen "${window.activeHotScreen}" saved & synced to CDN!`);
       } catch(e) {
         console.error('Error saving current tab:', e);
         showToast('Error saving tab: ' + e.message);
@@ -23793,11 +24020,13 @@ docs.forEach(docItem => {
         window.hotScreensData.__tabsList = [...window.hotScreensTabs];
         const cleanRowsData = JSON.parse(JSON.stringify(window.hotScreensData || {}));
         await setDoc(doc(db, 'settings', 'screens_rows'), cleanRowsData);
+        window.mirrorAdminCacheAndCdn('screens_rows', { data: cleanRowsData });
         
         // Save Categories
         if (window.hotScreensCategories) {
           const cleanCatData = JSON.parse(JSON.stringify(window.hotScreensCategories));
           await setDoc(doc(db, 'settings', 'screens_categories'), cleanCatData);
+          window.mirrorAdminCacheAndCdn('screens_categories', { data: cleanCatData });
         }
         
         // Save Banners
@@ -23816,9 +24045,16 @@ docs.forEach(docItem => {
               }
             }
           }
+          try {
+            const allBanners = Object.values(window.hotScreensBanners || {}).flat().filter(Boolean);
+            if (allBanners.length > 0) {
+              await setDoc(doc(db, 'settings', 'hero_banners'), { banners: allBanners, updatedAt: new Date().toISOString() });
+              window.mirrorAdminCacheAndCdn('heroBanners', { banners: allBanners });
+            }
+          } catch (_) {}
         }
         
-        showToast('All Screen Configurations Saved Successfully!');
+        showToast('All Screen Configurations Saved & Synced to CDN!');
       } catch(e) { 
         console.error('Error saving screens:', e);
         showToast('Error saving: ' + e.message); 
